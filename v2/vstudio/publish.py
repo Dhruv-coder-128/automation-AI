@@ -514,7 +514,9 @@ def _ig_find(ig, caption, since, auth):
             return m
 
 
-IG_STEPS = ((1080, 5000, 21), (1080, 3000, 23), (720, 2000, 23), (540, 1000, 25))   # width, kbit/s, quality of the first, second ... try: Instagram makes its own copy anyway, and a lighter file is processed sooner
+# width, kbit/s, quality of the first, second ... attempt. Instagram's upload computer gives up when its work on a video takes more than about 30 s, and it is often slow (measured:
+# a 2 minute film never got through in 1080 or 720 lines, in 540 about every second time). So: a file it can manage, and a fresh attempt at once instead of waiting for a stuck one.
+IG_STEPS = {'short': ((720, 1600, 24),) * 3 + ((540, 900, 26),) * 3, 'long': ((540, 900, 26),) * 6}       # not more: Instagram counts the attempts
 PIECE = 4 << 20
 
 
@@ -531,7 +533,7 @@ def _ig_send(box, part, size):
                 if e.auth or e.code in (401, 403):
                     raise
                 if last and e.reason == 'ProcessingFailedError':
-                    log('Instagram needs longer for this video; waiting for it', 'instagram'); return
+                    return False
                 slow += 1
                 if slow > 4:
                     raise
@@ -539,12 +541,13 @@ def _ig_send(box, part, size):
                 try:                                                             # how much did it really get?
                     got = int(call(url, headers=auth, timeout=60).get('offset', at))
                     if last and at and not got:                                  # only the answer got lost: it is already at work
-                        return
+                        return True
                     at = got
                 except (PostError, ValueError, TypeError):
                     pass
             if at - told > size / 8:
                 told = at; log(f'Instagram: {round(at / 1e6)} of {round(size / 1e6)} MB', 'instagram', pct=5 + int(60 * at / size))
+    return True
 
 
 def instagram(p: Path, t, st, save, privacy='public', aim=0):
@@ -564,30 +567,39 @@ def instagram(p: Path, t, st, save, privacy='public', aim=0):
         if not media and (code not in ('FINISHED', 'IN_PROGRESS') or not st.get('sent') or code == 'IN_PROGRESS' and time.time() - st.get('started', 0) > 900):       # stuck: a new one, with a lighter file
             box = None
     if not media:
-        if not box:
-            part = p / 'instagram.part.mp4'
-            try:                                                                 # Instagram asks for: no edit list, index at the front, sound up to 128 kbit/s
-                wide, rate, crf = IG_STEPS[min(max(0, st.get('tries', 1) - 1), len(IG_STEPS) - 1)]
-                run(['ffmpeg', '-v', 'error', '-y', '-i', paths.final(p), '-map', '0:v', '-map', '0:a', '-vf', f'scale={wide}:-2', '-c:v', 'libx264', '-preset', 'fast', '-crf', str(crf), '-maxrate', f'{rate}k', '-bufsize', f'{2 * rate}k', '-pix_fmt', 'yuv420p', '-g', '60', '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-use_editlist', '0', '-movflags', '+faststart', part])
-                size = part.stat().st_size
-                if size > 300_000_000:
-                    raise PostError('the file is larger than the 300 MB Instagram allows')
-                r = call(f'{NET["fb"]}/{ig}/media', {'media_type': 'REELS', 'upload_type': 'resumable', 'caption': t['caption'], 'thumb_offset': '1200', 'is_ai_generated': 'true'}, auth); box = r['id']
-                save(container=box, started=time.time(), sent=False, publishing=False)
-                _ig_send(box, part, size)
-                save(sent=True)
-            finally:
-                part.unlink(missing_ok=True)
-        log('Instagram has the video, waiting for it to be processed', 'instagram', pct=70); s = {}
-        for k in range(40):
-            s = state(box)
-            if s.get('status_code') in ('FINISHED', 'ERROR', 'EXPIRED', 'PUBLISHED'):
-                break
-            time.sleep(WAIT * 8)
+        s = {}; steps = [None] if box else []                                       # None: the one Instagram already has
+        dur = float((read_json(p / 'final.json', {}) or {}).get('duration') or 999); steps += IG_STEPS['short' if dur <= 75 else 'long']; part, made = p / 'instagram.part.mp4', None
+        try:
+            for n, step in enumerate(steps):
+                if step:
+                    if step != made:                                                 # Instagram asks for: no edit list, index at the front, sound up to 128 kbit/s
+                        wide, rate, crf = made = step
+                        run(['ffmpeg', '-v', 'error', '-y', '-i', paths.final(p), '-map', '0:v', '-map', '0:a', '-vf', f'scale={wide}:-2', '-c:v', 'libx264', '-preset', 'fast', '-crf', str(crf), '-maxrate', f'{rate}k', '-bufsize', f'{2 * rate}k', '-pix_fmt', 'yuv420p', '-g', '60', '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-use_editlist', '0', '-movflags', '+faststart', part])
+                    size = part.stat().st_size
+                    if size > 300_000_000:
+                        raise PostError('the file is larger than the 300 MB Instagram allows')
+                    r = call(f'{NET["fb"]}/{ig}/media', {'media_type': 'REELS', 'upload_type': 'resumable', 'caption': t['caption'], 'thumb_offset': '1200', 'is_ai_generated': 'true'}, auth); box = r['id']
+                    save(container=box, started=time.time(), sent=False, publishing=False)
+                    clean = _ig_send(box, part, size)
+                    save(sent=True)
+                else:
+                    clean = False
+                log('Instagram has the video, waiting for it to be processed', 'instagram', pct=70)
+                for k in range(40 if clean else 5):                                  # not clean: it gave up. Sometimes the video is ready all the same, a moment later
+                    s = state(box)
+                    if s.get('status_code') in ('FINISHED', 'ERROR', 'EXPIRED', 'PUBLISHED'):
+                        break
+                    time.sleep(WAIT * 5)
+                if clean or s.get('status_code') != 'IN_PROGRESS':
+                    break
+                if n < len(steps) - 1:
+                    log(f'Instagram got stuck on the video; sending it afresh ({n + 2} of {len(steps)})', 'instagram')
+        finally:
+            part.unlink(missing_ok=True)
         if s.get('status_code') in ('ERROR', 'EXPIRED'):
             save(container='', sent=False); raise PostError(f'Instagram could not process the video: {str(s.get("status") or s["status_code"])[:200]}', retry=True)
         if s.get('status_code') == 'IN_PROGRESS':
-            raise PostError('Instagram is still processing the video; it is finished later', retry=True)
+            raise PostError('Instagram did not get this video processed; that is a known trouble on its side, and it is tried again later', retry=True)
         save(publishing=True)
         try:
             media = {'id': call(f'{NET["fb"]}/{ig}/media_publish', {'creation_id': box}, auth, timeout=180)['id']}

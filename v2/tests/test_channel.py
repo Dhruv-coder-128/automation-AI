@@ -110,11 +110,12 @@ class Uploads(Base):
         with mock.patch.object(publish, 'PIECE', 2000):
             publish.publish(self.p, ['instagram'])                                # sent in pieces; "Request processing failed" at the end is no failure
         self.assertEqual(self.state('instagram')['state'], 'live'); self.assertGreater(self.sites.pieces, 2)
-        q = self.project('2026-12-23-b-bbbbbb'); self.sites.trouble = ['ig stuck']
-        with self.assertRaisesRegex(RuntimeError, 'still processing'):
-            publish.publish(q, ['instagram'])
-        d = publish.posted(q); d['instagram']['started'] -= 1000; write_json(q / 'posted.json', d); n = len(self.sites.boxes); publish.publish(q, ['instagram'])
-        self.assertEqual((publish.posted(q)['instagram']['state'], len(self.sites.boxes), len(self.sites.media)), ('live', n + 1, 2))        # stuck for good: a fresh one, posted once
+        q = self.project('2026-12-23-b-bbbbbb'); n = len(self.sites.boxes); self.sites.trouble = ['ig stuck'] * 2; publish.publish(q, ['instagram'])
+        self.assertEqual((publish.posted(q)['instagram']['state'], len(self.sites.boxes), len(self.sites.media)), ('live', n + 3, 2))        # stuck twice: sent afresh at once, posted once
+        r = self.project('2026-12-23-c-cccccc'); self.sites.trouble = ['ig stuck'] * 6
+        with self.assertRaisesRegex(RuntimeError, 'known trouble'):
+            publish.publish(r, ['instagram'])
+        self.assertEqual(len(self.sites.media), 2); publish.publish(r, ['instagram']); self.assertEqual((publish.posted(r)['instagram']['state'], len(self.sites.media)), ('live', 3))
 
     def test_what_was_deleted_on_youtube_is_not_shown_as_online(self):
         publish.publish(self.p); auto.decide(self.p, 'approved', 'now'); q = self.project('2026-12-23-b-bbbbbb'); publish.publish(q, ['youtube']); self.sites.videos.pop('vid1'); publish.refresh_numbers()

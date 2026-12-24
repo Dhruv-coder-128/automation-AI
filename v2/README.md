@@ -201,7 +201,7 @@ Open **My channel** on the left (or **Settings**) and pick one:
 ### Connect the accounts (one time, free)
 Press **Connect YouTube** or **Connect Instagram**: the window lists the steps with the right links. You make the accounts and type the keys yourself; the app only keeps them, locked to your Windows user, in `data/accounts.json`.
 - **YouTube**: a channel, and a free key from Google ("Personal use", type Desktop app) with the YouTube Data API switched on.
-- **Instagram**: a professional account (Creator), a Facebook Page linked to it, and a free app at Meta for Developers. Instagram asks for a new sign-in about every 90 days; the page says so in time. The file is sent in small pieces, and a slow answer from Instagram is waited for. When Instagram still refuses a video, the next tries use a lighter file.
+- **Instagram**: a professional account (Creator), a Facebook Page linked to it, and a free app at Meta for Developers. Instagram asks for a new sign-in about every 90 days; the page says so in time. The file is sent in small pieces, and a slow answer from Instagram is waited for. When its computer gets stuck on a video, the app sends it afresh at once, up to 6 times (720 lines for Shorts up to 75 seconds, 540 for longer ones: larger files got stuck in tests).
 - After the first Reel, look at it from another phone or account. Meta's own notes say that things made by an app in development mode can be hidden from others. If that happens, switch the app to Live in the Meta dashboard (for a later new sign-in switch it back to Development first, because only then Meta accepts an address on your own PC).
 
 ### Name, logo, banner
