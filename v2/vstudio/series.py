@@ -139,6 +139,12 @@ def active():
     return next((s for s in all_() if s.get('on') and (upcoming(s) is not None or unfinished(s))), None)
 
 
+def told(r):
+    """what the part before said, so that the next one goes on instead of starting over. r: the series part of a request."""
+    s = next((x for x in all_() if x['id'] == r.get('id')), None); k = r['part'] - 2
+    return ' '.join(x.get('line', '') for x in read_json(paths.OUTPUT / (version(s['parts'][k]) or '-') / 'storyboard.json', {}).get('shots', []))[:1600] if s and 0 <= k < len(s['parts']) else ''
+
+
 def brief(req):
     """for the story writer."""
     s = req.get('series')
@@ -147,6 +153,8 @@ def brief(req):
     out = f'THIS IS PART {s["part"]} OF {s["of"]} OF THE SERIES "{s["name"]}". It has to be a complete story of its own: whoever sees only this one misses nothing and gets the full answer to its hook.'
     if s.get('before'):
         out += f' Part {s["part"] - 1} was about: {s["before"]}. At most half a sentence may remember it.'
+        if said := told(s):
+            out += f' Part {s["part"] - 1} already said this, so do not tell it again and never contradict it: "{said}"'
     if s.get('teaser'):
         out += ' The question of the next part and the call to subscribe are added later: do not write them.'
     elif s.get('next'):
@@ -202,6 +210,8 @@ def lines(p, req, lang, links=True):
         v = version(q); y = publish.posted(paths.OUTPUT / v).get('youtube', {}) if v and i + 1 != r['part'] else {}
         if y.get('state') == 'live' and y.get('url'):
             out.append(f'{PART.get(lang, PART["en"]).format(k=i + 1)}: {y["url"]}')
+        elif q.get('url') and not y and i + 1 != r['part'] and not any(e.get('id') == q.get('video') and e.get('gone') for e in publish.history()):               # its files are gone, the video is online
+            out.append(f'{PART.get(lang, PART["en"]).format(k=i + 1)}: {q["url"]}')
     if r.get('teaser') and not any(x.startswith(PART.get(lang, PART['en']).format(k=r['part'] + 1) + ':') for x in out):
         out.append(f'{PART.get(lang, PART["en"]).format(k=r["part"] + 1)}: {r["teaser"]}')
     return out

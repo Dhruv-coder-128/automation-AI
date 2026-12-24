@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest import mock
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
 from test_channel import Base  # noqa: E402
-from vstudio import auto, ends, formats, learn, looks, paths, pipeline, publish, quiz, schema, series, shorts, story, thumbs, trending, vault, viewers, voice
+from vstudio import auto, ends, formats, hits, learn, looks, paths, pipeline, publish, quiz, schema, series, shorts, story, thumbs, trending, vault, viewers, voice
 from vstudio.util import read_json, write_json
 
 MORE = ' https://www.googleapis.com/auth/youtube.force-ssl https://www.googleapis.com/auth/yt-analytics.readonly'
@@ -13,7 +13,7 @@ MORE = ' https://www.googleapis.com/auth/youtube.force-ssl https://www.googleapi
 class Growth(Base):
     def setUp(self):
         super().setUp(); D = self.d / 'data'
-        for obj, name, v in ((learn, 'FILE', D / 'learn.json'), (viewers, 'FILE', D / 'viewers.json'), (series, 'FILE', D / 'series.json'), (trending, 'CACHE', D / 'trending.json'), *((m, 'log', lambda *a, **k: None) for m in (learn, viewers, series, shorts, pipeline))):
+        for obj, name, v in ((learn, 'FILE', D / 'learn.json'), (viewers, 'FILE', D / 'viewers.json'), (series, 'FILE', D / 'series.json'), (hits, 'FILE', D / 'hits.json'), (trending, 'CACHE', D / 'trending.json'), *((m, 'log', lambda *a, **k: None) for m in (learn, viewers, series, shorts, pipeline, hits))):
             m = mock.patch.object(obj, name, v); m.start(); self.addCleanup(m.stop)
 
     def online(self, n, **kw):
@@ -58,6 +58,48 @@ class Growth(Base):
             self.assertEqual(trending.take(2)[0]['idea'], i['idea'])
         write_json(publish.HISTORY, [{'idea': i['idea'], 'title': 'x', 'platform': 'youtube', 'project': 'g', 'at': 1}]); self.assertEqual(viewers.ideas(), [])                 # made once, never again
         auto.save({'comments': False}); self.assertEqual(viewers.ideas(), [])
+
+    # ---- the next part of a Short that did well
+    def views(self, *n):
+        self.online(len(n)); write_json(publish.HISTORY, [{**e, 'views': v, 'url': f'https://youtu.be/v{i}', 'idea': f'The {w} mystery', 'title': f'{w} ka sach'} for i, (e, v, w) in enumerate(zip(read_json(publish.HISTORY), n, ('Kohinoor', 'Titanic', 'Bhopal', 'Everest', 'Harappa')))])
+
+    def plans(self, *ideas):
+        asked = []
+        def ask(p, check, **k):
+            asked.append(p); return check({'parts': [{'n': i, 'idea': x, 'subject': x, 'name': f'Naam {i}'} for i, x in enumerate(ideas)]})
+        return asked, mock.patch.object(hits.llm, 'complete_json', ask)
+
+    def test_a_short_that_did_well_gets_its_next_part(self):
+        self.google(); self.views(440, 300, 90, 10); self.assertEqual([e['id'] for e, _, _ in hits.best()], ['v0', 'v1']); (paths.OUTPUT / 'p0').mkdir()
+        write_json(paths.OUTPUT / 'p0/storyboard.json', {'shots': [{'line': 'Heera London pahuncha.'}]}); write_json(paths.OUTPUT / 'p0/request.json', {'language': 'hinglish', 'length': 90, 'idea': 'The Kohinoor mystery'}); write_json(paths.OUTPUT / 'p0/posted.json', {'youtube': {'state': 'live', 'id': 'v0', 'url': 'https://youtu.be/v0'}})
+        asked, ai = self.plans('Why the jeweller recut the diamond', 'Who paid for the wreck expedition')
+        with ai:
+            hits.refresh(); hits.refresh(True)
+        self.assertEqual(len(asked), 1); self.assertIn('Heera London', asked[0]); c = auto.overview()['hits']; self.assertEqual([(x['part'], x['idea']) for x in c['ideas']], [(2, 'Why the jeweller recut the diamond'), (2, 'Who paid for the wreck expedition')])      # the AI is asked once
+        p = hits.make('v0', 'Why the jeweller recut the diamond'); r = read_json(p / 'request.json'); self.assertEqual((r['series']['part'], r['series']['of'], r['length'], r['language'], r['mode']), (2, 2, 90, 'hinglish', 'auto'))
+        self.assertIn('Heera London', story.extra(r, 'history')); self.assertIn('art 1', series.outro(r, 'hinglish')[0]); self.assertIn('Part 1: https://youtu.be/v0', '\n'.join(series.lines(p, r, 'hinglish')))
+        self.assertEqual([x['id'] for x in hits.ready()], ['v1'])                                                   # being made: not offered twice
+        q = hits.make('v1'); self.assertIn('Part 1: https://youtu.be/v1', '\n'.join(series.lines(q, read_json(q / 'request.json'), 'en')))      # the files of its first part are gone
+        series.finished(p.name); self.assertEqual([e['id'] for e, _, _ in hits.best()], [])
+        write_json(publish.HISTORY, read_json(publish.HISTORY) + [{'platform': 'youtube', 'id': 'v9', 'title': 'T', 'format': 'history', 'project': p.name, 'at': time.time() - 3 * 86400, 'views': 900}]); self.assertEqual([(e['id'], n) for e, _, n in hits.best()], [('v9', 3)])      # and part 3 when part 2 does well too
+
+    def test_no_next_part_without_a_reason(self):
+        self.google(); self.views(440, 300, 90); self.assertEqual(hits.best(), [])                                    # too few videos for an average
+        self.views(60, 50, 9, 3, 1); self.assertEqual(hits.best(), []); self.views(440, 300, 90, 10); publish.mark_gone('youtube', ['v0']); self.assertEqual([e['id'] for e, _, _ in hits.best()], [])
+        self.views(440, 100, 90, 10); asked, ai = self.plans('The Kohinoor mystery again')
+        with ai:
+            hits.refresh(True)
+        self.assertEqual(hits.ready(), []); self.assertIn('no next part', hits.card()['problem'])                       # the same story again is refused
+        hits.change('v0', no=True); self.assertEqual(hits.best(), []); auto.save({'sequels': False}); self.assertEqual((hits.card()['on'], hits.today('2026-12-25')), (False, None))
+        self.assertIn('project=123', learn.enable_link())
+
+    def test_auto_mode_makes_one_next_part_a_day(self):
+        self.google(); self.views(440, 300, 90, 10); asked, ai = self.plans('Why the jeweller recut the diamond', 'Who paid for the wreck expedition'); order = []; n = iter(range(99))
+        with ai:
+            hits.refresh(True)
+        with mock.patch.object(trending, 'take', lambda c, tried, only: [{'idea': f'topic {next(n)}', 'format': 'history', 'style': 'history-doc'} for _ in range(c)]), mock.patch.object(pipeline, 'build', lambda p, auto: order.append('part' if read_json(p / 'request.json').get('series') else 'topic')):
+            pipeline.daily(2, 'hi', 60, day='2026-12-24'); pipeline.daily(1, 'hi', 60, day='2026-12-24'); pipeline.daily(1, 'hi', 60, day='2026-12-25'); pipeline.daily(1, 'hi', 60)
+        self.assertEqual(order, ['part', 'topic', 'topic', 'part', 'topic'])
 
     # ---- series
     def plan(self, n=3):

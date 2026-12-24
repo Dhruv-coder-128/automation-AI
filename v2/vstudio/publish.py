@@ -638,6 +638,9 @@ def playlist(vid, s):
         h = {'Authorization': 'Bearer ' + token('youtube'), 'Content-Type': 'application/json; charset=UTF-8'}; body = lambda d: json.dumps(d, ensure_ascii=False).encode(); pid = series.playlist(s['id'])
         if not pid:
             pid = call(NET['yt'] + '/playlists?part=snippet,status', body({'snippet': {'title': clean(s['name'], 100)}, 'status': {'privacyStatus': auto.settings()['privacy']}}), h, 'POST')['id']; series.playlist(s['id'], pid)
+            for q in next((x['parts'] for x in series.all_() if x['id'] == s['id']), [])[:max(0, s.get('part', 1) - 1)]:          # parts that were online before there was a list
+                if (y := q.get('video') or posted(paths.OUTPUT / (series.version(q) or '-')).get('youtube', {}).get('id')) and y != vid:
+                    call(NET['yt'] + '/playlistItems?part=snippet', body({'snippet': {'playlistId': pid, 'resourceId': {'kind': 'youtube#video', 'videoId': y}}}), h, 'POST')
         call(NET['yt'] + '/playlistItems?part=snippet', body({'snippet': {'playlistId': pid, 'resourceId': {'kind': 'youtube#video', 'videoId': vid}}}), h, 'POST'); log(f'added to the playlist "{s["name"]}"', 'youtube'); return True
     except (PostError, KeyError) as e:
         log(f'not added to the playlist: {e}', 'youtube', 'warn'); return False

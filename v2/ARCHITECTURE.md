@@ -125,3 +125,7 @@ Node 24, FFmpeg 9.1.
 ## One narrator from the first word to the last (`voice_gemini.record`)
 
 The same narrator sounds different in another voice model (one film dropped from 123 to 100 Hz after three and a half minutes, because the third part had come from another model after a timeout). So all parts of a film are read by one model: a timeout asks the same model again, a used-up limit starts the film anew with the next one, and recorded parts wait in `audio/part_*.wav` for the next day if no model can finish. `odd` compares pitch and tone of the parts and has the one that stands out read again, once. A line changed later is read by the model of the film; when that one is not free, the whole text is read again.
+
+## The next part of a Short that did well (`hits.py`)
+
+A Short with at least 100 views and more than the channel's average (from four Shorts on; those younger than twelve hours only count once they have 100) gets one proposal for a further true story; the AI is asked once per hit and never repeats a story of the channel. `make` turns it into a series of two (`series.json`, the old video is part 1 with `video` and `url`), so the "Part 2/2" mark, title, links, last card and playlist are those of any series, and `series.told` gives the writer the text of the part before. If part 2 does well too, the series grows by one. Auto mode makes at most one a day, behind a series that is switched on (`sequels` in the settings).

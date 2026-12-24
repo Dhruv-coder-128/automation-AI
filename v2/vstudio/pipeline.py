@@ -1,7 +1,7 @@
 """Stages. Every stage is idempotent and resumable: it reads project files, writes project files."""
 import datetime, json, random, re, shutil, time, unicodedata
 from pathlib import Path
-from . import clips, jobs, voice_gemini, paths, styles, story, script, looks, thumbs, series, shorts, director, schema, voice, coder, media, critic, render, llm, formats, trending, options
+from . import clips, hits, jobs, voice_gemini, paths, styles, story, script, looks, thumbs, series, shorts, director, schema, voice, coder, media, critic, render, llm, formats, trending, options
 from .util import log, read_json, write_json
 
 LENGTHS = (30, 45, 60, 90, 120, 180)             # three minutes is the limit for YouTube Shorts and Instagram Reels
@@ -342,7 +342,7 @@ def daily(count=3, language='en', length=60, style_ids=None, only=(), day=None, 
     """N fresh videos from today's live trends: one format per video where possible, never a repeated idea. `long` of them are 16:9 films, `cuts` of the
     Shorts come out of that film, and a series that is switched on gets its next part. day: set by auto mode, so the studio knows which videos belong to it.
     A video that fails is replaced by another topic."""
-    made = []; tried = []; n = 0; kinds = ['long'] * min(long, count) + ['short'] * (count - min(long, count)); trouble = later = 0; part = series.active()      # the long one first, while the free voice of the day is still fresh
+    made = []; tried = []; n = 0; kinds = ['long'] * min(long, count) + ['short'] * (count - min(long, count)); trouble = later = 0; part = series.active() or hits.today(day)      # the long one first, while the free voice of the day is still fresh
 
     def work(p):
         """-> made, later (it waits for the voice) or failed."""
@@ -366,10 +366,10 @@ def daily(count=3, language='en', length=60, style_ids=None, only=(), day=None, 
         if kinds[0] == 'short' and part:                      # first the next part of the series people wait for; one that was left unfinished before a new one
             s, part = part, None
             try:
-                p = series.unfinished(s) or series.start(s['id'], auto=day, mode='auto', clips=clips_)
+                p = hits.make(s['id'], auto=day, clips=clips_) if 'views' in s else series.unfinished(s) or series.start(s['id'], auto=day, mode='auto', clips=clips_)
             except ValueError as e:
                 log(str(e), 'daily', 'warn'); continue
-            log(f'video {len(made) + 1}/{count}: next part of the series "{s["name"]}"', 'daily', project=p.name); got = work(p); n += 1
+            log(f'video {len(made) + 1}/{count}: {f"part {s['part']} of a video that did well" if "views" in s else "next part of the series"} "{s.get("title") or s["name"]}"', 'daily', project=p.name); got = work(p); n += 1
             if got == 'later' and day:
                 return made
             if got != 'failed':

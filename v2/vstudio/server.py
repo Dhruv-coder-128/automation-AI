@@ -1,7 +1,7 @@
 """Local web server (127.0.0.1 only). Run: python -m vstudio.server"""
 import json, mimetypes, os, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import agy, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, series, shorts
+from . import agy, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, series, shorts
 from .util import read_json, write_json
 
 IDEAS, PARTS = threading.Lock(), threading.Lock()
@@ -356,7 +356,12 @@ class H(BaseHTTPRequestHandler):
                 req = read_json(paths.OUTPUT / old / 'request.json', {}) if old else {}; p = series.again(m[1], k, bool(d.get('over')), mode='auto', clips=bool(req.get('clips')), voice=req.get('voice'), opts=req.get('opts') or {})
                 return self.send(200, {'project': p.name, 'job': jobs.add('build', ['build', p.name], p.name)})
             if path == '/api/channel/refresh':                                # look now instead of a few times a day
-                learn.refresh(True); viewers.refresh(True); return self.send(200, {'learn': learn.card(), 'viewers': viewers.card()})
+                publish.refresh_numbers(); learn.refresh(True); viewers.refresh(True); hits.refresh(True); return self.send(200, {'learn': learn.card(), 'viewers': viewers.card(), 'hits': hits.card()})
+            if m := re.fullmatch(r'/api/hits/([\w-]{6,20})', path):                       # the next part of a video that did well: make it, another idea, or no
+                if d.get('do') == 'make':
+                    p = hits.make(m[1], d.get('idea'), clips=bool(d.get('clips')), voice=d.get('voice'), opts=d.get('opts') if isinstance(d.get('opts'), dict) else {})
+                    return self.send(200, {'project': p.name, 'job': jobs.add('build', ['build', p.name], p.name)})
+                hits.change(m[1], no=d.get('do') == 'no'); return self.send(200, {'hits': hits.card()})
             if path == '/api/script_info':
                 return self.send(200, pipeline.script_info(str(d.get('script') or ''), d.get('format')))
             if path == '/api/voice_sample':

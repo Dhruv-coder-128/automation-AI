@@ -6,7 +6,14 @@ from . import formats, paths, vault
 from .util import log, read_json, write_json
 
 FILE = paths.DATA / 'learn.json'
-ENABLE = 'https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com'
+
+
+def enable_link():
+    """straight to the switch of exactly the Google project this app is connected with: the number at the beginning of the Client ID."""
+    n = str(vault.secret('youtube').get('client') or '').split('-')[0]
+    return 'https://console.developers.google.com/apis/api/youtubeanalytics.googleapis.com/overview?project=' + n if n.isdigit() else 'https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com'
+
+
 EVERY, VIEWS, VIDEOS = 20 * 3600, 100, 3               # how often; how many views make a video count; how many such videos make a lesson
 NUMBERS = ('views', 'engagedViews', 'averageViewDuration', 'averageViewPercentage', 'subscribersGained', 'likes', 'comments')
 SIZES = ((40, 'under 40 seconds'), (75, '45 to 75 seconds'), (180, '90 seconds to 3 minutes'), (10 ** 6, 'long films'))
@@ -27,7 +34,7 @@ def refresh(force=False):
     """asks YouTube for the numbers of the last fifty videos. Never raises: what is wrong stands in 'problem'."""
     from . import publish
     d = read_json(FILE, {})
-    if not vault.ready('youtube') or not wanted() or not force and time.time() - d.get('at', 0) < EVERY:
+    if not vault.ready('youtube') or not wanted() or not force and time.time() - d.get('at', 0) < (3600 if d.get('enable') else EVERY):
         return d
     d.update(at=time.time(), problem='', enable=False); H = [e for e in publish.history() if e.get('platform') == 'youtube' and e.get('id')][-50:]; V = d.get('videos', {})
     try:
@@ -121,5 +128,5 @@ def ideas():
 def card():
     """for the Channel page."""
     d = read_json(FILE, {}); V = d.get('videos', {}); n = sum(v.get('views', 0) >= VIEWS for v in V.values())
-    return {'on': wanted(), 'at': d.get('at', 0), 'problem': d.get('problem', ''), 'enable': ENABLE if d.get('enable') else '', 'lessons': [x['text'] for x in d.get('lessons') or []], 'enough': n, 'need': VIDEOS, 'views': VIEWS,
+    return {'on': wanted(), 'at': d.get('at', 0), 'problem': d.get('problem', ''), 'enable': enable_link() if d.get('enable') else '', 'lessons': [x['text'] for x in d.get('lessons') or []], 'enough': n, 'need': VIDEOS, 'views': VIEWS,
             'videos': [{k: v.get(k) for k in ('title', 'views', 'averageViewPercentage', 'hold', 'subscribersGained', 'drops')} for v in sorted(V.values(), key=lambda v: -v.get('views', 0))[:8]]}
