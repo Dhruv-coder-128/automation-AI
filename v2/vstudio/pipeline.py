@@ -1,7 +1,7 @@
 """Stages. Every stage is idempotent and resumable: it reads project files, writes project files."""
 import datetime, json, random, re, shutil, time, unicodedata
 from pathlib import Path
-from . import clips, hits, jobs, voice_gemini, paths, styles, story, script, looks, thumbs, series, shorts, director, schema, voice, coder, media, critic, render, llm, formats, trending, options
+from . import clips, hits, insta, jobs, voice_gemini, paths, styles, story, script, looks, thumbs, series, shorts, director, schema, voice, coder, media, critic, render, llm, formats, trending, options
 from .util import log, read_json, write_json
 
 LENGTHS = (30, 45, 60, 90, 120, 180)             # three minutes is the limit for YouTube Shorts and Instagram Reels
@@ -306,6 +306,8 @@ def build_video(p: Path, only=None, started=None, check=True):
             raise
         except Exception as e:                               # the film itself is finished
             log(f'the last check could not be done ({str(e)[:140]})', 'check', 'warn')
+    if check:
+        insta.early(p); insta.tidy()
     log(f'video ready: {info["duration"]}s, {info["width"]}x{info["height"]}, {info["lufs"]} LUFS, peak {info["true_peak"]} dBTP', 'done', 'info' if info['ok'] else 'warn', pct=100)
     return info
 

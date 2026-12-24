@@ -1,10 +1,10 @@
 """What makes the channel grow: Shorts out of a film, series, topics from viewers, learning from the statistics, quiz and This vs That."""
-import random, sys, time, unittest, urllib.parse
+import json, random, re, sys, time, unittest, urllib.parse
 from pathlib import Path
 from unittest import mock
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
 from test_channel import Base  # noqa: E402
-from vstudio import auto, ends, formats, hits, learn, looks, paths, pipeline, publish, quiz, schema, series, shorts, story, subs, titles, thumbs, trending, vault, viewers, voice
+from vstudio import auto, cta, ends, formats, hits, insta, learn, looks, paths, pipeline, publish, quiz, schema, series, shorts, story, subs, titles, thumbs, trending, vault, viewers, voice
 from vstudio.util import read_json, write_json
 
 MORE = ' https://www.googleapis.com/auth/youtube.force-ssl https://www.googleapis.com/auth/yt-analytics.readonly'
@@ -144,6 +144,45 @@ class Growth(Base):
         with self.assertRaises(ValueError):
             series.start(s['id'])
         [series.change(x['id'], delete=True) for x in series.all_()]; self.assertEqual(series.all_(), [])
+
+    def test_instagram_says_follow_and_youtube_subscribe(self):
+        self.google(); self.meta(); write_json(paths.DATA / 'channel' / 'kit.json', {'name': 'Katha Scope'}); ask = re.compile('subscrib|सब्सक्राइब|સબ્સ્ક્રાઇબ', re.I)
+        for L in (ends.SHORT, ends.LONG, ends.ALSO, series.NEXT, series.BACK, shorts.FILM):                     # every sentence the last card can have
+            for lang, all_ in L.items():
+                for t in all_:
+                    for x in (t.split('|') if isinstance(t, str) else t):
+                        y = insta.follow(x); self.assertNotRegex(y, ask); self.assertNotIn('follow to', y.lower()); self.assertEqual(bool(ask.search(x)), bool(re.search('follow|फ़ॉलो|ફોલો', y, re.I)))
+        self.assertEqual(insta.follow('Want the next one? Subscribe to {n}.'), 'Want the next one? Follow {n}.')
+        p = self.project(); sb = read_json(p / 'storyboard.json'); own = 'Usne kaha: subscribe karo.'                       # the user's own words in the story stay
+        def last(**sc):
+            write_json(p / 'storyboard.json', {**sb, 'engine': 'scenes', 'also': {'id': 'vid7', 'title': 'Q', 'url': 'u'}, 'shots': [{'id': 's01', 'line': own, 'scene': {'type': 'photo'}}, {'id': 's02', 'line': 'Ab yeh bhi dekhiye, aur Katha Scope ko subscribe karein.', 'speech': 'अब यह भी देखिए, और कथा स्कोप को सब्सक्राइब करें।', 'scene': {'type': 'outro', 'title': 'T', **sc}}]})
+            b, at = insta.board(p, read_json(p / 'storyboard.json')); return b, b['shots'][at]
+        b, s = last(over='Channel par yeh bhi hai'); self.assertEqual(b['shots'][0]['line'], own); self.assertNotIn('over', s['scene']); self.assertTrue(s['scene']['follow']); self.assertNotIn('dekhiye, aur', s['line']); self.assertIn('follow', s['line']); self.assertIn('फ़ॉलो', s['speech'])        # that other video is not on Instagram
+        write_json(publish.HISTORY, [{'project': 'q', 'platform': 'youtube', 'id': 'vid7', 'at': 1, 'title': 'Q', 'url': 'u'}, {'project': 'q', 'platform': 'instagram', 'id': 'i7', 'at': 1, 'title': 'Q', 'url': 'u'}])
+        b, s = last(over='Channel par yeh bhi hai'); self.assertEqual((s['scene']['over'], s['line']), ('Page par yeh bhi hai'.replace('Page', 'page'), 'Ab yeh bhi dekhiye, aur Katha Scope ko follow karein.'))
+        write_json(p / 'request.json', {**read_json(p / 'request.json'), 'from': {'project': 'f'}}); b, s = last(); self.assertIn('YouTube', s['line'] + s['scene']['title'])
+        self.assertEqual([x['btn'][0] for x in ({'btn': json.loads(re.search(r'const D=(.*?),ICON=', cta._pages({**sb, **k}, 1, self.d, 'N', None)[0]['html'])[1])['btn']} for k in ({}, {'platform': 'instagram'}))], ['Subscribe', 'Follow'])
+        made = []
+        def make(q):
+            made.append(q.name); (q / insta.FILE).write_bytes(self.mp4.read_bytes()); return q / insta.FILE
+        before = paths.final(p).read_bytes()
+        with mock.patch.object(insta, 'make', make), mock.patch.object(insta, 'log', lambda *a, **k: None):
+            publish.publish(p); self.assertEqual(made, [p.name]); self.assertFalse((p / insta.FILE).exists()); self.assertEqual(paths.final(p).read_bytes(), before); self.assertEqual(self.sites.videos['vid1']['bytes'], before)
+            c = self.sites.boxes['box1']['caption']; self.assertIn('@kahani1', c); self.assertNotRegex(c, ask); self.assertNotIn('#reels', c); self.assertLessEqual(len(c), 2200)
+            auto.save({'ig_follow': False}); self.assertEqual(insta.video(p), paths.final(p)); auto.save({'ig_follow': True})
+        with mock.patch.object(insta, 'make', side_effect=RuntimeError('no')), mock.patch.object(insta, 'log', lambda *a, **k: None):
+            self.assertEqual(insta.video(p), paths.final(p))                          # never a reason not to post
+
+    def test_the_new_last_sentence_is_as_loud_as_the_old_one(self):
+        import math, struct, wave
+        def tone(f, a, secs):
+            with wave.open(str(f), 'wb') as w:
+                w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000); w.writeframes(b''.join(struct.pack('<h', round(a * math.sin(i / 9))) for i in range(int(24000 * secs))))
+            return f
+        a, b, out = tone(self.d / 'a.wav', 4000, 1.5), tone(self.d / 'b.wav', 6000, 1), self.d / 'c.wav'; self.assertEqual(insta._level(a, b, out), 1.5)
+        with wave.open(str(out)) as w:
+            self.assertAlmostEqual(max(struct.unpack(f'<{w.getnframes()}h', w.readframes(w.getnframes()))), 6000, delta=250)
+        self.assertEqual(insta._level(a, self.d / 'none.wav', out), 1.5)
 
     def test_a_part_can_be_made_again(self):
         self.google(); s = self.plan(); sid = s['id']; a = self.project('2026-12-23-p-000003'); L = series.all_(); L[0]['parts'][0].update(project=a.name, done=True); series._save(L); now = lambda: series.all_()[0]['parts'][0]

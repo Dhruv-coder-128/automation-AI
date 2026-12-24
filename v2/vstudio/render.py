@@ -255,12 +255,14 @@ def _loudnorm(wav: Path):
     return f'volume={g:.2f}dB,aresample=192000,alimiter=limit=0.82:attack=4:release=70:level=disabled,aresample=48000'
 
 
-def assemble(project: Path, files, wav: Path, tl, sb=None):
-    out = paths.final(project); secs = tl['duration']; quality = ['-crf', '21', '-maxrate', '7M', '-bufsize', '14M'] if secs > 200 else ['-crf', '20', '-maxrate', '9M', '-bufsize', '18M'] if secs > 75 else ['-crf', '19', '-maxrate', '12M', '-bufsize', '24M']        # both sites encode it again; above this nobody sees a difference
+def assemble(project: Path, files, wav: Path, tl, sb=None, out=None):
+    out = out or paths.final(project); secs = tl['duration']; quality = ['-crf', '21', '-maxrate', '7M', '-bufsize', '14M'] if secs > 200 else ['-crf', '20', '-maxrate', '9M', '-bufsize', '18M'] if secs > 75 else ['-crf', '19', '-maxrate', '12M', '-bufsize', '24M']        # both sites encode it again; above this nobody sees a difference
+    if out != paths.final(project):
+        quality = ['-crf', '22', '-maxrate', '5M', '-bufsize', '10M']                       # Instagram gets it smaller anyway, and it is only kept until it is posted
     with tempfile.TemporaryDirectory() as d:
         lst = Path(d) / 'list.txt'
         lst.write_text(''.join(f"file '{f.resolve().as_posix()}'\n" for f in files), encoding='utf-8')
-        tmp = project / 'final.part.mp4'; tone = 'scale=in_range=auto:out_range=tv:out_color_matrix=bt709,format=yuv420p'
+        tmp = out.with_name('final.part.mp4' if out == paths.final(project) else out.stem + '.new.mp4'); tone = 'scale=in_range=auto:out_range=tv:out_color_matrix=bt709,format=yuv420p'
         s = (read_json(project / 'request.json', {}) or {}).get('series'); more, graph = cta.layers({**sb, **({'series': s} if s else {})}, tl, files, Path(d)) if sb else ([], ''); picture = ['-filter_complex', f'[0:v]{tone}[base];{graph}', '-map', '[v]', '-map', '1:a'] if graph else ['-map', '0:v', '-map', '1:a', '-vf', tone]
         run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-i', wav, *more, *picture,
              '-c:v', 'libx264', '-preset', 'veryfast', *quality, '-g', '60', '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-af', _loudnorm(wav),

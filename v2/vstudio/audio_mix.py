@@ -112,7 +112,8 @@ for c in spec['sfx']:
 mood = spec.get('music', 'cinematic'); parts = spec.get('parts') or [0]          # a long film: another tune, now and then a related mood, from chapter to chapter
 mus = music.film(mood, parts, N / SR, spec.get('tune', 1)) if len(parts) > 1 else music.play(mood, N / SR, spec.get('tune', 1))
 # the music steps back while somebody speaks and comes up between the sentences; it also leaves the band free in which words are understood
-BLOCK = SR * 10; mus = mus[:N]; q = 10 ** (-3.5 / 40); w = 2 * np.pi * 2300 / SR; al = np.sin(w) / 1.3
+BLOCK = SR * 10; mus = np.pad(mus[:N], (0, max(0, N - len(mus))));          # N / SR * SR can come out one sample short
+q = 10 ** (-3.5 / 40); w = 2 * np.pi * 2300 / SR; al = np.sin(w) / 1.3
 pocket = np.array([[1 + al * q, -2 * np.cos(w), 1 - al * q, 1 + al / q, -2 * np.cos(w), 1 - al / q]]); pocket /= pocket[0, 3]; zi = np.zeros((1, 2)); parts_ = []
 for i in range(0, N, BLOCK):
     y, zi = signal.sosfilt(pocket, mus[i:i + BLOCK].astype('f8'), zi=zi); parts_.append(y.astype('f4'))

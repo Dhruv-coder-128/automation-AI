@@ -139,3 +139,7 @@ A Short with at least 100 views and more than the channel's average (from four S
 ## Google Chirp 3 HD (`chirp.py`)
 
 A second narrator behind `voice_gemini.readers()`: model id `chirp3-hd`, off until the user switches it on with a key of its own. Letters are counted before they are sent and given back when Google refuses; nothing goes out past the monthly limit (at most 950,000 of the free 1,000,000), and a film only begins when the month has room for all of it. Wrong key, missing API or billing is said in plain words and blocks it for an hour. `words.json` keeps the narrator (`_chirp`), so changed lines are read by the same one.
+
+## The Instagram version (`insta.py`)
+
+`insta.make(p)` puts `instagram.mp4` together from the same storyboard with `platform: instagram`: `cta.py` draws Follow / Following and leaves the logo out, the last card gets `follow: true`, and its sentence is recorded by the model and narrator of the film (kept in `data/follow_voice`, so the same sentence is only recorded once). Nobody free to read it: the card is silent. All other scenes come from the cache. It is made after a video is finished when Instagram is connected, or at the moment of posting, and deleted once it is online (or after a week). A trouble there never stops a post.

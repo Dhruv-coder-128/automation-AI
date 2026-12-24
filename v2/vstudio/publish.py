@@ -2,7 +2,7 @@
 A post is never made twice: every step is written to <project>/posted.json before it is taken, and an unclear answer is checked with the platform first."""
 import datetime, base64, hashlib, io, json, os, re, secrets, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
-from . import paths, vault, voice
+from . import insta, paths, vault, voice
 from .util import log, read_json, run, sha, write_json
 
 _T = os.environ.get('VSTUDIO_TEST_NET', '')
@@ -245,6 +245,12 @@ FILM = {'en': 'Full film', 'hinglish': 'Poori film', 'hi': 'पूरी फ़�
 MORE = {'en': 'More stories like this', 'hinglish': 'Aisi aur kahaniyan', 'hi': 'ऐसी और कहानियाँ', 'gu': 'આવી વધુ વાર્તાઓ'}
 
 
+SEND = {'en': ('Follow {h} for the next story, and send this one to a friend who should know it.', 'Send this to someone who does not know it yet. Follow {h} for more.'),
+        'hinglish': ('Agli kahani ke liye {h} ko follow karein, aur yeh video us dost ko bhejiye jise yeh pata hona chahiye.', 'Yeh video use bhejiye jise yeh abhi tak nahi pata. Aur kahaniyon ke liye {h} ko follow karein.'),
+        'hi': ('अगली कहानी के लिए {h} को फ़ॉलो करें, और यह वीडियो उस दोस्त को भेजिए जिसे यह पता होना चाहिए।', 'यह वीडियो उसे भेजिए जिसे यह अभी तक नहीं पता। और कहानियों के लिए {h} को फ़ॉलो करें।'),
+        'gu': ('આગળની વાત માટે {h} ને ફોલો કરો, અને આ વિડિયો એ મિત્રને મોકલો જેને આ ખબર હોવી જોઈએ.', 'આ વિડિયો એને મોકલો જેને આ હજી ખબર નથી. વધુ વાતો માટે {h} ને ફોલો કરો.')}
+
+
 def hashtags(sb, end):
     """at most five, all about this video: YouTube shows up to three beside the title, and ignores or punishes long and unrelated lists
     (support.google.com/youtube/answer/6390658). First what the video is about, then its subject, then the kind of feed."""
@@ -294,7 +300,10 @@ def texts(p: Path):
     def body(first, more):
         rest = '\n\n'.join(x for x in ('\n'.join(ch), more) if x); end = ' '.join(tags); room = 4850 - len(clean_lines(first, 1500)) - len(rest) - len(end)
         return '\n\n'.join(x for x in (clean_lines(first, 1500), rest, clean(who, max(0, room)), end) if x)
-    cap = '\n\n'.join(x for x in (clean_lines(text, 1200), '\n'.join(series.lines(p, read_json(p / 'request.json', {}), lang, False)), clean(who, 800), ' '.join(hashtags(sb, 'reels'))) if x)
+    # Instagram: the first line is all people see before "more"; then the story, a question, one line that asks to follow and to send it on (reshares count most there)
+    me = str((vault.info('instagram') or {}).get('handle') or ''); go = SEND.get(lang, SEND['en'])[int(sha(p.name)[:4], 16) % 2].format(h=me) if me.startswith('@') else ''; head = re.sub(r'\s*#\S+', '', title).strip(); text1 = clean_lines(text, 1200)
+    low = [x for x in ('\n'.join(series.lines(p, read_json(p / 'request.json', {}), lang, False)), '' if ask and ask in text1 else ask, go, clean(who, 800), ' '.join(hashtags(sb, ''))) if x]
+    cap = '\n\n'.join(x for x in ('' if text1.lower().startswith(head.lower()[:30]) else head, clean_lines(text, max(200, 2100 - len(head) - sum(len(x) + 2 for x in low))) if len(text1) + len(head) + sum(len(x) + 2 for x in low) > 2100 else text1, *low) if x)
     used, keep = 0, []
     for t in dict.fromkeys(clean(str(t).lstrip('#'), 60) for t in sb.get('tags') or []):      # YouTube: all tags together at most 500 characters, those with spaces count two more
         used += len(t) + 3
@@ -574,17 +583,18 @@ def instagram(p: Path, t, st, save, privacy='public', aim=0):
             box = None
     if not media:
         s = {}; steps = [None] if box else []                                       # None: the one Instagram already has
-        dur = float((read_json(p / 'final.json', {}) or {}).get('duration') or 999); steps += IG_STEPS['short' if dur <= 75 else 'long']; part, made = p / 'instagram.part.mp4', None
+        dur = float((read_json(p / 'final.json', {}) or {}).get('duration') or 999); steps += IG_STEPS['short' if dur <= 75 else 'long']; part, made = p / 'instagram.part.mp4', None; src = None
         try:
             for n, step in enumerate(steps):
                 if step:
+                    src = src or insta.video(p)
                     if step != made:                                                 # Instagram asks for: no edit list, index at the front, sound up to 128 kbit/s
                         wide, rate, crf = made = step
-                        run(['ffmpeg', '-v', 'error', '-y', '-i', paths.final(p), '-map', '0:v', '-map', '0:a', '-vf', f'scale={wide}:-2', '-c:v', 'libx264', '-preset', 'fast', '-crf', str(crf), '-maxrate', f'{rate}k', '-bufsize', f'{2 * rate}k', '-pix_fmt', 'yuv420p', '-g', '60', '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-use_editlist', '0', '-movflags', '+faststart', part])
+                        run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-map', '0:v', '-map', '0:a', '-vf', f'scale={wide}:-2', '-c:v', 'libx264', '-preset', 'fast', '-crf', str(crf), '-maxrate', f'{rate}k', '-bufsize', f'{2 * rate}k', '-pix_fmt', 'yuv420p', '-g', '60', '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-use_editlist', '0', '-movflags', '+faststart', part])
                     size = part.stat().st_size
                     if size > 300_000_000:
                         raise PostError('the file is larger than the 300 MB Instagram allows')
-                    r = call(f'{NET["fb"]}/{ig}/media', {'media_type': 'REELS', 'upload_type': 'resumable', 'caption': t['caption'], 'thumb_offset': '1200', 'is_ai_generated': 'true'}, auth); box = r['id']
+                    r = call(f'{NET["fb"]}/{ig}/media', {'media_type': 'REELS', 'upload_type': 'resumable', 'caption': t['caption'], 'share_to_feed': 'true', 'thumb_offset': '1200', 'is_ai_generated': 'true'}, auth); box = r['id']
                     save(container=box, started=time.time(), sent=False, publishing=False)
                     clean = _ig_send(box, part, size)
                     save(sent=True)
@@ -621,6 +631,7 @@ def instagram(p: Path, t, st, save, privacy='public', aim=0):
             url = call(f'{NET["fb"]}/{media["id"]}?fields=permalink', headers=auth).get('permalink')
         except PostError:
             pass
+    (p / insta.FILE).unlink(missing_ok=True)                                     # it is online: the copy is not needed any more
     save(id=media['id'], url=url or (vault.info('instagram') or {}).get('url', ''), container='', publishing=False)
     return {'privacy': 'public', 'note': ''}
 

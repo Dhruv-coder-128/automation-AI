@@ -2,11 +2,11 @@
 Runs inside the studio (tick every 15 s). Everything is on disk, so a closed window or a restart continues where it stopped."""
 import datetime, os, shutil, threading, time, webbrowser
 from pathlib import Path
-from . import config, director, formats, hits, jobs, learn, paths, pipeline, publish, series, titles, vault, viewers, voice, voice_gemini, thumbs
+from . import config, director, formats, hits, insta, jobs, learn, paths, pipeline, publish, series, titles, vault, viewers, voice, voice_gemini, thumbs
 from .util import read_json, write_json
 
 SETTINGS, DAYS = paths.DATA / 'auto.json', paths.DATA / 'auto_days.json'
-DEFAULT = {'ahead': True, 'opts': {}, 'mode': 'off', 'count': 3, 'language': 'hinglish', 'length': 45, 'long': 1, 'long_length': 480, 'formats': [], 'start': '08:00', 'times': ['12:30', '17:30', '20:30'], 'youtube': True, 'instagram': True, 'privacy': 'public', 'keep': 0, 'open': True, 'logo': True, 'ask': True, 'ends': True, 'clips': False, 'cuts': 1, 'learn': True, 'comments': True, 'sequels': True, 'subtitles': True, 'titles': True, 'spare_voice': False}
+DEFAULT = {'ahead': True, 'opts': {}, 'mode': 'off', 'count': 3, 'language': 'hinglish', 'length': 45, 'long': 1, 'long_length': 480, 'formats': [], 'start': '08:00', 'times': ['12:30', '17:30', '20:30'], 'youtube': True, 'instagram': True, 'privacy': 'public', 'keep': 0, 'open': True, 'logo': True, 'ask': True, 'ends': True, 'clips': False, 'cuts': 1, 'learn': True, 'comments': True, 'sequels': True, 'subtitles': True, 'titles': True, 'ig_follow': True, 'spare_voice': False}
 GAP = 30 * 60                                                 # full auto never posts two videos closer together than this
 _lock = threading.RLock()
 page_seen = 0.0                                               # last time an open page asked for something
@@ -54,7 +54,7 @@ def save(d):
             s['times'] = t[:8]
         elif s['count'] != old['count']:
             s['times'] = times_for(s['count'])
-        for k in ('youtube', 'instagram', 'open', 'logo', 'ask', 'ends', 'clips', 'learn', 'comments', 'sequels', 'subtitles', 'titles', 'spare_voice', 'ahead'):
+        for k in ('youtube', 'instagram', 'open', 'logo', 'ask', 'ends', 'clips', 'learn', 'comments', 'sequels', 'subtitles', 'titles', 'ig_follow', 'spare_voice', 'ahead'):
             if isinstance(d.get(k), bool):
                 s[k] = d[k]
         if isinstance(d.get('opts'), dict):
@@ -349,7 +349,7 @@ def card(p, c=None, when=None):
     c = c or choice(p); f = read_json(p / 'final.json', {}); r = read_json(p / 'request.json', {}); t = publish.texts(p); st = paths.final(p)
     show = {k: {a: v.get(a) for a in ('state', 'url', 'error', 'note', 'privacy', 'next', 'live', 'auth', 'pct', 'cover', 'publish_at', 'was')} for k, v in publish.posted(p).items()}
     return {'id': p.name, 'title': t['title'], 'text': t['text'], 'caption': t['caption'], 'description': t['description'], 'english': t.get('english'), 'state': c.get('state', ''), 'how': c.get('how', ''), 'to': c.get('to', []), 'when': when, 'posted': show, 'busy': jobs.busy(p.name), 'duration': f.get('duration'), 'wide': paths.is_wide(p), 'file': st.name, 'thumbs': thumbs.info(p), 'fits': publish.fits(p),
-            'format': r.get('format'), 'auto': r.get('auto', ''), 'mtime': st.stat().st_mtime if st.exists() else 0, 'can': [k for k in vault.connected() if k in publish.fits(p)], 'checks': [{'hard': h, 'text': x} for h, x in publish.checks(p)]}
+            'insta': insta.FILE if insta.ready(p) else '', 'format': r.get('format'), 'auto': r.get('auto', ''), 'mtime': st.stat().st_mtime if st.exists() else 0, 'can': [k for k in vault.connected() if k in publish.fits(p)], 'checks': [{'hard': h, 'text': x} for h, x in publish.checks(p)]}
 
 
 def overview():
