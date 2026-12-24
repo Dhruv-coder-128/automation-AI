@@ -1,0 +1,24 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<style>@font-face{font-family:Montserrat;src:url(/fonts/montserrat-latin-800-normal.woff2);font-weight:800}
+@font-face{font-family:Inter;src:url(/fonts/inter-700-normal.woff2);font-weight:700}@font-face{font-family:Inter;src:url(/fonts/inter-500-normal.woff2);font-weight:500}
+@font-face{font-family:'Archivo Black';src:url(/fonts/archivo-black-400-normal.woff2)}@font-face{font-family:'JetBrains Mono';src:url(/fonts/jetbrains-mono-latin-500-normal.woff2)}
+@font-face{font-family:Newsreader;src:url(/fonts/Newsreader-500-normal.woff2)}@font-face{font-family:'Pixelify Sans';src:url(/fonts/PixelifySans-700-normal.woff2)}
+@font-face{font-family:'Inter Tight';src:url(/fonts/inter-tight-latin-800-normal.woff2);font-weight:800}
+@font-face{font-family:Poppins;src:url(/fonts/poppins-latin-600-normal.woff2)}
+html,body{margin:0;background:#000}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+</head><body><canvas id="out" width="1080" height="1920"></canvas>
+<script type="module">
+import * as T from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+window.THREE = Object.assign({ RoundedBoxGeometry, RoomEnvironment }, T);
+const load = (src) => new Promise((ok) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { window.__errors.push('failed to load ' + src); ok(); }; document.head.appendChild(s); });
+for (const f of ['core', 'characters', 'world', 'props', 'body', 'fx', 'map', 'hud', 'draw2d', 'composer', 'anatomy', 'ui', 'medium', 'scenes_body', 'scenes_doc', 'scenes_money', 'studio', 'variants_photo', 'variants_doc', 'variants_body', 'variants_more', 'scenes_show', 'variants_show', 'variants_world', 'variants_brand', 'variants_clip']) await load(`/kit/${f}.js`);
+await load('/runtime.js');
+for (const f of window.__DATA.scripts) { window.__loading = f; await load(f); }
+await VS.ready();
+window.__ready = true;
+</script>
+<script>window.__errors = []; addEventListener('error', (e) => window.__errors.push(`${(e.filename || '').split('/').pop()}:${e.lineno} ${e.message}`));</script>
+</body></html>

@@ -1,0 +1,13 @@
+# keys, accounts, everything personal (also listed in v2/.gitignore)
+.env
+config.local.json
+v2/data/
+# finished videos and temporary pictures
+v2/output/
+v2/cache/
+# made by other people: see README, "Set up on another PC"
+_repos/
+references/
+__pycache__/
+*.pyc
+.claude/

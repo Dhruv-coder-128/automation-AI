@@ -1,0 +1,16 @@
+{
+ "id": "history-doc",
+ "name": "History Documentary",
+ "tagline": "Verified real paintings/photos, Ken Burns, film grain",
+ "dimension": "2d",
+ "look": {
+  "material": "std",
+  "character": "block",
+  "exposure": 1.0,
+  "vignette": 0.55,
+  "grain": 0.09
+ },
+ "media": true,
+ "geo": false,
+ "thumb": "ref_03_5.25.48_2_sheet.jpg"
+}

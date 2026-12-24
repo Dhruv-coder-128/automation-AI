@@ -1,0 +1,3 @@
+// PS2 Era Game style helpers (KIT.pack.*)
+'use strict';
+KIT.pack = { gameHUD: (K, money = 1500) => { const c = K.hud.ctx; c.save(); c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(640, 240, 320, 34); c.fillStyle = '#ff3b30'; c.fillRect(646, 246, 240, 22); c.font = "700 54px 'Pixelify Sans'"; c.fillStyle = '#7cff6b'; c.textAlign = 'right'; c.fillText('$' + money, 960, 350); c.beginPath(); c.arc(220, 1380, 100, 0, 7); c.fillStyle = 'rgba(10,30,20,.8)'; c.fill(); c.lineWidth = 8; c.strokeStyle = '#48d8ff'; c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(220, 1350); c.lineTo(245, 1405); c.lineTo(195, 1405); c.fill(); c.restore(); } };

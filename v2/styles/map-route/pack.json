@@ -1,0 +1,15 @@
+{
+ "id": "map-route",
+ "name": "3D City Route Map",
+ "tagline": "White city, drawn route, pin and ETA card",
+ "dimension": "3d",
+ "look": {
+  "material": "std",
+  "character": "block",
+  "exposure": 1.05,
+  "vignette": 0.2
+ },
+ "media": false,
+ "geo": false,
+ "thumb": "ref_05_5.24.53_sheet.jpg"
+}

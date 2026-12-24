@@ -1,0 +1,17 @@
+{
+ "id": "low-poly",
+ "name": "PS1 Low Poly",
+ "tagline": "Chunky pixels, flat warm light, small yellow captions",
+ "dimension": "3d",
+ "look": {
+  "material": "flat",
+  "character": "lowpoly",
+  "exposure": 1.05,
+  "pixelate": 4,
+  "vignette": 0.25,
+  "grain": 0.05
+ },
+ "media": false,
+ "geo": false,
+ "thumb": "ref_02_5.25.48_sheet.jpg"
+}

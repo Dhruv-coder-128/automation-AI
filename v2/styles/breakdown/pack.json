@@ -1,0 +1,16 @@
+{
+ "id": "breakdown",
+ "name": "Exploded View Breakdown",
+ "tagline": "Device floats and separates into labelled layers",
+ "dimension": "3d",
+ "look": {
+  "material": "std",
+  "character": "block",
+  "exposure": 1.05,
+  "vignette": 0.4,
+  "grain": 0.02
+ },
+ "media": false,
+ "geo": false,
+ "thumb": "ref_05_5.24.53_sheet.jpg"
+}

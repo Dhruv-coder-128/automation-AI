@@ -1,0 +1,17 @@
+{
+ "id": "arch-hud-progress",
+ "name": "Architecture / Progress HUD",
+ "tagline": "Sunset viaducts and stations, dimension labels, route sliders",
+ "dimension": "3d",
+ "look": {
+  "material": "std",
+  "character": "block",
+  "exposure": 1.0,
+  "vignette": 0.5,
+  "grain": 0.035,
+  "letterbox": 0
+ },
+ "media": false,
+ "geo": false,
+ "thumb": "ref_03_5.25.48_2_sheet.jpg"
+}

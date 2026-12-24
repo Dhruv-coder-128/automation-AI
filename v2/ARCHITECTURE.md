@@ -1,0 +1,104 @@
+# Architecture
+
+Two engines share the voice, render and audio stages. `request.json` / `storyboard.json` say which one a video uses (`engine`).
+
+## 1. Scene library (`engine: "scenes"`; formats body, history, map, money, case, scale)
+```
+idea -> story.facts (Wikipedia text) -> story.tell: the whole story in eight required parts, exact word target -> story.review: facts, holes, language (changed parts only)
+     -> script.lines: cut into shots without changing a word -> story.dress: scene per line, up to 4 calls side by side for long scripts
+own script -> script.language / labelled (labels, no AI) or an LLM split that must be a verbatim, in-order copy -> script.lines -> story.dress
+     -> looks.assign: look + looks.direct: the profile of the video (sb['art']), staging per shot; everything by "used longest ago", never what the last two videos had (no AI)
+     -> custom_shots: only for described pictures the library cannot show; code on engine/kit/studio.js, one visual check, one repair
+     -> [ voice: one Gemini take + word times | media.fetch_batch: photos ]  (at the same time)
+     -> render_scenes: each shot is checked, then encoded on the GPU in the same page; a broken one becomes story.fallback
+     -> [ audio mix runs meanwhile ] -> x264 limited-range master -> measure (picture length must equal sound length)
+```
+- The LLM never writes code. `story.catalogue()` reads each scene's `use` / `params` text from `engine/kit/scenes_body.js` and `scenes_doc.js`, so the prompt
+  always matches the engine. `story.clean_scene` whitelists params. To add a scene: `KIT.scene('name', {use, params}, build)` on one line + its name in `story.SCENES`.
+- **Looks** (`engine/looks.json`): `KIT.ui.T` and the stage helpers read colours, fonts, surfaces, map skin, captions and transitions from the active look; scenes never hard-code them.
+- **Profile** (`looks.direct` -> `storyboard.art`): medium, layout, caption style, motion, backdrop, narrator, tone, thumbnail design, transition kinds. To add a value: `looks.AXES` plus its code (`kit/medium.js` shader, `runtime.js` layout / caption / motion, `thumbs.design`). `test_no_video_is_like_the_one_before` simulates 40 videos per format. A new look keeps narrator and tone, because the voice is recorded already.
+- **Layouts**: `runtime.js frame()` gives every shot its rectangle; scenes draw in their own 1080x1920 space, `KIT.fr` tells them where headline and subtitles go. Wide films use the same scenes with `D.wide`.
+- **Long films** (`request.wide`, 300 to 900 s, 1920x1080): `story.tell_long` = outline -> chapters written side by side from several articles -> one review; `voice_gemini.record` in parts of 300 words; `voice_sync.listen_long` in pieces of about 170 s; chapters go to the description through `publish.chapters`.
+- **Music** (`music.py`): composed with numpy from the mood (`MOODS`) and the title (= the seed), so the same video always gets the same tune; `film()` gives every chapter another tune and every second one a related mood.
+- **No repeats** (`looks.py`): `quota` (how often a scene type may come), `cast` (a matching that gives every shot a staging of its own), `surplus` (the shots for which none is left) and `story.vary` (one small request replaces those scenes, then `swap`, then the key words of the line). `looks.sections` / `art.chapters` change layout, camera, colours and technique on the way; `runtime.js move()` cuts to a second angle in long shots. `pipeline.vary_old` does the same once for older videos.
+- **Fitting the story**: `render.era` (year of the story -> `KIT.era`: old ships, casks), `story.far` (countries far apart -> `map_route`), `EYES` in `runtime.js` (another side for every body scene), real photos are mixed back over drawn mediums (`PICTURE`).
+- **Said twice** (`voice_sync.py`): the listener leaves a repeated sentence out, so `closer` listens again wherever there is voice without words, `added` aligns with a cheap long gap, `once` cuts at the pauses.
+- **Waiting** (`voice.Later` -> exit code 77 -> job status `waiting` with `resume`): the job goes on when Google's day begins; `auto.py` starts nothing new meanwhile and finishes yesterday's video first. `util.clock` does not count the time the PC slept, so a closed laptop breaks no render.
+- **Thumbnails** (`thumbs.py`): the strongest shots are drawn again without any text (`D.clean`), photos are taken as they are, dull ones are skipped, three HTML designs are photographed by `engine/still.mjs`, one small vision call picks the best. `thumbs.json` holds the choice, `cover.jpg` is what goes online.
+- Photos (`media.fetch_batch`): article pictures, `named_files` for subjects with fewer than three (Commons search by exact name; "too busy" is asked again in `_calm`), Openverse last. `focus_point` turns the head box the vision model marks on the contact sheet into the crop point.
+- `clips.py` (only with `request.clips`, once per project: `media/clips.json`): `wishes` picks sentences, `nasa`/`prelinger`/`commons` find free films, `_strip` takes four moments, one look of the vision model, `_cut` cuts without an old cut inside. The scene becomes `clip` (`engine/kit/variants_clip.js`), the manifest entry gets `clip` and `credit`. `frames` turns the clips into single pictures for the renderer (`VS.load` per shot), `tidy` removes them. Wikimedia: nine requests a minute, so one download per film.
+- `trending.py`: `ideas(fmt, more)` is the list on the home page. Store `data/ideas.json` (filled by `fill`, all kinds in one request, thrown away after three days, `seen` never comes back), ledger `data/topics.json` (`subjects`: what every video was about, also after its deletion), `taken` compares names without spaces and accents.
+- `ends.py`: intro (long films) and outro (all): two shots with a spoken line, added once to a new storyboard in `story.write`; drawn by `engine/kit/variants_brand.js` over the whole frame, without layout, medium and camera. `voice.timeline` holds the outro (10 s in a film). Not in `story.catalogue()`, so the AI cannot use them. `brand.py` is something else: the channel kit.
+- `cta.py`: logo in the corner and the like/subscribe moment, drawn by Chrome (`engine/still.mjs`, transparent frames) and laid over the finished picture in `render.assemble`; no shot is rendered again.
+- `dub.py`: English narrator for a finished film: sentences with their time -> translation -> voice -> same music -> `english_audio.mp3`, `english_subtitles.srt`.
+- **Variants** (`engine/kit/variants_*.js`): `KIT.variant('type', 'name', {needs, organs}, build)` is another staging of the same scene; `scene.v` selects it. `looks.variants()` reads the list from
+  these files. A variant that throws falls back to the plain scene.
+- **Described scenes** (`scene.type: "custom"`): the model writes `KIT.shot(id, (K, p) => ...)` against `API_SCENE.md`; `KIT.studio` supplies places, light, materials, models, people, effects and a camera that measures the subject and frames it.
+- Voice: `voice_gemini.py` (style note per format) + `voice_sync.py`: a Gemini transcription model returns the time of every spoken word, a phonetic matcher (Latin / Devanagari / Gujarati, numbers) maps them to the script, and scenes are cut at the longest pause between the last word of one line and the first of the next. Skipped words trigger a new take. Measured on finished files: caption error p90 0.09 s, no scene with a foreign word (442, 356 and 89 words). `voice_align.py` (MFCC + DTW against a Microsoft reading) is only the backup when no listener answers: it can be off by up to a second in places.
+- Length: `story.target` (words for the length, from `_natural` = the measured pace of finished videos) -> `story.tell` (extends a short story) -> `voice.fit` (pauses, then tempo; never slower than .98).
+- Edits: `script.edited` matches the rows of the page with the old shots by id, splits long ones and marks them `fresh`; `server.renumber` moves photos and custom scenes along; `story.complete` (called by `pipeline.complete` before a build) writes voice text and scene for `fresh` shots; `voice._synth_whole` records only sentences whose text changed (`say` hash, `bad` = again) and `_patch`es them in.
+- Studio voice: `master.py` (EQ, de-esser, line levels, compression, limiter; `bed` = music level under the words), used by `audio_mix.py`. `render._loudnorm` is one fixed gain and a limiter, not the loudnorm filter (it pumps).
+- **Last look** (`doctor.py`, stage `check`, after every build and as job `check`): `subtitles` (energy of the voice under every subtitle word), `listen` (transcript of the finished film against the subtitles), `look` (contact sheets, vision), `looks.again`, `render.measure` -> `repair` -> one more build -> `check.json`.
+- Errors: `jobs.plain` turns any error into one sentence for the page; the full text stays in the log. `jobs.REPEAT` kinds are tried once more by themselves, also after the app was closed in the middle.
+- Updates: `server.py` runs as a small supervisor plus a child. The child watches the stamp of `vstudio/*.py` and exits with code 75 when it changed, compiles and no job is queued or running; a new start takes over an older server on the port (`/api/version`, `/api/stop`). Tests: `VSTUDIO_PORT`, `VSTUDIO_DATA`, `VSTUDIO_OUTPUT` give a separate studio.
+- Photos: Wikimedia allows 10 requests a minute to an app without a contact link, so 2 requests list every picture of every subject, the AI picks by title and
+  description, only picked files are downloaded, and one contact sheet is checked by eye. `_wiki_slot` enforces the limit across runs.
+- Period pictures are toned sepia; present-day (Creative Commons) photos keep their colours, so a modern photo is never passed off as an old one.
+- 3D body: `assets/anatomy/body.bin`, baked from HuBMAP CCF organs (CC BY 4.0; the credit is added to metadata.md).
+
+## 2. AI-coded scenes (`engine: "custom"`; roblox, engineering, whatif, stickman and every other style)
+A two-tier agentic video compiler: an LLM **Director** writes the storyboard, an LLM **Scene Coder** writes a
+deterministic scene module per shot, and programmatic + vision QA reviews frames before anything is rendered.
+
+```
+idea -> director -> storyboard.json -> voice (per line, word times) -> timeline.json
+     -> media/geo -> coder (scene/shot_XX.js) -> sandbox check -> snap -> critic -> patch failing shots
+     -> per-shot cached mp4 -> concat + layered audio + fixed gain to -14 LUFS -> doctor -> final_9x16.mp4, sheet.jpg, metadata.md
+```
+
+## Tree
+```
+v2/
+  vstudio/   config llm schema styles formats trending story script looks director voice voice_gemini voice_sync voice_align coder sandbox media critic
+             render audio_mix music thumbs pipeline jobs server cli health paths util | auto publish vault brand (channel)
+  engine/    index.html runtime.js render.mjs looks.json API.md (old engine) API_SCENE.md example_scene.js (described scenes)
+             kit/ core characters world props body fx map hud draw2d composer | anatomy ui studio scenes_body scenes_doc scenes_money variants_body variants_doc variants_photo variants_more medium (library)
+  styles/<id>/  pack.json prompt.md kit.js palette.json caption_defaults.json audio_profile.json
+  web/index.html     tests/test_core.py test_channel.py fake_sites.py
+  output/<project>/  request storyboard words timeline scene/ media/ snaps/ qa.json final.json
+  cache/shots/       one mp4 per shot, keyed by SHA-256 of everything that affects it
+  data/jobs.db       persistent job queue and logs
+```
+
+## Channel: auto mode and uploads
+- `auto.py`: a small loop in the server. Settings in `data/auto.json`, the day in `data/auto_days.json`, the decision about one video in its `publish.json` (waiting / approved / no). It only adds jobs (`daily`, `build`, `publish`); every job can be stopped and goes on later.
+- `jobs.py` has two lanes: one for making videos, one for uploads. While one works the PC does not go to sleep.
+- `publish.py`: YouTube Data API (resumable upload) and Instagram Graph API (Reels, resumable upload from the file, no public address needed). The state is in the project's `posted.json`, the list of everything online in `data/posted.json`. After a lost answer it first looks whether the video is already there. A line that is silent for 60 s is given up and the upload goes on from the byte YouTube confirms. Refused thumbnails are sent again by `late_covers`. `trending.learned` feeds the views of the channel's own videos back into the choice of topics.
+- `vault.py`: keys and tokens in `data/accounts.json`, locked with Windows DPAPI; they are never sent to the page.
+- `brand.py` + `engine/still.mjs`: channel name ideas, logo and banner.
+- Tests: `tests/test_channel.py` runs against `tests/fake_sites.py`, a stand-in for Google and Meta on this PC (`VSTUDIO_TEST_NET`). `VSTUDIO_STARTUP`, `VSTUDIO_TICK`, `VSTUDIO_QUIET` exist for tests and the Windows start.
+
+## Reused from the existing workspace (nothing re-downloaded)
+`_repos/claude-animation-skills/kit`: Python 3.14 venv (numpy, scipy, jsonschema; edge-tts added),
+`three.js`, OFL fonts, `playwright` (node) driving the installed Chrome.
+Node 24, FFmpeg 9.1.
+
+## Guarantees and how they are enforced
+- **Deterministic frames**: scenes are `update(t, k)` functions; `Math.random`, timers and clocks are rejected statically.
+- **Sandbox**: generated code is statically checked, then run in headless Chrome where every non-local request is aborted.
+  This is defence in depth, not a proof: treat a shared project folder as code you are about to run.
+- **Never a broken video**: a shot whose code fails or stays defective after the fix loop falls back to a composer scene
+  built from the storyboard fields. The report and the UI say which shots that happened to ("safe scene").
+- **No silent boilerplate**: without an AI provider the pipeline stops with a clear message, unless offline template mode
+  is confirmed, which only uses the user's own sentences.
+- **Verified images only**: an archive image is used only if the vision gate accepts it; otherwise AI art or a drawn map.
+
+## Deliberate differences from the brief
+- Own Chrome+FFmpeg frame renderer instead of HyperFrames: per-shot caching, frame QA and GPU flags needed direct control.
+- edge-tts is only used for `voice_align.py` (timing estimate when no listener answers); its sound is never in a video. The kit's `models/` folder (Kokoro, Parakeet) is not used by v2.
+- SFX and music are synthesised (no licence questions) instead of a downloaded CC0 pack.
+- Upstream skills are re-implemented as style packs on the shared kit; their original templates are not executed.
+- `speed.py`: every job (`cli.main`) lifts Windows' power throttling (EcoQoS) from itself and all its helper processes, which do not inherit it; below-normal priority keeps the PC usable. `VSTUDIO_SLOW=1` switches it off.
+- `runtime.js check()` also reports `covered`: words of a scene that lie under the subtitle (all 202 stagings are free of it, also with the opening zoom).
+- `runtime.js fit()`: every canvas remembers where words stand on it (`kit/core.js`); before its first frame a 3D scene is played at four moments and its view is widened (never narrowed, never moved away from what was visible) until every word that comes from the scene's own parameters is whole. `check()` reports `cut` when something is still cut off.
+- `looks.sections()`: a one- or two-colour technique (`FLAT`) gives way to full colour in the middle part of a video of about a minute and a half or more.

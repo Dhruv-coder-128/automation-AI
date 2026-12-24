@@ -1,0 +1,15 @@
+{
+ "id": "sims",
+ "name": "Life Sim (2004)",
+ "tagline": "Cut-away house, floating crystal, need bars",
+ "dimension": "3d",
+ "look": {
+  "material": "std",
+  "character": "block",
+  "exposure": 1.08,
+  "vignette": 0.15
+ },
+ "media": false,
+ "geo": false,
+ "thumb": "ref_06_5.24.41_sheet.jpg"
+}

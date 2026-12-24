@@ -1,0 +1,16 @@
+{
+ "id": "dan-koe",
+ "name": "Minimal Mono Line Art",
+ "tagline": "White hairlines on black, one quiet idea per shot",
+ "dimension": "2d",
+ "look": {
+  "material": "std",
+  "character": "block",
+  "exposure": 1.0,
+  "grain": 0.07,
+  "vignette": 0.4
+ },
+ "media": false,
+ "geo": false,
+ "thumb": "ref_03_5.25.48_2_sheet.jpg"
+}

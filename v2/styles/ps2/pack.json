@@ -1,0 +1,18 @@
+{
+ "id": "ps2",
+ "name": "PS2 Era Game",
+ "tagline": "Low-res 3D, neon night fog, game HUD",
+ "dimension": "3d",
+ "look": {
+  "material": "flat",
+  "character": "lowpoly",
+  "exposure": 1.0,
+  "pixelate": 3,
+  "scanlines": true,
+  "vignette": 0.45,
+  "grain": 0.08
+ },
+ "media": false,
+ "geo": false,
+ "thumb": "ref_02_5.25.48_sheet.jpg"
+}

@@ -1,0 +1,16 @@
+{
+ "id": "stickman-2d",
+ "name": "Stickman Animation",
+ "tagline": "Big-head stick people, props, bright flat worlds",
+ "dimension": "2d",
+ "look": {
+  "material": "std",
+  "character": "block",
+  "exposure": 1.0,
+  "vignette": 0.18,
+  "grain": 0.02
+ },
+ "media": false,
+ "geo": false,
+ "thumb": "ref_02_5.25.48_sheet.jpg"
+}

@@ -1,0 +1,80 @@
+"""The beginning and the end of a film: a long film gets a short title card after its opening (the first sentences stay in front, because they hold
+the viewer), and every film ends with the card of the channel. Both are ordinary shots with a spoken sentence, so voice, subtitles, timing,
+checks and the script page treat them like all others; the pictures are engine/kit/variants_brand.js. Only new storyboards get them:
+a video that was made without them is never changed."""
+import random, re
+from . import cta, looks, script
+from .util import log
+
+TYPES = ('intro', 'outro')
+PRESS = 1.35                         # seconds into the outro when its button is pressed (PRESS in variants_brand.js)
+HOLD = {True: 10.0, False: 2.4}      # shortest outro: YouTube's end screen can lie over the last 5 to 20 seconds of a film; a Short ends at once
+SECONDS = {True: 9.0, False: 3.0}    # what the spoken sentences take from the wanted length
+SPOKEN = {'katha scope': {'hi': 'कथा स्कोप', 'gu': 'કથા સ્કોપ'}}         # names the narrator should read in the letters of the language
+
+# (shown, spoken when the narration has other letters)
+INTRO = {
+    'en': [('This is {n}. Let us start at the very beginning.',), ('You are watching {n}. Here is the whole story.',), ('Welcome to {n}. Now, step by step.',), ('This is {n}, and this is how it really happened.',)],
+    'hinglish': [('Aap dekh rahe hain {n}. Chaliye, shuru se samajhte hain.', 'आप देख रहे हैं {n}। चलिए, शुरू से समझते हैं।'), ('Yeh hai {n}. Ab poori kahani suniye.', 'यह है {n}। अब पूरी कहानी सुनिए।'),
+                 ('{n} mein aapka swagat hai. Chaliye, ek ek karke dekhte hain.', '{n} में आपका स्वागत है। चलिए, एक-एक करके देखते हैं।'), ('Yeh hai {n}, aur yeh hai iski asli kahani.', 'यह है {n}, और यह है इसकी असली कहानी।')],
+    'hi': [('आप देख रहे हैं {n}। चलिए, शुरू से समझते हैं।',), ('यह है {n}। अब पूरी कहानी सुनिए।',), ('{n} में आपका स्वागत है। चलिए, एक-एक करके देखते हैं।',), ('यह है {n}, और यह है इसकी असली कहानी।',)],
+    'gu': [('તમે જોઈ રહ્યા છો {n}. ચાલો, શરૂઆતથી સમજીએ.',), ('આ છે {n}. હવે આખી વાત સાંભળો.',), ('{n} માં તમારું સ્વાગત છે. ચાલો, એક પછી એક જોઈએ.',), ('આ છે {n}, અને આ છે આની સાચી વાત.',)]}
+SHORT = {
+    'en': [('Subscribe to {n} for the next story.',), ('More like this, only on {n}. Subscribe.',), ('Want the next one? Subscribe to {n}.',), ('Follow {n}. The next one is even better to know.',)][:3],
+    'hinglish': [('Aisi aur kahaniyon ke liye, {n} ko subscribe karein.', 'ऐसी और कहानियों के लिए, {n} को सब्सक्राइब करें।'), ('Agli kahani miss na ho, {n} ko subscribe karein.', 'अगली कहानी मिस ना हो, {n} को सब्सक्राइब करें।'), ('Kuch naya seekha? {n} ko subscribe karein.', 'कुछ नया सीखा? {n} को सब्सक्राइब करें।')],
+    'hi': [('ऐसी और कहानियों के लिए, {n} को सब्सक्राइब करें।',), ('अगली कहानी छूट न जाए, {n} को सब्सक्राइब करें।',), ('कुछ नया सीखा? {n} को सब्सक्राइब करें।',)],
+    'gu': [('આવી વધુ વાતો માટે, {n} ને સબ્સ્ક્રાઇબ કરો.',), ('આગળની વાત ચૂકી ન જાઓ, {n} ને સબ્સ્ક્રાઇબ કરો.',), ('કંઈક નવું જાણ્યું? {n} ને સબ્સ્ક્રાઇબ કરો.',)]}
+LONG = {
+    'en': [('If you liked this story, subscribe to {n}. The next one is waiting for you right here.',), ('Tell me in the comments what surprised you most, subscribe to {n}, and watch this one next.',), ('That was the whole story. Subscribe to {n}, and I will see you in the next one.',)],
+    'hinglish': [('Kahani pasand aayi ho, toh {n} ko subscribe kar lijiye. Agli kahani yahin aapka intezaar kar rahi hai.', 'कहानी पसंद आई हो, तो {n} को सब्सक्राइब कर लीजिए। अगली कहानी यहीं आपका इंतज़ार कर रही है।'),
+                 ('Aapko sabse zyada kis baat ne chaunkaya? Comment mein bataiye, aur {n} ko subscribe kar lijiye.', 'आपको सबसे ज़्यादा किस बात ने चौंकाया? कमेंट में बताइए, और {n} को सब्सक्राइब कर लीजिए।'), ('Toh yeh thi poori kahani. {n} ko subscribe karein, milte hain agli kahani mein.', 'तो यह थी पूरी कहानी। {n} को सब्सक्राइब करें, मिलते हैं अगली कहानी में।')],
+    'hi': [('कहानी पसंद आई हो, तो {n} को सब्सक्राइब कर लीजिए। अगली कहानी यहीं आपका इंतज़ार कर रही है।',), ('आपको सबसे ज़्यादा किस बात ने चौंकाया? कमेंट में बताइए, और {n} को सब्सक्राइब कर लीजिए।',), ('तो यह थी पूरी कहानी। {n} को सब्सक्राइब करें, मिलते हैं अगली कहानी में।',)],
+    'gu': [('વાત ગમી હોય, તો {n} ને સબ્સ્ક્રાઇબ કરી લો. આગળની વાત અહીં જ તમારી રાહ જોઈ રહી છે.',), ('તમને સૌથી વધુ કઈ વાતે ચોંકાવ્યા? કમેન્ટમાં લખો, અને {n} ને સબ્સ્ક્રાઇબ કરી લો.',), ('તો આ હતી આખી વાત. {n} ને સબ્સ્ક્રાઇબ કરો, મળીએ આગળની વાતમાં.',)]}
+NEXT = {'en': 'Watch this next', 'hinglish': 'Ab yeh dekhiye', 'hi': 'अब यह देखिए', 'gu': 'હવે આ જુઓ'}
+ASKS = re.compile(r'subscrib|सब्सक्राइब|સબ્સ્ક્રાઇબ|follow (us|me|for|the)|फ़?ॉलो|ફોલો', re.I)
+
+
+def is_card(s):
+    return (s.get('scene') or {}).get('type') in TYPES
+
+
+def wanted():
+    """(is the switch on, name of the channel)"""
+    name = cta.channel()[0]; return bool(name) and cta.wanted()['ends'], name
+
+
+def seconds(req):
+    """how much of the wanted length the cards will take."""
+    return SECONDS[bool(req.get('wide'))] if wanted()[0] and not req.get('script') else 0
+
+
+def _shot(kind, pair, name, lang, params, rng):
+    said = SPOKEN.get(name.lower(), {}).get({'hinglish': 'hi'}.get(lang, lang), name); line = pair[0].format(n=name); say = pair[-1].format(n=said)
+    return {'id': '', 'line': line, 'set': 'main', 'visual': line, 'lighting': 'day', 'camera': 'slow push in', 'blocking': '', 'held_props': [], 'custom_props': [], 'actions': [], 'hud': [], 'caption_mode': '2-3-word' if kind == 'intro' else 'none', 'highlight': [],
+            'sfx': [{'name': 'whoosh', 'at': 0.0}], 'transition': 'cut', 'media_query': '', 'scene': {'type': kind, **params}, **({'speech': say} if say != line else {})}
+
+
+def add(sb, rng=None):
+    """puts the cards into a new storyboard (before looks.assign, which chooses their stagings)."""
+    on, name = wanted(); shots = sb['shots']
+    if not on or sb.get('engine') != 'scenes' or any(is_card(s) for s in shots):
+        return sb
+    lang = sb.get('language') if sb.get('language') in INTRO else 'en'; rng = rng or random.Random(); wide = bool(sb.get('wide')); text = ' '.join(s['line'] for s in shots)
+    if wide and len(shots) > 30 and name.lower() not in text.lower():
+        said, at = 0, None
+        for i, s in enumerate(shots[:-8]):                                      # after the first sentence that ends when 10 to 20 seconds are told
+            said += len(script.words(s['line']))
+            if said >= 26 and re.search(r'[.!?।…]["”\')]*$', s['line']):
+                at = i + 1; break
+            if said > 70:
+                break
+        if at:
+            shots.insert(at, _shot('intro', rng.choice(INTRO[lang]), name, lang, {'title': sb['title']}, rng))
+            for c in sb.get('chapters') or []:
+                c['shot'] += c['shot'] >= at
+    if not ASKS.search(' '.join(s['line'] for s in shots[-4:])):
+        fmt = sb.get('format') if sb.get('format') in cta.WORDS['en'] else 'history'
+        shots.append(_shot('outro', rng.choice((LONG if wide else SHORT)[lang]), name, lang, {'title': rng.choice(cta.WORDS[lang][fmt]), **({'next': NEXT[lang]} if wide else {})}, rng))
+    for i, s in enumerate(shots):
+        s['id'] = f's{i + 1:02d}'
+    return sb

@@ -1,0 +1,15 @@
+{
+ "id": "graph",
+ "name": "Minimal Line Graph",
+ "tagline": "One smooth line, one big number",
+ "dimension": "2d",
+ "look": {
+  "material": "std",
+  "character": "block",
+  "exposure": 1.0,
+  "grain": 0.03
+ },
+ "media": false,
+ "geo": false,
+ "thumb": "ref_03_5.25.48_2_sheet.jpg"
+}

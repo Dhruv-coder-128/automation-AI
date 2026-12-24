@@ -1,0 +1,11 @@
+{
+ "mode": "2-3-word",
+ "size": 64,
+ "color": "#ffffff",
+ "hi": "#48d8ff",
+ "stroke": "#14100c",
+ "y": 1300,
+ "font": "'Pixelify Sans'",
+ "upper": false,
+ "weight": 800
+}

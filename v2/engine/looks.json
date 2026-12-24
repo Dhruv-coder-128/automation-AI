@@ -1,0 +1,1638 @@
+{
+ "archive": {
+  "id": "archive",
+  "label": "Old archive",
+  "formats": [
+   "history",
+   "case"
+  ],
+  "th": {
+   "in": "#4a3420",
+   "out": "#0d0805",
+   "c": "#f6bd4b",
+   "key": "#ffdcae",
+   "rim": "#c4803c",
+   "film": "grayscale(.75) sepia(.42) contrast(1.14) brightness(.9)",
+   "wood": [
+    "#2c1a0e",
+    "#1a0e07",
+    "#4a2d18"
+   ]
+  },
+  "type": {
+   "head": "'Inter Tight'",
+   "weight": 800,
+   "upper": false,
+   "align": "center",
+   "kick": "pill",
+   "anims": [
+    "rise",
+    "wipe"
+   ],
+   "num": "'Inter Tight'",
+   "size": 1,
+   "track": -1.5
+  },
+  "surface": "wood",
+  "map": "relief",
+  "cap": {
+   "font": "Montserrat",
+   "weight": 800,
+   "color": "#ffffff",
+   "stroke": "rgba(0,0,0,.82)",
+   "hi": "",
+   "upper": false,
+   "pill": "",
+   "size": 78
+  },
+  "grade": {},
+  "trans": [
+   "whip",
+   "zoom"
+  ],
+  "light": false,
+  "ink": "#ffffff",
+  "halo": "0,0,0",
+  "veil": "0,0,0",
+  "chip": "rgba(14,14,11,.78)",
+  "chipInk": "#ffffff",
+  "body": null,
+  "music": [
+   "cinematic",
+   "epic"
+  ],
+  "pal": null
+ },
+ "newsreel": {
+  "id": "newsreel",
+  "label": "Black and white newsreel",
+  "formats": [
+   "history",
+   "case"
+  ],
+  "th": {
+   "in": "#4a4a4c",
+   "out": "#070707",
+   "c": "#ff4a3d",
+   "key": "#ffffff",
+   "rim": "#c9c5ba",
+   "film": "grayscale(1) contrast(1.32) brightness(.94)",
+   "wood": [
+    "#242426",
+    "#101011",
+    "#3a3a3d"
+   ]
+  },
+  "type": {
+   "head": "'Archivo Black'",
+   "weight": 400,
+   "upper": true,
+   "align": "left",
+   "kick": "tape",
+   "anims": [
+    "slam",
+    "wipe"
+   ],
+   "num": "'Archivo Black'",
+   "size": 0.84,
+   "track": -0.5
+  },
+  "surface": "felt",
+  "map": "ink",
+  "cap": {
+   "font": "'Archivo Black'",
+   "weight": 400,
+   "color": "#ffffff",
+   "stroke": "rgba(0,0,0,.85)",
+   "hi": "",
+   "upper": true,
+   "pill": "",
+   "size": 68
+  },
+  "grade": {
+   "grain": 0.13,
+   "vignette": 0.55,
+   "bloom": 0.22
+  },
+  "trans": [
+   "flash",
+   "wipe",
+   "glitch"
+  ],
+  "light": false,
+  "ink": "#ffffff",
+  "halo": "0,0,0",
+  "veil": "0,0,0",
+  "chip": "rgba(14,14,11,.78)",
+  "chipInk": "#ffffff",
+  "body": null,
+  "music": [
+   "tense",
+   "cinematic"
+  ],
+  "pal": null
+ },
+ "museum": {
+  "id": "museum",
+  "label": "Museum at night",
+  "formats": [
+   "history",
+   "case"
+  ],
+  "th": {
+   "in": "#1c564d",
+   "out": "#04110f",
+   "c": "#ecd08f",
+   "key": "#fff0cf",
+   "rim": "#7fd6c2",
+   "film": "grayscale(.25) contrast(1.1) saturate(.95) brightness(.96)",
+   "wood": [
+    "#143a34",
+    "#0a201d",
+    "#25564d"
+   ]
+  },
+  "type": {
+   "head": "Newsreader",
+   "weight": 500,
+   "upper": false,
+   "align": "center",
+   "kick": "line",
+   "anims": [
+    "blur",
+    "rise"
+   ],
+   "num": "Newsreader",
+   "size": 1.12,
+   "track": -0.5
+  },
+  "surface": "marble",
+  "map": "museum",
+  "cap": {
+   "font": "Newsreader",
+   "weight": 500,
+   "color": "#ffffff",
+   "stroke": "",
+   "hi": "",
+   "upper": false,
+   "pill": "",
+   "size": 80
+  },
+  "grade": {
+   "vignette": 0.5
+  },
+  "trans": [
+   "fade",
+   "iris"
+  ],
+  "light": false,
+  "ink": "#ffffff",
+  "halo": "0,0,0",
+  "veil": "0,0,0",
+  "chip": "rgba(14,14,11,.78)",
+  "chipInk": "#ffffff",
+  "body": null,
+  "music": [
+   "cinematic",
+   "mystery"
+  ],
+  "pal": null
+ },
+ "paper": {
+  "id": "paper",
+  "label": "Cream paper",
+  "formats": [
+   "history",
+   "map",
+   "money",
+   "case",
+   "scale",
+   "body"
+  ],
+  "th": {
+   "in": "#f4ead7",
+   "out": "#d9c8a9",
+   "c": "#bf5a12",
+   "key": "#fff8ec",
+   "rim": "#ffe3bd",
+   "film": "grayscale(.9) contrast(1.2) brightness(1.04)",
+   "wood": [
+    "#e7d9bf",
+    "#cdb993",
+    "#f6ecd8"
+   ]
+  },
+  "type": {
+   "head": "Newsreader",
+   "weight": 500,
+   "upper": false,
+   "align": "left",
+   "kick": "tape",
+   "anims": [
+    "type",
+    "rise"
+   ],
+   "num": "Newsreader",
+   "size": 1.12,
+   "track": -1
+  },
+  "surface": "paper",
+  "map": "cut",
+  "cap": {
+   "font": "'Inter Tight'",
+   "weight": 800,
+   "color": "#231c15",
+   "stroke": "rgba(250,243,230,.92)",
+   "hi": "#bf4f12",
+   "upper": false,
+   "pill": "",
+   "size": 78
+  },
+  "grade": {
+   "vignette": 0.12,
+   "grain": 0.06,
+   "bloom": 0.0
+  },
+  "trans": [
+   "tear",
+   "wipe"
+  ],
+  "light": true,
+  "ink": "#231c15",
+  "halo": "250,243,230",
+  "veil": "244,234,216",
+  "chip": "rgba(255,252,245,.94)",
+  "chipInk": "#231c15",
+  "body": {
+   "c": "#bf5f1f",
+   "in": "#fbf3e4",
+   "out": "#dccbaf",
+   "rim2": "#ffd9b0",
+   "skin": "#8a5a3c"
+  },
+  "music": [
+   "lofi",
+   "cinematic"
+  ],
+  "pal": ["#2f6f6a", "#d99a2b", "#cf6a24", "#8a6a2f", "#3f7a5c"]
+ },
+ "royal": {
+  "id": "royal",
+  "label": "Black and gold",
+  "formats": [
+   "history",
+   "map",
+   "money",
+   "scale"
+  ],
+  "th": {
+   "in": "#30281a",
+   "out": "#0a0805",
+   "c": "#ffc65c",
+   "key": "#ffe6c0",
+   "rim": "#e0b060",
+   "film": "grayscale(.45) sepia(.2) contrast(1.15) brightness(.95)",
+   "wood": [
+    "#24221e",
+    "#12110f",
+    "#3b372f"
+   ]
+  },
+  "type": {
+   "head": "Newsreader",
+   "weight": 500,
+   "upper": false,
+   "align": "center",
+   "kick": "line",
+   "anims": [
+    "blur",
+    "wipe"
+   ],
+   "num": "Newsreader",
+   "size": 1.12,
+   "track": -0.5
+  },
+  "surface": "velvet",
+  "map": "royal",
+  "cap": {
+   "font": "'Inter Tight'",
+   "weight": 800,
+   "color": "#ffffff",
+   "stroke": "rgba(0,0,0,.82)",
+   "hi": "",
+   "upper": false,
+   "pill": "",
+   "size": 78
+  },
+  "grade": {
+   "vignette": 0.5
+  },
+  "trans": [
+   "iris",
+   "zoom"
+  ],
+  "light": false,
+  "ink": "#ffffff",
+  "halo": "0,0,0",
+  "veil": "0,0,0",
+  "chip": "rgba(14,14,11,.78)",
+  "chipInk": "#ffffff",
+  "body": null,
+  "music": [
+   "epic",
+   "cinematic"
+  ],
+  "pal": [
+   "#ffc65c",
+   "#f08a4b",
+   "#8fd0a0",
+   "#fff0c8",
+   "#d8a066"
+  ]
+ },
+ "redroom": {
+  "id": "redroom",
+  "label": "Red darkroom",
+  "formats": [
+   "case",
+   "history"
+  ],
+  "th": {
+   "in": "#7a1218",
+   "out": "#0c0103",
+   "c": "#ff6a55",
+   "key": "#ffb09c",
+   "rim": "#ff3a2e",
+   "film": "grayscale(1) contrast(1.25) sepia(1) hue-rotate(-38deg) saturate(2.4) brightness(.82)",
+   "wood": [
+    "#34080b",
+    "#180304",
+    "#521015"
+   ]
+  },
+  "type": {
+   "head": "'Inter Tight'",
+   "weight": 800,
+   "upper": true,
+   "align": "left",
+   "kick": "bar",
+   "anims": [
+    "slam",
+    "blur"
+   ],
+   "num": "'Inter Tight'",
+   "size": 0.92,
+   "track": -1.5
+  },
+  "surface": "felt",
+  "map": "red",
+  "cap": {
+   "font": "'Inter Tight'",
+   "weight": 800,
+   "color": "#ffffff",
+   "stroke": "rgba(0,0,0,.82)",
+   "hi": "",
+   "upper": true,
+   "pill": "",
+   "size": 72
+  },
+  "grade": {
+   "vignette": 0.6,
+   "grain": 0.1
+  },
+  "trans": [
+   "flash",
+   "glitch"
+  ],
+  "light": false,
+  "ink": "#ffffff",
+  "halo": "0,0,0",
+  "veil": "0,0,0",
+  "chip": "rgba(14,14,11,.78)",
+  "chipInk": "#ffffff",
+  "body": null,
+  "music": [
+   "mystery",
+   "tense"
+  ],
+  "pal": [
+   "#ff7a2e",
+   "#ffd0a8",
+   "#ff9d3d",
+   "#ffffff",
+   "#d9702a"
+  ]
+ },
+ "blueprint": {
+  "id": "blueprint",
+  "label": "Chalkboard",
+  "formats": [
+   "map",
+   "scale",
+   "money",
+   "case",
+   "body"
+  ],
+  "th": {
+   "in": "#2f5140",
+   "out": "#101f18",
+   "c": "#ffd84d",
+   "key": "#f4f7ee",
+   "rim": "#cfe8d2",
+   "film": "grayscale(1) contrast(1.2) sepia(1) hue-rotate(178deg) saturate(2.2) brightness(.9)",
+   "wood": [
+    "#24221e",
+    "#12110f",
+    "#3b372f"
+   ]
+  },
+  "type": {
+   "head": "'JetBrains Mono'",
+   "weight": 500,
+   "upper": false,
+   "align": "left",
+   "kick": "stamp",
+   "anims": [
+    "type"
+   ],
+   "num": "'JetBrains Mono'",
+   "size": 0.82,
+   "track": -2
+  },
+  "surface": "grid",
+  "map": "blueprint",
+  "cap": {
+   "font": "'Inter Tight'",
+   "weight": 800,
+   "color": "#ffffff",
+   "stroke": "rgba(0,0,0,.82)",
+   "hi": "",
+   "upper": false,
+   "pill": "",
+   "size": 78
+  },
+  "grade": {
+   "vignette": 0.3,
+   "grain": 0.04,
+   "bloom": 0.2
+  },
+  "trans": [
+   "blinds",
+   "wipe"
+  ],
+  "light": false,
+  "ink": "#ffffff",
+  "halo": "0,0,0",
+  "veil": "0,0,0",
+  "chip": "rgba(14,14,11,.78)",
+  "chipInk": "#ffffff",
+  "body": {
+   "c": "#d8f0da",
+   "in": "#2f5140",
+   "out": "#101f18",
+   "rim2": "#ffd84d",
+   "skin": "#e2f2e0"
+  },
+  "music": [
+   "news",
+   "lofi"
+  ],
+  "pal": [
+   "#ffe27a",
+   "#ff9d5c",
+   "#a8e6a1",
+   "#fff6e0",
+   "#ffcf9a"
+  ]
+ },
+ "radar": {
+  "id": "radar",
+  "label": "Radar room",
+  "formats": [
+   "map",
+   "case"
+  ],
+  "th": {
+   "in": "#0b4a33",
+   "out": "#010b07",
+   "c": "#5dffb0",
+   "key": "#d8ffe9",
+   "rim": "#2affa0",
+   "film": "grayscale(1) contrast(1.25) sepia(1) hue-rotate(80deg) saturate(1.8) brightness(.85)",
+   "wood": [
+    "#0a2a1e",
+    "#04140e",
+    "#11402d"
+   ]
+  },
+  "type": {
+   "head": "'JetBrains Mono'",
+   "weight": 500,
+   "upper": false,
+   "align": "left",
+   "kick": "stamp",
+   "anims": [
+    "type"
+   ],
+   "num": "'JetBrains Mono'",
+   "size": 0.82,
+   "track": -2
+  },
+  "surface": "metal",
+  "map": "neon",
+  "cap": {
+   "font": "'JetBrains Mono'",
+   "weight": 500,
+   "color": "#ffffff",
+   "stroke": "rgba(0,0,0,.82)",
+   "hi": "",
+   "upper": false,
+   "pill": "",
+   "size": 66
+  },
+  "grade": {
+   "vignette": 0.55,
+   "grain": 0.07,
+   "scanlines": true
+  },
+  "trans": [
+   "glitch",
+   "flash"
+  ],
+  "light": false,
+  "ink": "#ffffff",
+  "halo": "0,0,0",
+  "veil": "0,0,0",
+  "chip": "rgba(14,14,11,.78)",
+  "chipInk": "#ffffff",
+  "body": null,
+  "music": [
+   "tense",
+   "news"
+  ],
+  "pal": [
+   "#5dffb0",
+   "#ff7a2e",
+   "#ffd84d",
+   "#ffb35c",
+   "#e8d58a"
+  ]
+ },
+ "atlas": {
+  "id": "atlas",
+  "label": "Explorer map",
+  "formats": [
+   "map",
+   "history"
+  ],
+  "th": {
+   "in": "#ecd9ae",
+   "out": "#b08c50",
+   "c": "#9c4a12",
+   "key": "#fff3d6",
+   "rim": "#ffd89a",
+   "film": "sepia(.7) contrast(1.12) brightness(1.02)",
+   "wood": [
+    "#caa468",
+    "#a07a40",
+    "#e2c48c"
+   ]
+  },
+  "type": {
+   "head": "Newsreader",
+   "weight": 500,
+   "upper": false,
+   "align": "center",
+   "kick": "line",
+   "anims": [
+    "wipe",
+    "rise"
+   ],
+   "num": "Newsreader",
+   "size": 1.12,
+   "track": -0.5
+  },
+  "surface": "paper",
+  "map": "atlas",
+  "cap": {
+   "font": "Newsreader",
+   "weight": 500,
+   "color": "#2c1c0c",
+   "stroke": "rgba(250,238,208,.94)",
+   "hi": "#9c4a12",
+   "upper": false,
+   "pill": "",
+   "size": 82
+  },
+  "grade": {
+   "vignette": 0.3,
+   "grain": 0.07,
+   "bloom": 0
+  },
+  "trans": [
+   "tear",
+   "fade"
+  ],
+  "light": true,
+  "ink": "#2c1c0c",
+  "halo": "246,230,194",
+  "veil": "236,217,174",
+  "chip": "rgba(253,244,220,.95)",
+  "chipInk": "#2c1c0c",
+  "body": null,
+  "music": [
+   "epic",
+   "cinematic"
+  ],
+  "pal": ["#3f7a6b", "#c9922e", "#b8601f", "#6b7a3a", "#8a5a3c"]
+ },
+ "navy": {
+  "id": "navy",
+  "label": "Night map",
+  "formats": [
+   "map",
+   "scale",
+   "history",
+   "money",
+   "case"
+  ],
+  "th": {
+   "in": "#2b2f2b",
+   "out": "#0a0b0a",
+   "c": "#ffb13d",
+   "key": "#fff1dc",
+   "rim": "#d9c08a",
+   "film": "contrast(1.08) saturate(1.05)",
+   "wood": [
+    "#24221e",
+    "#12110f",
+    "#3b372f"
+   ]
+  },
+  "type": {
+   "head": "'Inter Tight'",
+   "weight": 800,
+   "upper": false,
+   "align": "center",
+   "kick": "pill",
+   "anims": [
+    "rise",
+    "pop"
+   ],
+   "num": "'Inter Tight'",
+   "size": 1,
+   "track": -1.5
+  },
+  "surface": "metal",
+  "map": "relief",
+  "cap": {
+   "font": "Montserrat",
+   "weight": 800,
+   "color": "#ffffff",
+   "stroke": "rgba(0,0,0,.82)",
+   "hi": "",
+   "upper": false,
+   "pill": "",
+   "size": 78
+  },
+  "grade": {},
+  "trans": [
+   "whip",
+   "zoom"
+  ],
+  "light": false,
+  "ink": "#ffffff",
+  "halo": "0,0,0",
+  "veil": "0,0,0",
+  "chip": "rgba(14,14,11,.78)",
+  "chipInk": "#ffffff",
+  "body": null,
+  "music": [
+   "news",
+   "cinematic"
+  ],
+  "pal": null
+ },
+ "sunset": {
+  "id": "sunset",
+  "label": "Golden hour",
+  "formats": [
+   "map",
+   "scale",
+   "money",
+   "history"
+  ],
+  "th": {
+   "in": "#c8692c",
+   "out": "#3a1607",
+   "c": "#ffd85a",
+   "key": "#fff0d8",
+   "rim": "#ff9a5a",
+   "film": "contrast(1.1) saturate(1.15)",
+   "wood": [
+    "#24221e",
+    "#12110f",
+    "#3b372f"
+   ]
+  },
+  "type": {
+   "head": "Montserrat",
+   "weight": 800,
+   "upper": false,
+   "align": "left",
+   "kick": "bar",
+   "anims": [
+    "pop",
+    "slam"
+   ],
+   "num": "Montserrat",
+   "size": 0.9,
+   "track": -1.5
+  },
+  "surface": "velvet",
+  "map": "sunset",
+  "cap": {
+   "font": "Montserrat",
+   "weight": 800,
+   "color": "#ffffff",
+   "stroke": "rgba(0,0,0,.82)",
+   "hi": "#ffe27a",
+   "upper": false,
+   "pill": "",
+   "size": 78
+  },
+  "grade": {
+   "vignette": 0.34
+  },
+  "trans": [
+   "spin",
+   "whip"
+  ],
+  "light": false,
+  "ink": "#ffffff",
+  "halo": "0,0,0",
+  "veil": "0,0,0",
+  "chip": "rgba(14,14,11,.78)",
+  "chipInk": "#ffffff",
+  "body": null,
+  "music": [
+   "playful",
+   "epic"
+  ],
+  "pal": [
+   "#ffd85a",
+   "#fff0d0",
+   "#8fd6a4",
+   "#ff9a4c",
+   "#f7b267"
+  ]
+ },
+ "emerald": {
+  "id": "emerald",
+  "label": "Emerald",
+  "formats": [
+   "money",
+   "history",
+   "map",
+   "scale"
+  ],
+  "th": {
+   "in": "#0f3d31",
+   "out": "#030c0a",
+   "c": "#ffcf4a",
+   "key": "#fff0cf",
+   "rim": "#38e0a2",
+   "film": "grayscale(.3) contrast(1.1) saturate(1.05)",
+   "wood": [
+    "#18241f",
+    "#0c1411",
+    "#2b3d35"
+   ]
+  },
+  "type": {
+   "head": "'Inter Tight'",
+   "weight": 800,
+   "upper": false,
+   "align": "center",
+   "kick": "pill",
+   "anims": [
+    "rise",
+    "slam"
+   ],
+   "num": "'Inter Tight'",
+   "size": 1,
+   "track": -1.5
+  },
+  "surface": "metal",
+  "map": "relief",
+  "cap": {
+   "font": "Montserrat",
+   "weight": 800,
+   "color": "#ffffff",
+   "stroke": "rgba(0,0,0,.82)",
+   "hi": "",
+   "upper": false,
+   "pill": "",
+   "size": 78
+  },
+  "grade": {},
+  "trans": [
+   "whip",
+   "zoom"
+  ],
+  "light": false,
+  "ink": "#ffffff",
+  "halo": "0,0,0",
+  "veil": "0,0,0",
+  "chip": "rgba(14,14,11,.78)",
+  "chipInk": "#ffffff",
+  "body": null,
+  "music": [
+   "news",
+   "lofi"
+  ],
+  "pal": null
+ },
+ "candy": {
+  "id": "candy",
+  "label": "Lemon",
+  "formats": [
+   "money",
+   "scale",
+   "map",
+   "body"
+  ],
+  "th": {
+   "in": "#ffe88c",
+   "out": "#f3bd3a",
+   "c": "#b8540f",
+   "key": "#ffffff",
+   "rim": "#ffffff",
+   "film": "contrast(1.08) saturate(1.15)",
+   "wood": [
+    "#24221e",
+    "#12110f",
+    "#3b372f"
+   ]
+  },
+  "type": {
+   "head": "Poppins",
+   "weight": 600,
+   "upper": false,
+   "align": "center",
+   "kick": "tape",
+   "anims": [
+    "pop"
+   ],
+   "num": "Poppins",
+   "size": 0.94,
+   "track": -2
+  },
+  "surface": "plain",
+  "map": "candy",
+  "cap": {
+   "font": "Poppins",
+   "weight": 600,
+   "color": "#2b2210",
+   "stroke": "rgba(255,255,255,.95)",
+   "hi": "#b8540f",
+   "upper": false,
+   "pill": "",
+   "size": 76
+  },
+  "grade": {
+   "vignette": 0.05,
+   "grain": 0.02,
+   "bloom": 0
+  },
+  "trans": [
+   "iris",
+   "spin"
+  ],
+  "light": true,
+  "ink": "#2b2210",
+  "halo": "255,255,255",
+  "veil": "255,244,222",
+  "chip": "rgba(255,255,255,.95)",
+  "chipInk": "#2b2210",
+  "body": null,
+  "music": [
+   "playful",
+   "lofi"
+  ],
+  "pal": ["#1f7a4d", "#e07b1a", "#cf6414", "#2b2414", "#8a5a1c"]
+ },
+ "mono": {
+  "id": "mono",
+  "label": "Black and lime",
+  "formats": [
+   "money",
+   "scale",
+   "case",
+   "map"
+  ],
+  "th": {
+   "in": "#2f3034",
+   "out": "#050506",
+   "c": "#d2ff3a",
+   "key": "#ffffff",
+   "rim": "#ffffff",
+   "film": "grayscale(1) contrast(1.25)",
+   "wood": [
+    "#1b1c1f",
+    "#0c0c0e",
+    "#2f3034"
+   ]
+  },
+  "type": {
+   "head": "'Inter Tight'",
+   "weight": 800,
+   "upper": false,
+   "align": "left",
+   "kick": "tape",
+   "anims": [
+    "slam",
+    "wipe"
+   ],
+   "num": "'Inter Tight'",
+   "size": 1.06,
+   "track": -3
+  },
+  "surface": "concrete",
+  "map": "mono",
+  "cap": {
+   "font": "'Inter Tight'",
+   "weight": 800,
+   "color": "#ffffff",
+   "stroke": "rgba(0,0,0,.82)",
+   "hi": "#d2ff3a",
+   "upper": false,
+   "pill": "",
+   "size": 78
+  },
+  "grade": {
+   "vignette": 0.4,
+   "bloom": 0.28
+  },
+  "trans": [
+   "blinds",
+   "wipe",
+   "glitch"
+  ],
+  "light": false,
+  "ink": "#ffffff",
+  "halo": "0,0,0",
+  "veil": "0,0,0",
+  "chip": "rgba(14,14,11,.78)",
+  "chipInk": "#ffffff",
+  "body": null,
+  "music": [
+   "tense",
+   "news"
+  ],
+  "pal": [
+   "#d2ff3a",
+   "#ffffff",
+   "#ff7a2e",
+   "#ffb35c",
+   "#9a9da6"
+  ]
+ },
+ "noir": {
+  "id": "noir",
+  "label": "Case file",
+  "formats": [
+   "case",
+   "history"
+  ],
+  "th": {
+   "in": "#33322f",
+   "out": "#04070a",
+   "c": "#ff4b4b",
+   "key": "#f4efe4",
+   "rim": "#a89a80",
+   "film": "grayscale(.9) contrast(1.22)",
+   "wood": [
+    "#24221e",
+    "#12110f",
+    "#3b372f"
+   ]
+  },
+  "type": {
+   "head": "'Inter Tight'",
+   "weight": 800,
+   "upper": false,
+   "align": "center",
+   "kick": "pill",
+   "anims": [
+    "rise",
+    "blur"
+   ],
+   "num": "'Inter Tight'",
+   "size": 1,
+   "track": -1.5
+  },
+  "surface": "wood",
+  "map": "relief",
+  "cap": {
+   "font": "Montserrat",
+   "weight": 800,
+   "color": "#ffffff",
+   "stroke": "rgba(0,0,0,.82)",
+   "hi": "",
+   "upper": false,
+   "pill": "",
+   "size": 78
+  },
+  "grade": {},
+  "trans": [
+   "whip",
+   "zoom"
+  ],
+  "light": false,
+  "ink": "#ffffff",
+  "halo": "0,0,0",
+  "veil": "0,0,0",
+  "chip": "rgba(14,14,11,.78)",
+  "chipInk": "#ffffff",
+  "body": null,
+  "music": [
+   "mystery",
+   "tense"
+  ],
+  "pal": null
+ },
+ "space": {
+  "id": "space",
+  "label": "Deep space",
+  "formats": [
+   "scale",
+   "map",
+   "body"
+  ],
+  "th": {
+   "in": "#23262a",
+   "out": "#040505",
+   "c": "#ffdf9e",
+   "key": "#fff8ea",
+   "rim": "#ffc774",
+   "film": "contrast(1.1) saturate(1.1)",
+   "wood": [
+    "#24221e",
+    "#12110f",
+    "#3b372f"
+   ]
+  },
+  "type": {
+   "head": "Poppins",
+   "weight": 600,
+   "upper": false,
+   "align": "center",
+   "kick": "plain",
+   "anims": [
+    "blur",
+    "pop"
+   ],
+   "num": "Poppins",
+   "size": 0.94,
+   "track": -2
+  },
+  "surface": "metal",
+  "map": "violet",
+  "cap": {
+   "font": "Poppins",
+   "weight": 600,
+   "color": "#ffffff",
+   "stroke": "rgba(0,0,0,.82)",
+   "hi": "",
+   "upper": false,
+   "pill": "",
+   "size": 76
+  },
+  "grade": {
+   "vignette": 0.45
+  },
+  "trans": [
+   "zoom",
+   "spin"
+  ],
+  "light": false,
+  "ink": "#ffffff",
+  "halo": "0,0,0",
+  "veil": "0,0,0",
+  "chip": "rgba(14,14,11,.78)",
+  "chipInk": "#ffffff",
+  "body": null,
+  "music": [
+   "mystery",
+   "cinematic"
+  ],
+  "pal": [
+   "#ffdf9e",
+   "#ff9a5c",
+   "#a6e0b8",
+   "#fff4dc",
+   "#e8b46a"
+  ]
+ },
+ "holo": {
+  "id": "holo",
+  "label": "Green hologram",
+  "formats": [
+   "body"
+  ],
+  "th": {
+   "in": "#114634",
+   "out": "#03110c",
+   "c": "#7dffb8",
+   "key": "#ffffff",
+   "rim": "#7dffb8",
+   "film": "contrast(1.08)",
+   "wood": [
+    "#24221e",
+    "#12110f",
+    "#3b372f"
+   ]
+  },
+  "type": {
+   "head": "'Inter Tight'",
+   "weight": 800,
+   "upper": false,
+   "align": "center",
+   "kick": "pill",
+   "anims": [
+    "rise",
+    "wipe"
+   ],
+   "num": "'Inter Tight'",
+   "size": 1,
+   "track": -1.5
+  },
+  "surface": "metal",
+  "map": "relief",
+  "cap": {
+   "font": "Montserrat",
+   "weight": 800,
+   "color": "#ffffff",
+   "stroke": "rgba(0,0,0,.82)",
+   "hi": "",
+   "upper": false,
+   "pill": "",
+   "size": 78
+  },
+  "grade": {},
+  "trans": [
+   "whip",
+   "zoom"
+  ],
+  "light": false,
+  "ink": "#ffffff",
+  "halo": "0,0,0",
+  "veil": "0,0,0",
+  "chip": "rgba(14,14,11,.78)",
+  "chipInk": "#ffffff",
+  "body": {
+   "c": "#7dffb8",
+   "in": "#114634",
+   "out": "#03110c",
+   "rim2": "#d8ff7a",
+   "skin": "#7dffb8"
+  },
+  "music": [
+   "tense",
+   "mystery"
+  ],
+  "pal": null
+ },
+ "aqua": {
+  "id": "aqua",
+  "label": "Deep sea",
+  "formats": [
+   "body",
+   "scale"
+  ],
+  "th": {
+   "in": "#0f5145",
+   "out": "#03130f",
+   "c": "#4bdcab",
+   "key": "#ffffff",
+   "rim": "#5fe6d2",
+   "film": "contrast(1.08)",
+   "wood": [
+    "#24221e",
+    "#12110f",
+    "#3b372f"
+   ]
+  },
+  "type": {
+   "head": "Poppins",
+   "weight": 600,
+   "upper": false,
+   "align": "center",
+   "kick": "plain",
+   "anims": [
+    "blur",
+    "rise"
+   ],
+   "num": "Poppins",
+   "size": 0.94,
+   "track": -2
+  },
+  "surface": "metal",
+  "map": "relief",
+  "cap": {
+   "font": "Poppins",
+   "weight": 600,
+   "color": "#ffffff",
+   "stroke": "rgba(0,0,0,.82)",
+   "hi": "",
+   "upper": false,
+   "pill": "",
+   "size": 76
+  },
+  "grade": {},
+  "trans": [
+   "iris",
+   "fade"
+  ],
+  "light": false,
+  "ink": "#ffffff",
+  "halo": "0,0,0",
+  "veil": "0,0,0",
+  "chip": "rgba(14,14,11,.78)",
+  "chipInk": "#ffffff",
+  "body": {
+   "c": "#4bdcab",
+   "in": "#0f5145",
+   "out": "#03130f",
+   "rim2": "#ffd98a",
+   "skin": "#5fe6d2"
+  },
+  "music": [
+   "tense",
+   "mystery"
+  ],
+  "pal": null
+ },
+ "violet": {
+  "id": "violet",
+  "label": "Graphite lab",
+  "formats": [
+   "body",
+   "money",
+   "scale"
+  ],
+  "th": {
+   "in": "#474b48",
+   "out": "#101211",
+   "c": "#ff9b54",
+   "key": "#ffffff",
+   "rim": "#ff9b54",
+   "film": "contrast(1.08)",
+   "wood": [
+    "#24221e",
+    "#12110f",
+    "#3b372f"
+   ]
+  },
+  "type": {
+   "head": "Montserrat",
+   "weight": 800,
+   "upper": false,
+   "align": "left",
+   "kick": "bar",
+   "anims": [
+    "pop",
+    "slam"
+   ],
+   "num": "Montserrat",
+   "size": 0.9,
+   "track": -1.5
+  },
+  "surface": "metal",
+  "map": "relief",
+  "cap": {
+   "font": "Montserrat",
+   "weight": 800,
+   "color": "#ffffff",
+   "stroke": "rgba(0,0,0,.82)",
+   "hi": "",
+   "upper": false,
+   "pill": "",
+   "size": 78
+  },
+  "grade": {},
+  "trans": [
+   "spin",
+   "zoom"
+  ],
+  "light": false,
+  "ink": "#ffffff",
+  "halo": "0,0,0",
+  "veil": "0,0,0",
+  "chip": "rgba(14,14,11,.78)",
+  "chipInk": "#ffffff",
+  "body": {
+   "c": "#ff9b54",
+   "in": "#474b48",
+   "out": "#101211",
+   "rim2": "#ffe08a",
+   "skin": "#ffb27a"
+  },
+  "music": [
+   "tense",
+   "mystery"
+  ],
+  "pal": null
+ },
+ "ember": {
+  "id": "ember",
+  "label": "Ember",
+  "formats": [
+   "body",
+   "case",
+   "scale"
+  ],
+  "th": {
+   "in": "#5a2a18",
+   "out": "#0f0605",
+   "c": "#ffb36b",
+   "key": "#ffffff",
+   "rim": "#ffb36b",
+   "film": "contrast(1.08)",
+   "wood": [
+    "#24221e",
+    "#12110f",
+    "#3b372f"
+   ]
+  },
+  "type": {
+   "head": "'Inter Tight'",
+   "weight": 800,
+   "upper": false,
+   "align": "left",
+   "kick": "tape",
+   "anims": [
+    "slam",
+    "rise"
+   ],
+   "num": "'Inter Tight'",
+   "size": 1,
+   "track": -1.5
+  },
+  "surface": "metal",
+  "map": "relief",
+  "cap": {
+   "font": "Montserrat",
+   "weight": 800,
+   "color": "#ffffff",
+   "stroke": "rgba(0,0,0,.82)",
+   "hi": "",
+   "upper": false,
+   "pill": "",
+   "size": 78
+  },
+  "grade": {},
+  "trans": [
+   "flash",
+   "wipe"
+  ],
+  "light": false,
+  "ink": "#ffffff",
+  "halo": "0,0,0",
+  "veil": "0,0,0",
+  "chip": "rgba(14,14,11,.78)",
+  "chipInk": "#ffffff",
+  "body": {
+   "c": "#ffb36b",
+   "in": "#5a2a18",
+   "out": "#0f0605",
+   "rim2": "#ff6a45",
+   "skin": "#ffb36b"
+  },
+  "music": [
+   "tense",
+   "mystery"
+  ],
+  "pal": null
+ },
+ "clinic": {
+  "id": "clinic",
+  "label": "White clinic",
+  "formats": [
+   "body"
+  ],
+  "th": {
+   "in": "#ffffff",
+   "out": "#d9dcd4",
+   "c": "#c65a14",
+   "key": "#ffffff",
+   "rim": "#d9742c",
+   "film": "contrast(1.08)",
+   "wood": [
+    "#24221e",
+    "#12110f",
+    "#3b372f"
+   ]
+  },
+  "type": {
+   "head": "'Inter Tight'",
+   "weight": 800,
+   "upper": false,
+   "align": "left",
+   "kick": "bar",
+   "anims": [
+    "wipe",
+    "rise"
+   ],
+   "num": "'Inter Tight'",
+   "size": 1,
+   "track": -1.5
+  },
+  "surface": "metal",
+  "map": "relief",
+  "cap": {
+   "font": "'Inter Tight'",
+   "weight": 800,
+   "color": "#1c211d",
+   "stroke": "rgba(255,255,255,.95)",
+   "hi": "#bf4f12",
+   "upper": false,
+   "pill": "",
+   "size": 78
+  },
+  "grade": {
+   "vignette": 0.08,
+   "grain": 0.02,
+   "bloom": 0
+  },
+  "trans": [
+   "blinds",
+   "wipe"
+  ],
+  "light": true,
+  "ink": "#1c211d",
+  "halo": "255,255,255",
+  "veil": "244,246,243",
+  "chip": "rgba(255,255,255,.96)",
+  "chipInk": "#1c211d",
+  "body": {
+   "c": "#c65a14",
+   "in": "#ffffff",
+   "out": "#d9dcd4",
+   "rim2": "#b9c8b4",
+   "skin": "#7c8a78"
+  },
+  "music": [
+   "news",
+   "lofi"
+  ],
+  "pal": null
+ },
+ "xray": {
+  "id": "xray",
+  "label": "X-ray film",
+  "formats": [
+   "body"
+  ],
+  "th": {
+   "in": "#272b29",
+   "out": "#000000",
+   "c": "#f1f6f0",
+   "key": "#ffffff",
+   "rim": "#f1f6f0",
+   "film": "contrast(1.08)",
+   "wood": [
+    "#24221e",
+    "#12110f",
+    "#3b372f"
+   ]
+  },
+  "type": {
+   "head": "'JetBrains Mono'",
+   "weight": 500,
+   "upper": false,
+   "align": "left",
+   "kick": "stamp",
+   "anims": [
+    "type"
+   ],
+   "num": "'JetBrains Mono'",
+   "size": 0.82,
+   "track": -2
+  },
+  "surface": "metal",
+  "map": "relief",
+  "cap": {
+   "font": "'Inter Tight'",
+   "weight": 800,
+   "color": "#ffffff",
+   "stroke": "rgba(0,0,0,.82)",
+   "hi": "#ffe14d",
+   "upper": false,
+   "pill": "",
+   "size": 78
+  },
+  "grade": {
+   "vignette": 0.6,
+   "grain": 0.12,
+   "bloom": 0.4,
+   "filter": "saturate(.72)"
+  },
+  "trans": [
+   "flash",
+   "glitch"
+  ],
+  "light": false,
+  "ink": "#ffffff",
+  "halo": "0,0,0",
+  "veil": "0,0,0",
+  "chip": "rgba(14,14,11,.78)",
+  "chipInk": "#ffffff",
+  "body": {
+   "c": "#f1f6f0",
+   "in": "#272b29",
+   "out": "#000000",
+   "rim2": "#c8d6c4",
+   "skin": "#eaf2e6"
+  },
+  "music": [
+   "tense",
+   "mystery"
+  ],
+  "pal": null
+ },
+ "thermal": {
+  "id": "thermal",
+  "label": "Heat camera",
+  "formats": [
+   "body"
+  ],
+  "th": {
+   "in": "#5c1606",
+   "out": "#100302",
+   "c": "#ffb02e",
+   "key": "#ffffff",
+   "rim": "#ffb02e",
+   "film": "contrast(1.08)",
+   "wood": [
+    "#24221e",
+    "#12110f",
+    "#3b372f"
+   ]
+  },
+  "type": {
+   "head": "'Inter Tight'",
+   "weight": 800,
+   "upper": true,
+   "align": "center",
+   "kick": "stamp",
+   "anims": [
+    "slam",
+    "type"
+   ],
+   "num": "'Inter Tight'",
+   "size": 0.92,
+   "track": -1.5
+  },
+  "surface": "metal",
+  "map": "relief",
+  "cap": {
+   "font": "'Inter Tight'",
+   "weight": 800,
+   "color": "#ffffff",
+   "stroke": "rgba(0,0,0,.82)",
+   "hi": "#ffe14d",
+   "upper": false,
+   "pill": "",
+   "size": 78
+  },
+  "grade": {
+   "vignette": 0.4,
+   "grain": 0.06,
+   "bloom": 0.45
+  },
+  "trans": [
+   "glitch",
+   "zoom"
+  ],
+  "light": false,
+  "ink": "#ffffff",
+  "halo": "0,0,0",
+  "veil": "0,0,0",
+  "chip": "rgba(14,14,11,.78)",
+  "chipInk": "#ffffff",
+  "body": {
+   "c": "#ffb02e",
+   "in": "#5c1606",
+   "out": "#100302",
+   "rim2": "#ffe14d",
+   "skin": "#ff6a24"
+  },
+  "music": [
+   "tense",
+   "mystery"
+  ],
+  "pal": null
+ }
+}

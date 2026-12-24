@@ -1,0 +1,16 @@
+{
+ "id": "isometric-diorama",
+ "name": "Isometric 3D Diorama",
+ "tagline": "Dark studio turntable, miniature buildings, museum plaque",
+ "dimension": "3d",
+ "look": {
+  "material": "std",
+  "character": "block",
+  "exposure": 1.05,
+  "vignette": 0.35,
+  "grain": 0.02
+ },
+ "media": false,
+ "geo": false,
+ "thumb": "ref_05_5.24.53_sheet.jpg"
+}

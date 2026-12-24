@@ -1,0 +1,179 @@
+# Video Studio v2
+
+One sentence in, a finished video out: an upright short (1080x1920) or a wide 16:9 film (1920x1080) with chapters, 30 fps, -14 LUFS. No paid API needed.
+
+## Start
+
+| What | How |
+|---|---|
+| Web app | double-click **start_app.bat** -> http://127.0.0.1:8770 |
+| 3 videos every day by themselves | in the app: **My channel** -> Ask me first, or Full auto |
+| 3 videos now | the "Make today's videos" button, or double-click **daily_3_videos.bat** |
+| CLI | `vstudio health`, `vstudio new "idea" --style roblox-cinematic --auto` |
+
+**Updates:** `start_app.bat` always opens the newest version. If an older one is still running it is replaced, but never while a video is being made; an open app also restarts itself after an update as soon as it has nothing to do. The page says so in an orange bar when it and the program do not match.
+
+The first launch needs nothing to install: it reuses the venv, voices, three.js and fonts in `..\_repos\claude-animation-skills\kit`.
+
+## Make a video from a topic: three picks
+1. **Kind of video.** Body Diagnosis, Map Explainer, History Documentary, Scale & Space, Money & Mindset, Case File. These use the built-in scene library, which is fast.
+2. **Topics.** Tick as many as you like (each becomes its own video, made one after another), or type your own in any language. "Trending today" reads live Google Trends and Wikipedia. **Other ideas** always brings new ones: a topic you have passed over, or one you already made a video about (even a deleted one), never comes back.
+3. **Language, voice, length.** 30 s to 3 min gives an upright video for Shorts and Reels; 5, 8 or 10 min gives a wide film with chapters for YouTube. Press the play button to hear a voice. (3 minutes is the limit for Shorts and Reels, so "3 min" aims a little lower.)
+
+The story is written as one whole text first: hook, who and where, what is at stake, what happens step by step, the turn, the decisive moment, what became of it, payoff. A text with a missing part or the wrong length is sent back. A second pass checks facts and holes in the story, and a story that is still too short is written longer. Only then are the pictures chosen. The app also learns how fast each narrator really speaks from your finished videos, so the number of words fits the length you picked.
+
+An upright video always stays under three minutes, whichever voice reads it; a longer one would not be a Short.
+
+**Long films** are planned as 5 to 8 chapters first, each chapter is written from several Wikipedia articles, and then the whole text is checked once more. Chapter times and sources go into the YouTube description. Long films go to YouTube only.
+
+## Make a video from your own script
+Open the **My own script** tab and paste:
+- **Only the narration.** It is used word for word, in the language you wrote it; a matching scene is chosen for every sentence.
+- **Narration and scenes.** Write `Scene 1`, `Visual: ...`, `Narration: ...` (or VO, Voice-over, [picture in brackets], time codes). Your pictures are used. What the library cannot show is built as a new 3D scene, which takes a few minutes more.
+- **Only scene descriptions.** The narration is written for you.
+
+A script of more than about 620 words becomes a wide film (up to 15 minutes).
+
+The page shows the language it found, the number of words and the expected length before you start. If the button stays grey, the text next to it says why (for example fewer than 12 words).
+
+## Every video looks different
+Before a video is made it gets its own "director". All of this is chosen anew, and nothing may be the same as in the two videos before it of that kind:
+- **look** (24: colours, lettering, map style; warm, green and neutral ones, no pink, blue or purple)
+- **technique** (11: clean 3D, halftone print, ink, engraving, riso print, old TV, paint, paper cut-out, LED wall, pencil, two-colour)
+- **layout** (8 upright, 4 wide), **subtitles** (7 upright, 5 wide), **camera** (10) and transitions
+- **music** (composed on this PC, another tune for every video) and sound effects
+- **narrator and way of speaking** (5 voices for each kind of video, 6 tones)
+- the first picture, and the animation of every shot (the one used longest ago is taken)
+- the design of the **thumbnail**, of the opening, and of the like and subscribe moment (6 designs)
+
+**Inside one video no animation comes twice.** There are about 200 animations for 40 kinds of scenes. In a Short (up to 3 minutes) every one is used once; in an 8 minute film one may come back no sooner than about two minutes later. When the story planner asks for the same kind of picture too often, those sentences get another scene before the video is made.
+**The picture changes its face on the way.** A Short of a minute or more has 2 to 4 sections and a film has its chapters, each with another layout, camera and colours. A shot of more than about 5 seconds gets a second camera angle at a word.
+**Every chapter of a film is told in its own way** (detective, eyewitness, duel, countdown, wrong guess, what if ... 12 ways), and the next film gets other ones.
+**Things fit the time and place:** a story from 1872 gets a sailing ship and wooden barrels, one from 1912 a steamer. An organ that comes back is seen from another side. Two countries far apart are joined by a flying line, because one map cannot show both.
+A video from before December 24, 2026 gets all this the first time it is built again (**Fix the timing** or **Rebuild video**). Its words and voice stay.
+Not happy? In **Script and scenes** press **New look** (whole video) or **Other animation** (one shot), then **Rebuild video**. Neither uses AI quota, and the voice stays.
+
+## The first three seconds, and your channel in the film
+- **Opening:** the first frame is already a full picture with the question of the film in large letters (most people see a Short without sound first), and the picture jumps at two words of the first line. The story writer must put the shock into the first three words.
+- **Like and subscribe:** one short drawn moment with your logo, your channel name and soft clicks: once in a Short (twice from 2 minutes on), twice in a long film. Never in the first 9 seconds, never over the intro or the outro, and always where the picture has the least writing.
+- **Intro (long films):** the film still opens with its strongest sentences, because these hold the viewer. After 10 to 20 seconds comes a short title card: your logo, your channel name, the title of the film and one spoken sentence.
+- **Outro (every video):** a last card with your logo, your channel name and the subscribe button, and one spoken sentence. In a Short it takes about 3 seconds. In a long film it stays 10 seconds or more and has a field for the next video on the right: in YouTube Studio open the film > **End screen**, put a video element on that field and a subscribe element on your logo (YouTube allows this only by hand, in the last 5 to 20 seconds: [YouTube Help](https://support.google.com/youtube/answer/6388789)).
+- Intro and outro have 4 designs each, in the colours of the film. They are ordinary lines on the script page: change the words or delete the line there. Videos made before this keep their old beginning and end. Switch: **My channel** > What is made, and when.
+- **Logo:** small in the corner, outside the area where text stands. Both come from the **Channel kit** and can be switched off under **My channel** > What is made, and when.
+Older videos get them when they are rebuilt.
+
+## Thumbnails
+Every video gets three thumbnails in three of ten designs, with its own words and with real photos looked up only for them (the person, place or event itself). Each photo gets a mark for how well it shows the topic without a word; pictures that are only a comparison are not used. Videos about the body use the 3D organs. The app looks at them and marks the best; click another one on the page of the video or on **My channel**, type your own words, or press **3 new designs**. The chosen one goes online with the video.
+YouTube takes thumbnails from this app only after the phone number of the channel is verified (youtube.com/verify, free). Thumbnails refused before that are sent again by themselves twice a day for two weeks.
+Older videos get theirs with **Draw 3 thumbnails**, or by themselves just before they are uploaded.
+
+When it is done, the page has the video, the title, a YouTube description and an Instagram caption, each with a Copy button. The description is short: what the video is about (the first sentence is written for the part people see before they tap on more), a question for the comments, the chapters of a long film, your channel (below a long film as a link that asks to subscribe), one line of names for photos whose free licence asks for it (CC BY, CC BY-SA, GODL-India), and at the end at most five hashtags: the subject, the bigger topic, the kind of video and the language. The tags hold the searches people type, also in Hindi or Gujarati letters and with a common misspelling; YouTube says that is what tags are for, and that title, picture and description matter more ([YouTube Help](https://support.google.com/youtube/answer/146402)). YouTube shows up to three of them beside the title and ignores or punishes long, unrelated lists ([YouTube Help](https://support.google.com/youtube/answer/6390658)).
+## Change the script of a finished video
+Open **Script and scenes** on the page of the video. There is one box per scene: what stands there is what the narrator says and what appears on the screen.
+- **Change a line**, press **+ Add a line here**, or **Remove** one, then **Rebuild video**. A new line gets its voice text and a fitting scene by itself; several sentences in one box become several scenes.
+- Only what changed is recorded, by the same narrator, and only changed shots are rendered again.
+- What you typed is not lost when the page refreshes itself.
+
+## Check and fix
+After every build the app watches and listens to the finished video from start to end and repairs what it finds. The same thing is behind the button **Check and fix** on the page of every video, also of older ones. It looks for
+- a subtitle where nobody speaks, a word the voice left out, a sentence said twice, voice and subtitle more than half a second apart, a long silence;
+- an empty picture, a picture that contradicts its sentence, cut-off text;
+- an animation that comes twice, wrong loudness, picture and sound of different length.
+
+Wrong sentences are recorded again, wrong scenes are replaced, and the video is built once more. The box says what was found and repaired, or what could not be repaired. An AI does the watching: it finds most mistakes, not every one, and it does not check facts, so look at the video yourself before you post it.
+
+"Slower, AI builds each scene" (Roblox Story, How It Is Built, What If, Stickman Comedy, All styles) is the older engine: the AI writes code for every shot. It takes several times longer and the look varies.
+
+## Voice
+**Only Google's Gemini voice reads a video, never another one.** It needs your free Gemini key (Settings).
+- It reads the whole script in one take (long scripts in parts, by the same voice), directed for the kind of video. The finished recording is then listened to by a second free Google model that writes down when every word is said. Scenes are cut and subtitles are placed from that, so every scene has its own sentence. A take that left out words is recorded again.
+- **Said twice:** now and then Google's narrator says a sentence twice or adds one of its own. That is found and cut out, so no picture stands still for ten seconds.
+- **Length:** the story is written long enough, so the voice is never slowed down (that made it sound dull). It may be played up to 12 percent faster at the same pitch. Your own script keeps its natural length.
+- **Studio sound:** the voice is cleaned and evened out like in a documentary (less rumble and hiss, every line equally loud), and the music stays clearly below it, a little higher in the pauses.
+- **Daily limit:** Google gives about 10 recordings a day per model, and four recording models are used one after the other. A Short needs 1 or 2 recordings, an 8 minute film 5 or 6. The day at Google begins at about 13:30 in India (12:30 in summer). Google's two live models are not used any more: they are made for conversation, sounded different every time and added words.
+- **When all of it is used up the video waits.** Its story and scenes are kept, the page says when the voice is back, and the video goes on by itself as long as the app is open. **Try now** and **Do not wait** are next to it.
+
+Under a finished video the page says which voice was used and how many words were heard in the right place. **Fix the timing** appears when an older video has scenes and voice apart, or a sentence said twice: same voice and words, a few minutes. When Google's listener is busy the timing is an estimate, the page says so, and the same button repeats the check later.
+Older videos that were read by a plain voice or by a live model have the button **Record it with the best voice**.
+
+For Hindi, Hinglish and Gujarati the narrator reads the line in native script; the app writes that text itself.
+
+**Voicebox** (if installed) is not used: its Hindi voices were rated lower than Google's in a blind comparison, and it has no Gujarati.
+
+## In English, for viewers from other countries
+- Title and description are written in the language of the video. They also go to YouTube in English; people who use YouTube in English see that.
+- **YouTube speaks English by itself:** Hindi and Hinglish videos are sent as Hindi, which YouTube's automatic dubbing turns into English ([YouTube Help](https://support.google.com/youtube/answer/15569972)). Switch it on once: YouTube Studio > Settings > Content > Automatic dubbing. If the switch is missing, YouTube has not opened it for the channel yet. Gujarati is not supported.
+- **Make the English voice** on the page of a video: the same story told by an English narrator, exactly as long as the video, with the same music, plus subtitles. Upload it in YouTube Studio > Languages > the video > Add language > English > Dub > Add ([YouTube Help](https://support.google.com/youtube/answer/13338784); the channel needs "Advanced features").
+
+## Real video clips (off until you switch it on)
+
+Tick **Use real video clips (free archives)** when you make a video, or **Real video clips from free archives** in **My channel** for the automatic ones. The app then looks for real film that fits single sentences, checks four moments of every film, and shows the good ones in one of four stagings (full picture, film reel, old TV, projector).
+
+- Up to 4 clips in a Short, up to 10 in a long film. When nothing fits, the drawn scene or the photo stays. A story about something nobody filmed gets none.
+- Sources: Wikimedia Commons, NASA and the Prelinger Archives: only films that may be used on a channel that earns money. The names go into the description by themselves.
+- Never from YouTube, Instagram, films or TV news. Those belong to somebody: a claim takes the money of the video, three strikes close the channel, and YouTube does not pay for reused clips.
+- It takes about 1 to 2 minutes longer per video, and two more questions to the AI.
+
+## Sound and pictures
+- Sound effects are rationed: a hit on the hook, the strongest cues at the twist and payoff, about one every 10 seconds, never pops or clicks on every shot.
+- Real pictures: the pictures of the matching Wikipedia articles, then every picture on Wikimedia Commons that carries the name, then Openverse. Photos of the Indian government (licence GODL-India: earning allowed, with name and link) are used too, so Indian people and events get real photos. A face is framed by a box the AI marks around the head. The AI picks by title and description, then looks at each one and says what it shows, what is written in it and how well it fits the sentence; fixed rules refuse a wrong subject, a face without that person's name, another ship's or shop's name, maps, diagrams and graves. A photo of a person is only used for that person, and a view of a town or region only when the sentence is about it. A refused picture gets one replacement, then the same true photo is used again in another animation, then the AI picks a drawn scene that fits the sentence. It is still worth a look before posting. Pictures made by an AI that libraries list as photos are refused.
+- Wikipedia allows an unnamed app 10 requests a minute. Put a public link to you (for example your YouTube channel) in Settings and it allows 200; the link is sent to Wikipedia only.
+- AI pictures (Pollinations) are **off** by default because they looked fake; when no real picture fits, a drawn scene is used. You can turn AI pictures back on in Settings.
+
+## What costs money: nothing
+
+| Part | Uses | Limit |
+|---|---|---|
+| Story, fact check and choice of pictures (3 to 6 short calls per video), scene code for scenes you describe and for the slower styles | Antigravity CLI (`agy`, your login) | your Antigravity quota (not unlimited) |
+| Backup when quota ends | free Gemini key (optional) -> local LM Studio model | LM Studio has no limit; it is slower and weaker |
+| Voice | Gemini free key | daily limit set by Google |
+| Images (history) | Wikipedia, Wikimedia Commons, Openverse, NASA (Pollinations AI art only if turned on) | free services, rate limited |
+| Rendering, music, sound effects | your PC | none |
+
+Paid providers are in Settings for completeness and are never picked automatically.
+
+## Modes
+Everything runs by itself. Tick **Show me the script before the video is made** to read and change it first.
+
+## CLI stages (each is resumable)
+`health` `new` `plan` `voice` `assets` `code [--shot s03]` `snap` `critic` `render [--shot s03]` `build` `daily` `publish` `clean`
+
+## Time per video
+While a video is made, the app tells Windows not to put its helpers on the power-saving part of the processor, as it does with programs in the background; the last encoding takes about a third of the time then. What you do in front keeps its priority.
+Measured on this PC (December 2026), from pressing Create to the finished file, fast formats: 30 to 45 s video about 3 to 4 minutes, 60 s about 4 minutes, 2 min video about 5 to 9 minutes, 3 min video about 6 to 10 minutes. Your own script with scenes you describe: about 5 to 8 minutes, because those scenes are built new. The slower formats, where the AI builds every scene, take about 8 to 16 minutes. Making several videos one after another, or using the PC for other heavy work, makes each one slower.
+
+## My channel: videos made and posted by themselves
+Open **My channel** on the left (or Settings, "Auto mode") and pick one:
+
+| Mode | Every day | Upload |
+|---|---|---|
+| **Off** | nothing | only what you send yourself |
+| **Ask me first** | 3 videos are made (1 to 5, you choose): 1 long film and 2 Shorts | only after your **Yes, upload now** |
+| **Full auto** | the same | by itself, one video at each posting time (12:30, 17:30, 20:30 unless you change them) |
+
+- **What is made, and when** sets number, how many of them are long films, language, lengths, kinds of video, start time, posting times, who can see the videos, and how long automatic videos stay on this PC.
+- Topics that were already used or posted are not taken again. From about six uploads on, the app also looks at which of your videos were watched most and least, and lets that guide half of the new topics.
+- In full auto a video that failed a check (picture check, voice and scenes not checked together, longer than 3 minutes) is not uploaded: it waits for your yes.
+- A video is never posted twice. When the connection breaks, the upload goes on where it stopped; when the platform is busy or the daily limit is reached, it is tried again later.
+- The PC must be on, and this app open. **Start with Windows** opens it in a small window after every start.
+- Older videos: **+ From my library**, or **Put it on my channel** on the page of the video.
+- One 8 minute film and two 45 s Shorts a day are about 0.5 GB, so about 16 GB a month. "Delete after 7 days" removes only automatic videos that are online or got a no. With less than 4 GB free on the disk no new automatic videos are started, and the page says so.
+- Google's good free voice has a daily limit that starts again at about 13:30 (India). When it is used up, automatic videos wait up to 6 hours for it instead of taking a plainer voice; the page says so.
+
+### Connect the accounts (one time, free)
+Press **Connect YouTube** or **Connect Instagram**: the window lists the steps with the right links. You make the accounts and type the keys yourself; the app only keeps them, locked to your Windows user, in `data/accounts.json`.
+- **YouTube**: a channel, and a free key from Google ("Personal use", type Desktop app) with the YouTube Data API switched on.
+- **Instagram**: a professional account (Creator), a Facebook Page linked to it, and a free app at Meta for Developers. Instagram asks for a new sign-in about every 90 days; the page says so in time.
+- After the first Reel, look at it from another phone or account. Meta's own notes say that things made by an app in development mode can be hidden from others. If that happens, switch the app to Live in the Meta dashboard (for a later new sign-in switch it back to Development first, because only then Meta accepts an address on your own PC).
+
+### Name, logo, banner
+The **Channel kit** at the bottom of the page suggests names (and looks up which handle is free on YouTube), writes the two profile texts, and draws a logo and a banner on this PC.
+
+## Earning money: what the platforms ask for
+- **YouTube, ad money**: 1,000 subscribers together with 4,000 hours watched on long videos in 12 months, or 10 million Shorts views in 90 days. **From 1 February 2027 new channels need 8,000 hours or 20 million Shorts views** ([YouTube's announcement](https://blog.youtube/news-and-events/youtube-partner-program-updates-2027-new-opportunities-earn/)). A first step (memberships, Super Thanks, not ads) opens at 500 subscribers, 3 uploads in 90 days, and 3,000 hours or 3 million Shorts views.
+- Views in the Shorts feed do not count as watched hours. That is why one long film a day is in the plan; films of 8 minutes or more can also carry ads in the middle.
+- People at YouTube then look at the whole channel. Channels with repetitive or template-like videos are refused; using AI is allowed. So watch the videos, choose good topics and correct what is wrong: "Ask me first" is the better mode for this.
+- **Instagram** has no fixed share for everybody; most accounts earn with brand deals and links.
+- Photos come only under licences that allow earning (public domain, CC0, CC BY, CC BY-SA, GODL-India). The names those licences ask for are added to every upload as one short line; leave it there.
+- Instagram uploads carry the AI label, because Meta requires it for realistic AI voices.
+- Facts in AI scripts can be wrong. Look at the video before you say yes.

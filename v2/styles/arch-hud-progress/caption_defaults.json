@@ -1,0 +1,12 @@
+{
+ "mode": "2-3-word",
+ "size": 52,
+ "color": "#b9bdc9",
+ "hi": "#ffffff",
+ "stroke": "",
+ "y": 300,
+ "font": "Montserrat",
+ "upper": false,
+ "weight": 800,
+ "pill": "rgba(60,90,200,.55)"
+}

@@ -1,0 +1,985 @@
+"""Pro mode. First the whole story is written as one text and checked (complete, true, long enough); then it is cut into shots and each shot
+picks a scene from the hand-built library in engine/kit/scenes_*.js. No code is generated: fast, few tokens. looks.py gives every video another look.
+A script pasted by the user skips the first half and is used word for word."""
+import json, random, re
+from collections import Counter
+from functools import lru_cache
+from . import ends, llm, paths, schema, formats, styles, looks, script, voice
+from .director import LANGS
+from .schema import MOODS
+from .util import log, read_json
+
+SCENES = {
+    'body': ['habit', 'body_scan', 'organ', 'travel', 'blood', 'neurons', 'cells', 'body_graph', 'body_clock', 'organ_compare'],
+    'history': ['photo', 'portrait', 'board', 'document', 'year', 'map_route', 'map_zone', 'quote', 'versus', 'chart', 'money', 'globe'],
+    'map': ['globe', 'map_zone', 'map_route', 'bars', 'chart', 'photo', 'document', 'versus', 'year', 'money', 'flow', 'split', 'object'],
+    'money': ['object', 'flow', 'money', 'split', 'bars', 'chart', 'versus', 'photo', 'portrait', 'year', 'map_zone', 'globe'],
+    'case': ['photo', 'object', 'board', 'document', 'map_route', 'globe', 'year', 'portrait', 'versus', 'quote'],
+    'scale': ['depth', 'scale', 'object', 'globe', 'bars', 'photo', 'chart', 'year', 'versus', 'map_zone'],
+}
+ANY = ['words', 'ratio', 'list', 'cause', 'choice', 'hidden', 'meter', 'chat', 'news', 'place', 'nature', 'crowd', 'move']         # engine/kit/scenes_show.js: these fit every kind of story
+for _k, _v in SCENES.items():
+    _v += [x for x in (['object'] if _k in ('body', 'history') else []) + ANY if x not in _v]
+WHAT_ELSE = {'town': 'city', 'street': 'city', 'skyline': 'city', 'castle': 'fort', 'palace': 'fort', 'harbour': 'port', 'harbor': 'port', 'bazaar': 'market', 'shop': 'market', 'field': 'farm', 'laboratory': 'lab', 'classroom': 'school', 'clinic': 'hospital', 'station': 'railway',
+             'fence': 'border', 'wall': 'border', 'tunnel': 'mine', 'ocean': 'sea', 'wave': 'sea', 'waves': 'sea', 'flood': 'river', 'tsunami': 'sea', 'rain': 'storm', 'cyclone': 'storm', 'lightning': 'storm', 'ice': 'snow', 'winter': 'snow', 'mountains': 'mountain', 'stars': 'night', 'moon': 'night',
+             'jungle': 'forest', 'trees': 'forest', 'earthquake': 'quake', 'protest': 'march', 'parade': 'march', 'line': 'queue', 'escape': 'panic', 'running': 'panic', 'celebration': 'cheer', 'audience': 'cheer', 'workers': 'work', 'construction': 'work', 'office': 'meeting', 'army': 'soldiers', 'war': 'soldiers',
+             'lonely': 'alone', 'lorry': 'truck', 'boat': 'ship', 'aeroplane': 'plane', 'airplane': 'plane', 'motorcycle': 'bike', 'scooter': 'bike'}
+ORGANS = ['brain', 'heart', 'lungs', 'airway', 'liver', 'stomach', 'kidneys', 'intestines', 'colon', 'pancreas', 'spleen', 'bladder', 'bones', 'arteries', 'veins']
+STATES = ['healthy', 'normal', 'active', 'stress', 'inflamed', 'damage', 'fatty', 'dark', 'slow', 'heal', 'burning', 'frozen']
+CRAFT = {        # what the story is made of
+    'body': 'Speak to "you". Real organs and what really happens inside them and why, in the order it happens, with the time (minute 20, hour 2, day 7) where it helps. Also what happens when you stop, or when it goes on for years.',
+    'history': 'One person, one decision, one irreversible moment. Names, places and dates, what people saw, heard and feared, and what it changed. The listener learns what finally happened to that person.',
+    'map': 'A question about a place that sounds impossible, and the hidden reason. Say where it is, what makes it special, who wants it, one or two hard numbers, and what it means for people today.',
+    'money': 'One shocking number, then why. Follow the money step by step; a real person or company makes it human. End with a rule the viewer can use.',
+    'case': 'The one fact that makes no sense, then the night it happened, then clue after clue, each one killing the obvious theory. Say what investigators concluded and what is still open.',
+    'scale': 'Start with something the viewer has touched, then keep going bigger, deeper or further until it feels impossible, each step compared with the one before. End by returning to the viewer.',
+}
+PICTURES = {     # what it is shown with
+    'body': 'Follow the story through the real organs: they and the other body scenes carry about two thirds of the shots, the everyday side of the story gets the rest. Every time marker goes in "kicker".',
+    'history': 'Real photos and paintings carry it: "photo" and "portrait" on about 40 percent of the shots; between them the places, crowds, journeys, maps, documents and causes.',
+    'map': 'Zoom from the globe to the map, lift the countries, show the route or border; every number gets its own picture.',
+    'money': 'Show what the money does, never only a coin or a bank again: "flow" when it changes hands, "cause" when one thing leads to the next, "crowd", "place" and "move" for the people, places and goods behind it, "ratio" for shares; a real person or company as a photo.',
+    'case': 'Show a clue as an "object" when it is a thing; photos of the real place and people; the map where it happened.',
+    'scale': 'For depth or height, "depth" (submarine, rocket or drill with a live counter) carries the film: use it 2 times, each time going further.',
+}
+SHAPES = {       # how it is told: the shape used longest ago is taken, so two videos never have the same skeleton
+    'any': {
+        'cold open': 'Start inside the most dramatic second and stop there. Go back to how it began, then run forward until the viewer meets that second again and now understands it.',
+        'one question': 'The first line asks one question. Every part gives a clue or a half answer that turns out to be wrong. The real answer comes only at the end.',
+        'two sides': 'Two people, forces or places want opposite things. Go back and forth: every move makes the other side answer. One wins, and it costs something.',
+        'one object': 'Follow one physical thing (a letter, a ship, a coin, a button) from the first line to the last. Everything is seen through where it goes next.',
+        'countdown': 'Something will happen at a known moment. Count towards it (three years, three days, three hours, three minutes). Every step closes one way out.',
+        'you are there': 'Put the viewer inside it as "you": what you see, what you know, what you have to decide. Then tell what the real people did.',
+        'the mistake': 'Everybody believed one simple thing. Show why it was reasonable, then the small detail that broke it, and what it cost.',
+        'domino': 'One tiny event causes the next bigger one, and the next. Say exactly how each caused the following one.'},
+    'body': {
+        'clock': 'The clock drives it: minute 5, minute 40, hour 3, the next morning. At every stop another organ reacts to what the last one did.',
+        'passenger': 'Follow one molecule, bite or breath as if it were a traveller: where it enters, whom it meets, what it breaks or repairs, where it ends.',
+        'detective': 'Start with a strange symptom. Question the suspects one by one; the obvious organ is innocent. The real culprit is a surprise.',
+        'battle': 'An attacker and the defenders of the body. Every defence costs something, the attacker adapts, one organ decides the battle.',
+        'the night city': 'The body is a city that never closes: organs are workers on a shift. Tonight something is different, and the whole city has to react.',
+        'two people': 'Two people, the same day, one single difference between them. Compare what happens inside both, hour by hour, until they are far apart.',
+        'the myth': 'Start with what everybody believes about this. It is nearly right, and then the body does something else. End with what is really going on.',
+        'point of no return': 'Up to a certain moment the body can repair everything. Move towards that line, cross it, and show what changes for good and what can still come back.'},
+}
+TEXT = {'kicker': 26, 'title': 60, 'label': 44, 'sub': 60, 'value': 14, 'unit': 14, 'year': 6, 'from_year': 6, 'years': 24, 'highlight': 40, 'top_label': 24, 'bottom_label': 24, 'top_value': 18, 'bottom_value': 18, 'from_label': 14, 'to_label': 14, 'prefix': 3, 'of': 8}
+WORD = ('organ', 'state', 'from', 'to', 'what', 'particle', 'level', 'cell', 'change', 'object', 'mood', 'top_state', 'bottom_state', 'shape', 'trend', 'by', 'medium')
+NEEDS_MEDIA = {'photo', 'portrait'}
+# 3D models in scenes_money.js, with the words that lead to each one
+PROPS = {'bank': 'loan lender rbi fed treasury', 'house': 'home mortgage rent property building ghar makaan', 'car': 'vehicle taxi auto gaadi', 'piggy': 'savings saving bachat piggybank', 'safe': 'vault locker tijori', 'card': 'credit debit', 'phone': 'mobile app upi smartphone', 'cash': 'money notes bills paisa rupees dollars salary', 'coins': 'coin gold profit interest', 'shop': 'store seller market dukaan business restaurant', 'factory': 'company manufacturer plant industry', 'bag': 'shopping product buy purchase', 'calendar': 'month year date days', 'clock': 'time hour watch', 'person': 'you customer man woman user worker investor borrower people', 'lock': 'security locked', 'bulb': 'idea light electricity', 'plane': 'flight airline travel', 'laptop': 'computer software website stock google', 'tv': 'screen ads advertising netflix video', 'trophy': 'win winner success', 'document': 'contract paper tax bill policy insurance law', 'barrel': 'oil petrol fuel', 'ship': 'shipping cargo container trade boat', 'tent': 'camp camping camps tambu', 'torch': 'flashlight', 'camera': 'photograph photographer film', 'key': 'chaabi clue access', 'magnifier': 'detective investigation evidence search'}
+
+
+def is_pro(fmt):
+    return fmt in SCENES
+
+
+def catalogue():
+    """scene name -> (use, params), read from the engine so the prompt can never drift from the code."""
+    out = {}
+    for f in ('scenes_body.js', 'scenes_doc.js', 'scenes_money.js', 'scenes_show.js'):
+        for m in re.finditer(r"KIT\.scene\('(\w+)', \{[^\n]*?use: (['\"])(.*?)\2, params: (['\"])(.*?)\4", (paths.ENGINE / 'kit' / f).read_text(encoding='utf-8')):
+            out[m[1]] = (m[3], m[5])
+    return out
+
+
+@lru_cache(1)
+def countries():
+    return {c['name'].lower(): c['name'] for c in read_json(paths.ASSETS / 'geo' / 'countries.json', [])}
+
+
+@lru_cache(1)
+def _middle():
+    return {c['name']: c['label'] for c in read_json(paths.ASSETS / 'geo' / 'countries.json', []) if c.get('label')}
+
+
+def far(sc: dict):
+    """two countries on opposite sides of the world do not fit into one map: neither would be seen. A line flies from one to the other instead."""
+    if sc.get('type') != 'map_zone':
+        return False
+    L = [(c, _middle()[c]) for c in sc.get('countries') or [] if c in _middle()]
+    if len(L) < 2 or max(q[0] for _, q in L) - min(q[0] for _, q in L) < 75:
+        return False
+    a, b = max(((x, y) for i, x in enumerate(L) for y in L[i + 1:]), key=lambda d: abs(d[0][1][0] - d[1][1][0]))
+    sc.update(type='map_route', points=[{'name': c[:20], 'lat': round(q[1], 2), 'lon': round(q[0], 2)} for c, q in (a, b)]); sc.pop('countries', None); sc.pop('v', None)
+    return True
+
+
+ALIAS = {'usa': 'united states', 'us': 'united states', 'america': 'united states', 'united states of america': 'united states', 'uk': 'united kingdom', 'britain': 'united kingdom', 'great britain': 'united kingdom', 'england': 'united kingdom', 'uae': 'united arab emirates',
+         'south korea': 'republic of korea', 'north korea': 'dem. rep. korea', 'burma': 'myanmar', 'persia': 'iran', 'holland': 'netherlands', 'ussr': 'russia', 'soviet union': 'russia', 'czech republic': 'czechia', 'ceylon': 'sri lanka'}
+
+
+def facts(idea, limit=5200):
+    """a short reference from Wikipedia so names, dates and numbers are real. Empty when nothing fits or offline."""
+    from . import media
+    clean = lambda t: re.sub(r'\s*\n+\s*', ' ', re.sub(r'==+[^=]+==+', ' ', t or ''))
+    try:
+        q = media._wiki('en.wikipedia.org', generator='search', gsrsearch=re.sub(r'[^\w\s]', ' ', idea)[:140], gsrlimit=2, prop='extracts', explaintext=1, exintro=1, exlimit='max')
+        pages = sorted((q.get('pages') or {}).values(), key=lambda p: p.get('index', 9))
+        if not pages:
+            return ''
+        full = next(iter((media._wiki('en.wikipedia.org', prop='extracts', explaintext=1, titles=pages[0]['title'], redirects=1).get('pages') or {}).values()), {})
+        return '\n'.join([f'[{pages[0]["title"]}] ' + clean(full.get('extract') or pages[0].get('extract'))[:int(limit * .75)]] + [f'[{p["title"]}] ' + clean(p.get('extract'))[:int(limit * .25)] for p in pages[1:]])
+    except Exception as e:
+        log(f'no reference text ({str(e)[:70]})', 'plan', 'warn'); return ''
+
+
+GOOD = {
+    'hinglish': """- GOOD (copy this flow, not the words): "1983 ki ek thandi raat thi. Moscow ke paas ek underground bunker mein Stanislav Petrov apni screen dekh raha tha, jab achanak laal battiyan jal uthin. Computer keh raha tha ki America ne paanch missiles chhod di hain. Petrov ke paas sochne ke liye sirf kuch minute the, kyunki agar wo phone uthata, to jawab mein hazaron missiles udne wali thin."
+- BAD: "Petrov bunker mein tha. Screen laal hui. Missiles aayi. Waqt kam tha." (chopped, no story) / "Dimaag ko BDNF milta, focus sharp hota." (words dropped, textbook) / "Twist ye hai..." (announcing it)""",
+    'en': """- GOOD (copy this flow, not the words): "It was a cold night in 1983. In a bunker near Moscow, Stanislav Petrov was watching his screen when every light turned red. The computer said America had just launched five missiles. He had only minutes to think, because if he picked up that phone, thousands of missiles would fly back."
+- BAD: "Petrov was in a bunker. The screen went red. Missiles were coming. Time was short." (chopped, no story) / "Glycogen is depleted for energy." (textbook) / "Here is the twist..." (announcing it)"""}
+GOOD['hi'] = GOOD['gu'] = GOOD['hinglish'] + '\n(same level of flow, but written in the narration language)'
+
+
+def library(fmt, own=False):
+    """the scenes a shot may use. The user's own script can be about anything, so it gets the whole library."""
+    kinds = SCENES.get(fmt) or list(catalogue()); return list(dict.fromkeys(kinds + [k for v in SCENES.values() for k in v])) if own else kinds
+
+
+def _num(x):
+    try:
+        return float(str(x).replace(',', ''))
+    except ValueError:
+        return None
+
+
+def prop(name, *hints):
+    """the 3D model that fits a word; '' when nothing does."""
+    for text in (name, *hints):
+        ws = re.findall(r'[a-z]+', str(text or '').lower())
+        for w in ws:
+            for p, also in PROPS.items():
+                if w == p or w.rstrip('s') == p.rstrip('s') or w in also.split():
+                    return p
+    return ''
+
+
+KINDS = {'human', 'building', 'spire', 'lattice', 'pyramid', 'mountain', 'tree'}
+
+
+def kind_of(i):
+    k = str(i.get('kind') or '').lower().strip(); name = f"{k} {i.get('label') or i.get('name')}".lower()
+    like = next((v for w, v in {'statue': 'human', 'murti': 'human', 'eiffel': 'lattice', 'everest': 'mountain', 'mount ': 'mountain', 'burj': 'spire', 'tower': 'building'}.items() if w in name), '')
+    k = like or (k if k in KINDS else prop(k, i.get('label') or i.get('name')))
+    return {'kind': k} if k else {}
+
+
+def short(t, n):
+    """a label of at most n letters that never ends in half a word."""
+    t = re.sub(r'\s*\([^)]*\)', '', schema.clean(t, 200)).strip() or schema.clean(t, 200); return t if len(t) <= n else t[:n + 1].rsplit(' ', 1)[0][:n].rstrip(' ,;:-–')
+
+
+def card(t, cat, free=None):
+    """one line of the scene library for a prompt. free: how often the scene may still be used, or for the little worlds the ones not shown yet."""
+    use, params = cat[t]; often = ''
+    if isinstance(free, list):
+        params = re.sub(r'(what \(required\): )[\w|]+', lambda m: m[1] + '|'.join(free), params); often = '; each "what" once'
+    elif free is not None and free < 9:
+        often = f'; at most {free}x'
+    return f'- {t}: {use}{often}. PARAMS {params}'
+
+
+def clean_scene(sc, fmt, media_query='', own=False, custom=False):
+    """(scene, problems). Only known params of a sane type survive; a wrong place or organ is a problem the model must fix."""
+    allowed = library(fmt, own) + (['custom'] if custom or own else []); bad = []
+    if not isinstance(sc, dict):
+        sc = {}
+    t = str(sc.get('type') or '').strip()
+    if t in ends.TYPES:                                 # not offered to the AI; it comes from ends.py and only its words can be edited
+        return {'type': t, **{k: schema.clean(sc[k], 90) for k in ('title', 'next') if sc.get(k)}, **({'v': sc['v']} if sc.get('v') in looks.variants()[t] else {})}, []
+    if t == 'clip':                                      # real film, chosen by clips.py
+        return {'type': t, **{k: schema.clean(sc[k], 40) for k in ('title', 'tag') if sc.get(k)}, **({'v': sc['v']} if sc.get('v') in looks.variants()[t] else {})}, []
+    if t not in allowed:
+        return {'type': 'body_scan' if fmt == 'body' else 'title', 'title': schema.clean(sc.get('title'), 60)}, [f'unknown scene type "{t}"']
+    out = {'type': t}
+    if sc.get('v') in (*looks.variants().get(t, {}), *looks.OWN.get(t, ('plain',))):
+        out['v'] = sc['v']
+    for k, n in TEXT.items():
+        if sc.get(k) not in (None, '', []) and not isinstance(sc[k], (dict, list)):
+            out[k] = schema.clean(sc[k], n)
+    for k in WORD:
+        if isinstance(sc.get(k), str) and sc[k].strip():
+            out[k] = schema.clean(sc[k], 24).lower()
+    for k in ('mark', 'action'):
+        if str(sc.get(k)).lower() in ('yes', 'no', 'fill', 'drain') or t == 'choice' and str(sc.get(k)).lower() in ('top', 'bottom'):
+            out[k] = str(sc[k]).lower()
+    for k in ('top_object', 'bottom_object'):
+        if t == 'versus' and prop(sc.get(k)):
+            out[k] = prop(sc[k])
+    if t == 'object':
+        out['object'] = prop(sc.get('object')); named = re.findall(r'[a-z]+', ' '.join(str(sc.get(k) or '') for k in ('object', 'title', 'label')).lower())
+        ride = next((w.rstrip('s') for w in named if w.rstrip('s') in ('truck', 'train', 'bike', 'submarine', 'helicopter', 'satellite', 'rocket')), '')         # there is no single model of these, but a scene in which they drive
+        if ride and 'move' in allowed:
+            t = out['type'] = 'move'; out.pop('object', None); out['what'] = ride
+    if t == 'object':
+        if not out['object']:
+            bad.append(f'object "{sc.get("object")}" does not exist (use {", ".join(PROPS)})')
+    if t in looks.WORLDS:
+        w = out.get('what', ''); known = looks.variants()[t]; w = next((x for x in (w, WHAT_ELSE.get(w), *(x for q in re.findall(r'[a-z]+', w) for x in (q, WHAT_ELSE.get(q)))) if x in known), '')
+        out.pop('what', None); out.update({'what': w, 'v': w} if w else {})
+        if not w:
+            bad.append(f'{t} needs "what", one of: {", ".join(known)}')
+    if t == 'chat':
+        out['shape'] = out.get('shape') if out.get('shape') in ('search', 'alert') else 'message'
+    if t == 'meter':
+        out['level'] = out.get('level') if out.get('level') in ('low', 'medium', 'high', 'extreme') else 'high'
+    if t == 'ratio':
+        a, b = _num(re.sub(r'[^\d.]', '', out.get('value', ''))), _num(re.sub(r'[^\d.]', '', out.get('of', '100') or '100'))
+        if not a or not b or a > b:
+            bad.append('ratio needs "value" (a number) and "of" (the whole, at least as large)')
+    if isinstance(sc.get('good'), bool):
+        out['good'] = sc['good']
+    if isinstance(sc.get('values'), list):
+        out['values'] = [v for v in map(_num, sc['values']) if v is not None][:8]
+    if isinstance(sc.get('items'), list):
+        out['items'] = [{'label': schema.clean(i.get('label') or i.get('name'), 26), 'value': _num(re.sub(r'[^\d.\-]', '', str(i.get('value') or ''))) or 0, **kind_of(i)} for i in sc['items'] if isinstance(i, dict)][:5]
+        if t == 'flow':
+            out['items'] = [{'object': prop(i.get('object'), i.get('label')) or 'coins', 'label': schema.clean(i.get('label') or i.get('name'), 18), **({'value': schema.clean(i['value'], 12)} if i.get('value') not in (None, '', 0, '0') else {})} for i in sc['items'] if isinstance(i, dict)][:4]
+        if t in ('list', 'cause'):
+            out['items'] = [{'label': short(i.get('label') or i.get('name'), 24), **({'object': prop(i.get('object'))} if t == 'list' and prop(i.get('object')) else {})} for i in sc['items'] if isinstance(i, dict) and (i.get('label') or i.get('name'))][:4]
+    if isinstance(sc.get('names'), list):
+        out['names'] = [short(n.get('name') if isinstance(n, dict) else n, 22) for n in sc['names']][:4]
+    if isinstance(sc.get('points'), list):
+        out.pop('by', None) if out.get('by') not in ('sea', 'land', 'air') else None
+        out['points'] = [{'name': schema.clean(p.get('name'), 20), 'lat': _num(p.get('lat')), 'lon': _num(p.get('lon'))} for p in sc['points'] if isinstance(p, dict) and _num(p.get('lat')) is not None and _num(p.get('lon')) is not None and abs(_num(p['lat'])) <= 85 and abs(_num(p['lon'])) <= 180][:5]
+        P = out['points']
+        if t == 'map_route' and P and max(q['lat'] for q in P) - min(q['lat'] for q in P) < 1 and max(q['lon'] for q in P) - min(q['lon'] for q in P) < 1:
+            t = out['type'] = 'globe'; out['points'] = P[:1]                      # places next to each other are one dot on a map: zoom to it instead
+    if isinstance(sc.get('countries'), list):
+        known = countries(); got = [known.get(ALIAS.get(str(c).lower().strip(), str(c).lower().strip())) for c in sc['countries']]; out['countries'] = [c for c in got if c][:4]
+        if t == 'map_zone' and None in got:
+            bad.append(f'country not on the map: {[c for c, g in zip(sc["countries"], got) if not g]} (use modern country names)')
+        elif far(out):
+            t = out['type']
+    for k in ('organ', 'from', 'to'):
+        if out.get(k) and out[k] not in ORGANS:
+            alt = {'gut': 'intestines', 'intestine': 'intestines', 'small intestine': 'intestines', 'large intestine': 'colon', 'kidney': 'kidneys', 'lung': 'lungs', 'blood': 'arteries', 'vessels': 'arteries', 'throat': 'airway', 'bone': 'bones', 'spine': 'bones', 'eyes': 'brain', 'muscles': 'arteries', 'muscle': 'arteries'}.get(out[k])
+            if alt:
+                out[k] = alt
+            else:
+                bad.append(f'{k} "{out[k]}" does not exist (use {", ".join(ORGANS)})'); out.pop(k)
+    for k in ('state', 'top_state', 'bottom_state'):
+        if out.get(k) and out[k] not in STATES:
+            out[k] = 'active'
+    need = {'organ': ('organ',), 'travel': ('from', 'to'), 'organ_compare': ('organ',), 'map_zone': ('countries',), 'globe': ('points',), 'bars': ('items',), 'scale': ('items',), 'depth': ('items',), 'flow': ('items',), 'split': ('items',), 'map_route': ('points',), 'board': ('names',), 'document': ('title',), 'quote': ('title',), 'portrait': ('title',), 'body_clock': ('title',),
+            'words': ('title',), 'chat': ('title',), 'news': ('title',), 'list': ('items',), 'cause': ('items',), 'choice': ('top_label', 'bottom_label'), 'hidden': ('top_label', 'bottom_label')}.get(t, ())
+    bad += [f'scene {t} needs "{k}"' for k in need if not out.get(k)]
+    if t == 'chart' and len(set(out.get('values') or [])) < 2:
+        bad.append('chart needs 4 or more values that really change; for one fixed number use money, object or bars')
+    if t in ('bars', 'scale', 'depth', 'flow', 'split', 'list', 'cause') and len(out.get('items') or []) < 2 or t == 'map_route' and len(out.get('points') or []) < 2:
+        bad.append(f'scene {t} needs at least 2 entries')
+    if t in ('depth', 'scale') and len({i['value'] for i in out.get('items') or [] if i['value'] > 0 or t == 'depth'}) < 2:
+        bad.append(f'scene {t} needs at least 2 entries with different numbers')
+    if t == 'object' and fmt not in ('money', 'map', 'case'):
+        out.pop('action', None)                             # coins pour in or fly out: only where money is the subject
+    if t == 'travel' and out.get('from') and out.get('from') == out.get('to'):
+        bad.append('travel needs two different organs')
+    if t in NEEDS_MEDIA and not media_query:
+        bad.append(f'scene {t} needs a media_query')
+    if out.get('value') and out.get('title') and t not in ('document', 'quote', 'portrait', 'year', 'words', 'chat', 'news'):
+        out.pop('title')
+    return out, bad
+
+
+def fallback(shot, fmt):
+    """a scene that always works, used when a picture is missing or a scene fails."""
+    sc = shot.get('scene') or {}
+    keep = {k: sc[k] for k in ('kicker', 'title', 'value', 'unit', 'label') if sc.get(k)}
+    if fmt == 'body':
+        return {**keep, 'type': 'body_scan', 'mood': 'calm'}
+    y = str(sc.get('year') or sc.get('value') or '').strip()
+    if re.fullmatch(r'1\d{3}|20\d\d', y):
+        return {'type': 'year', 'year': y, 'label': keep.get('label') or keep.get('title', ''), 'kicker': keep.get('kicker', '')}
+    if fmt in ('money', 'map', 'case') and sc.get('type') != 'object':
+        o = prop(shot.get('media_query'), shot.get('line'), sc.get('title'), sc.get('label'))
+        if o:
+            return {**keep, 'type': 'object', 'object': o}
+    if sc.get('type') == 'portrait' or keep.get('value') is None:
+        keep['title'] = keep.get('title') or keep.get('label') or keep.pop('kicker', '') or ' '.join((shot.get('highlight') or shot['line'].split())[:2]).capitalize()      # never the first half of a sentence
+        return {**keep, 'type': 'year' if re.fullmatch(r'\d{3,4}', str(sc.get('year', ''))) else 'title', **({'year': sc['year']} if sc.get('year') else {}), 'title': keep['title']}
+    return {**keep, 'type': 'money' if re.search(r'[₹$€£]', str(keep['value'])) else 'title', 'title': str(keep['value']), 'label': keep.get('label', '')}
+
+
+def other_scene(sb, shot_id):
+    """one shot, another picture: a small reply with a different scene type for the same sentence."""
+    fmt = sb['format']; s = next(x for x in sb['shots'] if x['id'] == shot_id)
+    if ends.is_card(s):                                 # the channel's own card only has other stagings
+        looks.restage(sb, shot_id); return sb
+    i = sb['shots'].index(s); cat = catalogue()
+    ban = {s['scene']['type']} | {x['scene']['type'] for x in sb['shots'][max(0, i - 1):i + 2] if x is not s}; own = bool(sb.get('own')); free = looks.room(sb, {shot_id}); ban |= {k for k, n in free.items() if not n}; lib = '\n'.join(card(k, cat, free.get(k)) for k in library(fmt, own) if k not in ban and k in cat)
+
+    def check(r):
+        sc, bad = clean_scene(r.get('scene'), fmt, schema.clean(r.get('media_query'), 120), own)
+        if bad or sc['type'] == s['scene']['type']:
+            raise ValueError('; '.join(bad) or 'choose a different scene type')
+        return sc, schema.clean(r.get('media_query'), 120)
+    s['scene'], s['media_query'] = llm.complete_json(f'Short video "{sb["title"]}" ({LANGS[sb["language"]][0]}). Choose a better picture for this sentence: "{s["line"]}"\nPick ONE scene and fill its params; on-screen text in the narration language, 1 to 4 words.\n{lib}\nReturn JSON {{"scene": {{"type": "...", "...": "params"}}, "media_query": "2 to 5 English words naming the real subject, only for photo or portrait, else empty"}}', check, fast=True, stage='plan')
+    return looks.assign(sb, looks.history())
+
+
+NATIVE = r'[\u0900-\u097F\u0A80-\u0AFF]'
+
+
+def one_alphabet(sc, line):
+    """on-screen words use the letters of the narration: a script typed as 'aakhu gaam' never gets Gujarati or Devanagari titles beside its captions. -> the fields that do."""
+    if re.search(NATIVE, line):
+        return []
+    flat = lambda v: ' '.join(flat(x) for x in (v.values() if isinstance(v, dict) else v)) if isinstance(v, (dict, list)) else str(v)
+    return [k for k, v in sc.items() if re.search(NATIVE, flat(v))]
+
+
+def redraw(sb, ids, why='There is no real photo for these sentences, so each one needs a drawn scene that shows exactly what the sentence says.'):
+    """shots whose photo does not exist anywhere, or that would repeat an animation -> {id: another scene}. One small request for all of them, so a film without photos does not turn into a slide show of titles."""
+    fmt, shots = sb['format'], sb['shots']; at = {s['id']: i for i, s in enumerate(shots)}; ids = [i for i in ids if i in at]; cat = catalogue(); free = looks.room(sb, set(ids)); kinds = [k for k in library(fmt, bool(sb.get('own'))) if k not in NEEDS_MEDIA and k in cat and free.get(k)]
+    used = lambda i: shots[i]['scene']['type'] if 0 <= i < len(shots) and shots[i]['id'] not in ids else ''
+    rows = '\n'.join(f'{i}: "{shots[at[i]]["line"]}"' + (f' (the neighbours are already: {", ".join(x for x in (used(at[i] - 1), used(at[i] + 1)) if x)})' if used(at[i] - 1) or used(at[i] + 1) else '') for i in ids)
+    ask = f'''Short video "{sb.get('title')}" ({LANGS[sb['language']][0]}). {why}
+{rows}
+
+SCENES (pick one per sentence, fill its params):
+{chr(10).join(card(k, cat, free[k]) for k in kinds)}
+
+Rules: never the type of a neighbour, and use many different types. On-screen text in the language and letters of the sentences, 1 to 4 words. Only numbers, dates and places that are in the sentence or are certainly true; never invent data.
+Return JSON {{"scenes": {{"{ids[0]}": {{"type": "...", "...": "params"}}}}}}'''
+
+    def check(r):
+        got = {}; left = {k: list(v) if isinstance(v, list) else v for k, v in free.items()}
+        for i in ids:
+            raw = (r.get('scenes') or {}).get(i)
+            if not isinstance(raw, dict):
+                continue
+            sc, bad = clean_scene(raw.get('scene') if isinstance(raw.get('scene'), dict) else raw, fmt, '', bool(sb.get('own')))
+            if not bad and not one_alphabet(sc, shots[at[i]]['line']) and sc['type'] not in NEEDS_MEDIA and sc['type'] not in (used(at[i] - 1), used(at[i] + 1)) and left.get(sc['type']):
+                if sc['type'] not in looks.WORLDS:
+                    left[sc['type']] -= 1
+                elif sc['what'] in left[sc['type']]:
+                    left[sc['type']].remove(sc['what'])
+                else:
+                    continue
+                got[i] = sc
+        if len(got) < len(ids) * .6:
+            raise ValueError(f'only {len(got)} of {len(ids)} scenes can be used: every id needs a type from the list with its needed params, different from its neighbours')
+        return got
+    return llm.complete_json(ask, check, fast=True, stage='assets', repairs=1)
+
+
+def complete(sb):
+    """lines that were typed in by hand get what the others have: the text for the voice and a scene that shows them. The typed words are never touched.
+    Always succeeds: without the AI the voice reads the line as it is written and a plain scene stays."""
+    fmt, lang, shots = sb['format'], sb['language'], sb['shots']; todo = [s for s in shots if s.get('fresh')]; nat = native(lang)
+    if not todo:
+        return sb
+    log(f'{len(todo)} new or changed {"line" if len(todo) == 1 else "lines"}: writing the voice text and choosing the scene', 'plan', pct=10)
+    for n in range(0, len(todo), 12):
+        part = todo[n:n + 12]; ids = {s['id'] for s in part}; at = {s['id']: i for i, s in enumerate(shots)}; cat = catalogue(); free = looks.room(sb, ids); own = bool(sb.get('own')); kinds = [k for k in library(fmt, own) if k in cat and free.get(k)]
+        beside = lambda i: {shots[j]['scene']['type'] for j in (i - 1, i + 1) if 0 <= j < len(shots) and shots[j]['id'] not in ids}; speak = [s['id'] for s in part if nat and not s.get('speech') and not re.search(nat[2], s['line'])]
+        rows = '\n'.join(f'{s["id"]}: "{s["line"]}"' + (f' (changed by the creator; scene so far: {json.dumps(s["scene"], ensure_ascii=False)[:300]} - keep its type if it still shows this sentence, but correct every word and number in it)' if s['fresh'] == 'edited' else '') + (f' (neighbours: {", ".join(sorted(beside(at[s["id"]])))})' if beside(at[s['id']]) else '') for s in part)
+        story_ = ' '.join(s['line'] for s in shots); near = story_ if len(story_) < 2600 else ' '.join(x['line'] for x in shots[max(0, at[part[0]['id']] - 6):at[part[-1]['id']] + 7])[:2600]
+        ask = f'''The creator of the video "{sb.get('title')}" ({LANGS[lang][0]}) typed these sentences into its script. Choose the picture for each{f" and write how the narrator says it" if speak else ""}. Never change, correct or shorten the sentences.
+THE SCRIPT AROUND THEM: {near}
+
+THE SENTENCES
+{rows}
+
+SCENES (one per sentence, fill its params):
+{chr(10).join(card(k, cat, free[k]) for k in kinds)}
+
+Rules: never the type of a neighbour. On-screen text in the language and letters of the sentences, 1 to 4 words. Only numbers, dates and places that are in the sentence or certainly true; never invent data. media_query: 2 to 5 English words naming the real subject, only for photo or portrait, else "".{f"""
+"speech" for {', '.join(speak)}: the very same sentence, word for word, in {nat[1]} letters (English words stay in English letters, numbers and years written out as they are spoken).""" if speak else ''}
+Return JSON {{"lines": {{"{part[0]['id']}": {{"scene": {{"type": "...", "...": "params"}}, "media_query": ""{', "speech": "..."' if speak else ''}}}}}}}'''
+
+        def check(r):
+            got = {}
+            for s in part:
+                raw = (r.get('lines') or {}).get(s['id'])
+                if not isinstance(raw, dict):
+                    raise ValueError(f'{s["id"]} is missing')
+                say = schema.clean(raw.get('speech'), 500); q = schema.clean(raw.get('media_query'), 120); sc, bad = clean_scene(raw.get('scene'), fmt, q, own)
+                if s['id'] in speak and (not re.search(nat[2], say) or not .55 < len(say.split()) / max(1, len(s['line'].split())) < 2.2):
+                    raise ValueError(f'speech of {s["id"]} must be the same sentence in {nat[1]} letters')
+                got[s['id']] = (say if s['id'] in speak else '', None if bad or one_alphabet(sc, s['line']) or sc['type'] in beside(at[s['id']]) else sc, q)
+            if sum(v[1] is not None for v in got.values()) < len(part) * .6:
+                raise ValueError('too few scenes can be used: every sentence needs a type from the list with its needed params, different from its neighbours')
+            return got
+        try:
+            got = llm.complete_json(ask, check, fast=True, stage='plan', repairs=2)
+        except llm.LLMError as e:
+            log(f'the AI did not answer ({str(e)[:100]}); the new lines get a simple scene', 'plan', 'warn'); got = {}
+        for s in part:
+            say, sc, q = got.get(s['id'], ('', None, ''))
+            if say:
+                s['speech'] = say
+            if sc and not ends.is_card(s):
+                if sc['type'] == s['scene'].get('type') and sc.get('what') == s['scene'].get('what') and s['scene'].get('v'):
+                    sc['v'] = s['scene']['v']                                   # the same animation with the new words
+                s['scene'], s['media_query'] = sc, q if sc['type'] in NEEDS_MEDIA or q else ''
+            elif not ends.is_card(s) and (s['fresh'] == 'new' or s['scene'].get('type') in NEEDS_MEDIA and not s.get('media_query')):
+                s['scene'] = fallback({**s, 'scene': {}}, fmt)
+            s.pop('fresh', None)
+    return vary(sb)
+
+
+def swap(s, free, beside):
+    """the same content in another scene, without asking anybody. None when nothing fits."""
+    sc = s['scene']; L = [i for i in sc.get('items') or [] if i.get('label')]; keep = {k: sc[k] for k in ('kicker',) if sc.get(k)}; title = sc.get('title') or sc.get('label') or ''; out = []
+    if len(L) > 1 and sc['type'] in ('flow', 'list', 'cause'):
+        out += [{**keep, 'type': 'cause', 'items': [{'label': i['label']} for i in L[:4]]}, {**keep, 'type': 'list', 'items': [{k: i[k] for k in ('label', 'object') if i.get(k)} for i in L[:4]]}]
+    if sc['type'] == 'versus' and sc.get('top_label') and sc.get('bottom_label') and not re.search(r'\d', str(sc.get('top_value', '')) + str(sc.get('bottom_value', ''))):
+        out += [{**keep, 'type': 'list', 'items': [{'label': sc['top_label']}, {'label': sc['bottom_label']}]}]
+    if not sc.get('value') and 1 < len(title.split()) < 7:
+        out += [{**keep, 'type': 'words', 'title': title}, {**keep, 'type': 'title', 'title': title}]
+    elif sc.get('value') and sc['type'] not in ('title', 'money'):
+        out += [{**keep, 'type': 'title', 'title': f"{sc['value']} {sc.get('unit', '')}".strip(), 'label': sc.get('label', '')}]
+    return next((c for c in out if free.get(c['type']) and c['type'] not in beside and c['type'] != sc['type']), None)
+
+
+def vary(sb):
+    """the whole video at once: no animation comes twice. Shots that would repeat one get another scene: first one small request for all of them, then simple swaps."""
+    shots = sb['shots']; at = {s['id']: i for i, s in enumerate(shots)}; first = looks.surplus(sb); beside = lambda i: {shots[j]['scene']['type'] for j in (i - 1, i + 1) if 0 <= j < len(shots)}
+    def ask(ids):
+        try:
+            new = redraw(sb, ids, 'The film already shows the usual pictures more often than it has different animations, so each of these sentences needs another scene that shows exactly what it says.')
+        except Exception as e:
+            log(f'no other scenes for repeated ones ({str(e)[:90]})', 'plan', 'warn'); return False
+        for i, sc in new.items():
+            if sc['type'] not in beside(at[i]):
+                shots[at[i]]['scene'] = sc; shots[at[i]]['media_query'] = ''
+        return True
+
+    def simple():
+        for i in looks.surplus(sb):
+            s = shots[at[i]]; free = looks.room(sb, {i}); old = s['scene'], s.get('media_query', ''); num = f"{old[0].get('value') or ''} {old[0].get('unit') or ''}".strip()
+            key = short(' '.join(s.get('highlight') or []) or s['line'], 34)      # when nothing else is at hand: the number, or the key words of the line
+            for sc in (swap(s, free, beside(at[i])), fallback(s, sb['format']), num and {'type': 'title', 'title': num, 'label': old[0].get('label') or ''}, {'type': 'words', 'title': key}, {'type': 'title', 'title': key}):
+                if not sc or not free.get(sc['type']) or sc['type'] in beside(at[i]) or sc['type'] in NEEDS_MEDIA:
+                    continue
+                s['scene'], s['media_query'] = sc, ''
+                if i not in looks.surplus(sb):
+                    break
+                s['scene'], s['media_query'] = old                                # that one has been shown as well
+
+    last, online = 10 ** 6, llm.provider_name() != 'offline'
+    for _ in range(5):
+        ids = looks.surplus(sb); last, before = len(ids), last; ids = ids[:45]
+        if len(ids) < 2 or last >= before or not online or not ask(ids):
+            break
+    simple()
+    if online and looks.surplus(sb) and ask(looks.surplus(sb)[:45]):              # the last one or two
+        simple()
+    if first:
+        log(f'{len(first)} shots would have repeated an animation: {len(first) - len(looks.surplus(sb))} got another one', 'plan')
+    sb['varied'] = True; return sb
+
+
+def repair_media(sb, have, other=None):
+    """a scene that needs a photo but got none borrows a related photo of this film, or becomes a drawn scene (other: asks for a fitting one)."""
+    words = lambda s: {w.lower() for w in re.findall(r'\w{2,}', s.get('media_query') or '')} - {'the', 'of', 'and', 'in', 'at', 'de'}
+    borrow, lost = {}, []; inside = lambda a, b: a <= b and (len(a) > 1 or a == b)                      # 'Bihar' says nothing about the 'Government of Bihar'
+    for s in sb['shots']:
+        if s['id'] in have or s['scene']['type'] not in NEEDS_MEDIA:
+            continue
+        near = [o for o in sb['shots'] if o['id'] in have and words(s) and words(o) and (inside(words(o), words(s)) or words(s) <= words(o)) and not re.search(r'\d', (o.get('media_query') or '') + (s.get('media_query') or ''))]      # the same subject only: never a 2021 photo under a 1956 line
+        if s['scene']['type'] != 'portrait':                                   # somebody's face only under a line about exactly that person
+            near = [o for o in near if o['scene']['type'] != 'portrait' or words(o) == words(s)]
+        if s['scene']['type'] == 'portrait':                                   # the same face again, in another staging
+            near = [o for o in near if o['scene']['type'] == 'portrait' and o['media_query'].lower() == s['media_query'].lower()]
+        at = {o['id']: i for i, o in enumerate(sb['shots'])}; uses = lambda o: [at[o['id']]] + [at[k] for k, v in borrow.items() if v == o['id']]
+        near = [o for o in near if len(uses(o)) < 4]; apart = [o for o in near if all(abs(at[s['id']] - i) > 1 for i in uses(o))]
+        near = apart or (near if s['scene']['type'] == 'photo' else [])        # never more than four times; twice in a row only as another crop of a thing
+        if near:
+            borrow[s['id']] = min(near, key=lambda o: len(uses(o)))['id']
+        else:
+            lost.append(s)
+    try:
+        new = other(sb, [s['id'] for s in lost]) if other and lost else {}
+    except Exception as e:
+        log(f'no other scenes ({str(e)[:90]}); using titles', 'assets', 'warn'); new = {}
+    for i, s in enumerate(sb['shots']):
+        if s in lost:
+            sc = new.get(s['id']); s['scene'] = sc if sc and (not i or sb['shots'][i - 1]['scene']['type'] != sc['type']) else fallback(s, sb.get('format'))
+    return borrow
+
+
+PACE = {'history': .92}         # the history narrator reads a little slower
+TOP = 60                        # shots per short
+TOP_LONG = 190                  # shots per 16:9 film
+
+
+def pace(lang, fmt):
+    """words per second of the narrator: the usual value, corrected by what the last videos of this kind really took."""
+    base = LANGS.get(lang, LANGS['en'])[1] * PACE.get(fmt, 1); got = []
+    for f in sorted(paths.OUTPUT.glob('*/final.json'), key=lambda f: f.stat().st_mtime, reverse=True)[:24]:
+        sb, w = read_json(f.with_name('storyboard.json'), {}), read_json(f.with_name('words.json'), {})
+        if sb.get('format') == fmt and sb.get('language') == lang and sb.get('look') and str(w.get('_voice', '')).startswith('gemini') and read_json(f, {}).get('duration'):
+            got.append(sum(len(s['line'].split()) for s in sb['shots']) / (w.get('_natural') or read_json(f)['duration']))      # as it was spoken, before it was fitted to the length
+    got = sorted([*got[:5], *([base] if len(got) < 3 else [])]); mid = (got[(len(got) - 1) // 2] + got[len(got) // 2]) / 2; return min(base * 1.25, max(base * .8, mid))
+
+
+def target(req, fmt):
+    """(fewest, most) words for the wanted length. Three minutes is the limit for Shorts, so 180 s aims a little lower."""
+    if req.get('wide'):
+        n = (voice.goal(req) - ends.seconds(req)) * pace(req['language'], fmt); return round(n * 1.0), round(n * 1.1)          # rather a little too much: a voice can be hurried, but never stretched
+    secs = min(req['length'], 171); n = (secs - ends.seconds(req)) * pace(req['language'], fmt); return round(n * .97), round(n * (1.08 if secs < 171 else 1.05))
+
+
+# ---------------------------------------------------------------- 1. the story
+def native(lang):
+    return {'gu': ('Gujarati', 'Gujarati', r'[\u0A80-\u0AFF]'), 'hi': ('Hindi', 'Devanagari', r'[\u0900-\u097F]'), 'hinglish': ('Hindi', 'Devanagari', r'[\u0900-\u097F]')}.get(lang)
+
+
+def shown(lang):
+    """the language of what people read on YouTube is the language they hear; an English title goes along by itself."""
+    return f'"title", "yt_title" and "description" are written in {LANGS[lang][0]}' + ('' if lang == 'en' else ', also when the topic above is in English; well-known names and numbers may stay in Latin letters') + '.'
+
+
+DECENT = 'No swear words, slurs or insults anywhere, not even as a quote or in another language ("he cursed his teacher" is enough); nothing graphic about wounds, sex or drugs. Advertisers must be happy to stand next to this video.'
+THUMB = '"thumb": {"words": ["three different texts for the cover, 2 to 4 words each, in the narration language and letters: a true, concrete shock or open question that makes a stranger tap, never the title again; at least one of them names the main person, thing or place, so that everybody sees at once what the video is about"], "number": "the one most astonishing number of the story with its unit, at most 9 characters, or empty", "pictures": ["three exact titles of English Wikipedia articles whose photos tell a stranger at one glance what this video is about, the most striking first: the person, place, ship, animal, building or event itself, or its visible result (1906 San Francisco earthquake, Collapsed building, Seismometer); never something the topic is only compared with, never a district or a document"]}'
+
+
+def story_prompt(req, fmt, avoid, ref, shape, lo, hi):
+    lang = LANGS[req['language']][0]; secs = req['length']; f = formats.FORMATS[fmt]; name, how = shape
+    grow = {0: 'one or two sentences per part', 1: 'two to four sentences per part', 2: 'three to eight sentences per part, "rise" is the longest (three or more separate steps), and a fresh question or surprise every 20 to 25 seconds so nobody leaves. Change gear just as often: two or three quick short sentences, then one slow moment full of detail, then a question straight to the listener or a comparison with something they touched today. Never close a small question before the next one is open; the big one from the hook stays open until the climax'}[0 if secs <= 45 else 1 if secs <= 100 else 2]
+    return f'''You are the head writer of a storytelling channel whose vertical shorts are watched to the last second and then again. Write the COMPLETE narration of one video as one flowing story with a beginning, a middle and an end.
+
+TOPIC: {req['idea']}
+KIND: {f['label']}. {CRAFT[fmt]}
+THIS VIDEO IS TOLD AS "{name}": {how}
+NARRATION LANGUAGE: {lang}.{" Everyday spoken words of a top Indian YouTuber (lekin, dil, dimaag, paisa), never bookish words, never translated English." if native(req['language']) else ''}
+LENGTH: {secs} seconds, that is {lo} to {hi} words in total. Count them: a shorter text is an unfinished story and is rejected. {grow.capitalize()}.
+{('REFERENCE (from Wikipedia; trust it for names, dates and numbers; ignore it if it is about something else):' + chr(10) + ref) if ref else ''}
+THE PARTS (all eight, in this order; a listener must never notice them)
+1 hook: one sentence of at most 12 words that stops a stranger's thumb within two seconds. Its first three words already carry the shock: a number, a danger, a name, something that should be impossible; then it leaves one question open. True, concrete, spoken to one person. No greeting, no "did you know", no "imagine", no date first, no "in this video".
+2 setup: who, where, when. The listener can now see the place and the person (or the body, the country, the money).
+3 stakes: what they want or need, and what is lost if it fails. Why should I care?
+4 rise: what happens next, step by step. Each step happens BECAUSE of the one before: "so", "but", "which is why", "and then".
+5 turn: the thing nobody expected, at about two thirds.
+6 climax: the decisive moment itself, told in detail: what exactly happened.
+7 after: what became of it. The person's fate, the number of dead or saved, what your body looks like afterwards, who owns it today. Never leave the listener asking "and then?".
+8 payoff: the answer to the hook in one line people repeat to a friend; read again from the top, it leads back into the hook.
+STYLE
+- Tell it, do not list it. Every sentence grows out of the one before; if two sentences could swap places, rewrite them. Full, natural sentences of mixed length (mostly 9 to 16 words). A chain of tiny chopped sentences is the most common mistake.
+- Somebody who knows nothing about the topic understands everything: explain each name or term in the same sentence, in passing.
+- One specific, surprising detail (a number, an object, a sound, a name) in at least every second sentence. No filler, no moralising, no "here is the twist".
+{GOOD[req['language']]}
+- {DECENT}
+- Only true, checkable facts, the right date next to the right number. Unsure of a number or a quote? Leave it out. No health advice, only what happens.
+{('Already made, choose another angle: ' + '; '.join(avoid[:12])) if avoid else ''}
+Variation seed {random.randrange(10**6)}.
+
+{shown(req['language'])}
+Return ONLY JSON:
+{{"subject": "exact title of the English Wikipedia article this story is about", "hooks": ["three different hooks, best first", "...", "..."], "title": "short title", {TITLE}, "description": "2 sentences. The first one alone (at most 140 characters) already makes a stranger curious and holds the name people search for, because only this is seen before a tap on more; the second leaves the open question. Never repeat the title", {FOUND}, "music": "{'|'.join(MOODS)}", {THUMB},
+"story": [{{"part": "hook", "text": "..."}}, {{"part": "setup", "text": "..."}}, {{"part": "stakes", "text": "..."}}, {{"part": "rise", "text": "..."}}, {{"part": "turn", "text": "..."}}, {{"part": "climax", "text": "..."}}, {{"part": "after", "text": "..."}}, {{"part": "payoff", "text": "..."}}]}}'''
+
+
+WAYS = {         # how one chapter of a long film is told: every chapter another way, so nobody can guess what the next minutes feel like
+    'detective': 'Put one odd clue on the table, draw the conclusion everybody draws, then break it with the next clue.',
+    'eyewitness': 'Only what one named person in that place could see, hear, smell and fear, minute by minute.',
+    'duel': 'Two sides want opposite things. Every move is answered at once, and the stakes grow with every answer.',
+    'countdown': 'A known moment is coming closer (three days, three hours, three minutes). Every beat closes one way out.',
+    'experiment': 'Let the viewer try something in their head or with their hands right now, then explain why it ends the way it does and what that has to do with the story.',
+    'wrong guess': 'Ask the viewer to guess one number or one answer, let them be wrong, then prove the real one step by step.',
+    'follow the thing': 'Follow one single thing (a coin, a drop, a letter, a breath, a truck) from hand to hand and see everything through it.',
+    'zoom': 'Start with something that fits into a hand and end at the size of a country or a planet, or the other way round, each step compared with the last.',
+    'what if': 'Change one small thing and tell what would have happened. Then return to what really did happen, which now feels different.',
+    'rapid fire': 'Five or six true facts in quick, short sentences, each one topping the last, then one long calm sentence that lands them.',
+    'the mistake': 'Everybody believed one simple thing. Why that was reasonable, the tiny detail that broke it, and what it cost.',
+    'then and now': 'The same place or the same moment of the day, long ago and today, cut against each other until one difference explains everything.',
+}
+PARTS = ('hook', 'setup', 'stakes', 'rise', 'turn', 'climax', 'after', 'payoff')
+
+
+def count(parts):
+    return sum(len(script.words(p['text'])) for p in parts)
+
+
+def read_story(raw, lo, hi, strict=True):
+    """the writer's reply -> clean parts, or ValueError with what is missing."""
+    parts = []
+    for p in raw.get('story') or []:
+        name = str(p.get('part') or '').strip().lower(); text = schema.clean(re.sub(r'\*\*|[\[\]#]', '', str(p.get('text') or '')), 4000)
+        if text and name in PARTS:
+            text = text if text[-1] in '.?!।…"”' else text + '.'
+            if parts and parts[-1]['part'] == name:
+                parts[-1]['text'] += ' ' + text
+            else:
+                parts.append({'part': name, 'text': text})
+    missing = [n for n in PARTS if n not in [p['part'] for p in parts]]; n = count(parts); bad = []
+    if missing and (strict or len(missing) > 2):
+        bad.append(f'the story is incomplete, these parts are missing or empty: {", ".join(missing)}')
+    if n < lo * (.72 if strict else .5) or n > hi * 1.5:
+        bad.append(f'the story has {n} words, it must have {lo} to {hi}')
+    if parts and len(script.words(script.sentences(parts[0]['text'])[0])) > 18:
+        bad.append('the hook is too long: one sentence, at most 13 words')
+    if bad:
+        raise ValueError('; '.join(bad))
+    return parts
+
+
+def review(parts, meta, req, fmt, ref, lo, hi, model=True):
+    """the second pair of eyes: facts, missing links, language and length. Only the parts that change come back."""
+    lang = LANGS[req['language']][0]; n = count(parts)
+    size = f'The narration has {n} words and must have {lo} to {hi}. ' + ('Make the thin parts longer with concrete detail and the missing links of the story, not with filler. ' if n < lo else 'Cut the weakest sentences. ' if n > hi else 'Keep the length of each part. ')
+    ask = f'''You are the toughest story editor of a top YouTube channel, and a fact checker. Narration language: {lang}. Kind: {formats.FORMATS[fmt]['label']}.
+TOPIC: {req['idea']}
+{('REFERENCE:' + chr(10) + ref) if ref else ''}
+NARRATION:
+{json.dumps([{'n': i + 1, **p} for i, p in enumerate(parts)], ensure_ascii=False)}
+
+{size}Then read it aloud as a stranger and rewrite only the parts with a real problem:
+1. A fact, date, age or number that is false or misleading: correct it. A famous, widely published estimate stays, called an estimate ("about", "an estimated"); never weaken a true number into "many" or "thousands". Something you have never heard of: replace it with something certain.
+2. A hole in the story: somebody or something appears without a word of introduction, a step does not follow from the one before, or the end leaves "and then what happened?" open.
+3. Chopped fragments, robotic, bookish or translated phrasing, a sentence a native speaker would not say.
+4. A hook that would not stop a stranger, or a last line that does not answer it.{"""
+5. A stretch of about sixty words without anything unexpected and without an open question: viewers leave exactly there. Put its most surprising true detail first, or cut it. Three sentences in a row that begin or are built the same way: change one.""" if req['length'] >= 90 else ''}{"""
+6. The same fact, scene or phrase told in two chapters, a chapter that opens by repeating the end of the one before, or an ending that sums up chapter by chapter.""" if req.get('wide') else ''}
+Return ONLY JSON {{"fixes": [{{"n": 3, "text": "the whole new text of that part, in the narration language"}}]}} or {{"fixes": []}} when nothing is wrong. The texts beside the video must say exactly the same as the narration after your fixes (same ages, dates, numbers, names).
+TITLE: "{meta.get('yt_title')}"
+DESCRIPTION: "{meta.get('description')}"
+Where one of them differs or is false, add "yt_title": "a true one, under 60 characters, in the narration language" or "description": "the corrected text, otherwise unchanged".'''
+
+    def check(d):
+        if isinstance(d.get('yt_title'), str) and d['yt_title'].strip():
+            meta['yt_title'] = d['yt_title']
+        if isinstance(d.get('description'), str) and len(d['description'].split()) > 7:
+            meta['description'] = d['description']
+        new = [dict(p) for p in parts]
+        for f in d['fixes']:
+            i = int(f['n']) - 1; text = schema.clean(f.get('text'), 4000)
+            if 0 <= i < len(new) and len(script.words(text)) >= 3:
+                new[i]['text'] = text
+        if count(new) < (lo * .95 if n < lo * .95 else min(lo, n) * .95) or count(new) > max(hi, min(n, hi * 1.12)) * 1.06:
+            raise ValueError(f'with your changes the narration has {count(new)} words, it must have {lo} to {hi}')
+        return new
+    return llm.complete_json(ask, check, fast=model, stage='plan', repairs=1)
+
+
+def polish(parts, raw, req, fmt, ref, lo, hi):
+    """facts first; a second and third round only while the length is wrong."""
+    for i in range(3):
+        try:
+            parts = review(parts, raw, req, fmt, ref, lo, hi, True if not i else 'writer')
+        except Exception as e:                                                  # the draft is already a complete story; the review only makes it better
+            log(f'story review skipped ({str(e)[:90]})', 'plan', 'warn')
+        if lo * .95 <= count(parts) <= hi * 1.06:
+            break
+    if count(parts) < lo * .85:
+        raise RuntimeError(f'the story stayed too short for {req["length"]} seconds ({count(parts)} of {lo} words); please try again')
+    log(f'story checked: {count(parts)} words for {req["length"]} seconds', 'plan', pct=9); return parts
+
+
+# how a video is found: YouTube goes by the title, the picture and the description; tags only catch other spellings (support.google.com/youtube/answer/146402)
+TITLE = '"yt_title": "35 to 60 characters, because phones cut the rest: the name people search for within the first three words, then ONE thing that has to be known (the number that sounds wrong, the contradiction, the question a friend would ask); words everybody uses, no colon followed by a summary, no capitals only, nothing the video does not answer"'
+FOUND = '"tags": ["10 to 12 phrases people really type into YouTube to find this topic, the most searched first: the subject alone, the subject with its question, the English and the Hindi or Gujarati way to say it in Latin letters, the subject once in its own Indian script, one common misspelling; nothing unrelated"], "hashtags": ["the subject as one word, like DashrathManjhi", "the wider topic that has a big feed of its own, like IndianHistory; no word of the first one"], "ask": "one short question to the viewers about this very story that is easy and fun to answer in a comment, in the narration language"'
+KEEP = ('title', 'yt_title', 'description', 'tags', 'hashtags', 'ask', 'music', 'thumb')
+
+
+# a film of 5 to 10 minutes: first the plan, then every chapter in full, then one editor for all of it
+def outline_prompt(req, fmt, avoid, ref, shape, n, words, ways=()):
+    lang = LANGS[req['language']][0]; f = formats.FORMATS[fmt]; name, how = shape
+    return f'''You are the head writer of a YouTube documentary channel people watch to the end. Plan ONE film of about {round(req['length'] / 60)} minutes ({words} words of narration) in {n} chapters.
+
+TOPIC: {req['idea']}
+KIND: {f['label']}. {CRAFT[fmt]}
+THIS FILM IS TOLD AS "{name}": {how}
+NARRATION LANGUAGE: {lang}
+{('REFERENCE (from Wikipedia; trust it for names, dates and numbers; ignore it if it is about something else):' + chr(10) + ref) if ref else ''}
+RULES
+- One idea of your own runs through the whole film ("thesis"): a point of view or a connection nobody makes, not "the history of X". Every chapter proves a piece of it.
+- Chapter 1 is a cold open: the most gripping moment or claim, the question of the film, and why it matters to the viewer. Never a greeting or a table of contents.
+- Every later chapter has its own place, person, event or experiment, its own surprise, and ends with something still open that only the next chapter answers. Nothing is told twice. About two thirds in everything turns over. The last chapter answers the question of chapter 1 and says what it means for us today.
+- No two chapters feel alike. Each one is told in its own way: {'; '.join(f'chapter {i + 2} "{w}": {WAYS[w]}' for i, w in enumerate(ways))} When a way does not suit the facts of its chapter, swap it with another chapter, but never use one twice. Order the chapters so that calm and tense, big and small, people and numbers take turns.
+- Around the middle of the film comes its strongest surprise so far, one that makes the viewer doubt what chapter 1 promised.
+- "tells": 4 to 6 concrete beats in the right order, with the real names, dates, numbers and what people did and said. Only true, checkable facts; leave out what you are not sure about.
+- {DECENT}
+{('Already made, choose another angle: ' + '; '.join(avoid[:12])) if avoid else ''}
+Variation seed {random.randrange(10**6)}.
+
+{shown(req['language'])}
+Return ONLY JSON:
+{{"subject": "exact title of the main English Wikipedia article", "articles": ["2 to 4 more exact English Wikipedia titles that hold facts for the chapters"], "thesis": "one sentence", "title": "short title", {TITLE}, "description": "3 or 4 sentences. The first one alone (at most 140 characters) already makes a stranger curious and holds the name people search for, because only this is seen before a tap on more; then what the viewer finds out, with two or three more names or words people search for in natural sentences; last the open question. Never repeat the title", {FOUND}, "music": "{'|'.join(MOODS)}", {THUMB},
+"chapters": [{{"title": "2 to 4 words, in the narration language and letters", "way": "the name of its way of telling, empty for chapter 1", "tells": ["beat", "beat"], "open": "the question that stays open at its end"}}]}}'''
+
+
+def chapter_prompt(req, fmt, plan, i, ref, lo, hi):
+    lang = LANGS[req['language']][0]; C = plan['chapters']; n = len(C); c = C[i]
+    return f'''You are the head writer of a YouTube documentary channel people watch to the end. Write the COMPLETE narration of chapter {i + 1} of {n}, nothing else.
+
+FILM: {plan.get('title')}. THESIS: {plan.get('thesis')}
+ALL CHAPTERS (each written on its own; stay inside yours and never tell what belongs to another one):
+{chr(10).join(f'{k + 1}. {x["title"]}: {"; ".join(x["tells"])}' + (f' [stays open: {x["open"]}]' if x.get('open') else '') for k, x in enumerate(C))}
+
+YOUR CHAPTER: {i + 1}. {c['title']}{chr(10) + 'TOLD AS "' + c['way'] + '": ' + WAYS[c['way']] + ' Never name this way of telling; the viewer only feels it.' if c.get('way') in WAYS else ''}
+{('REFERENCE (from Wikipedia; trust it for names, dates and numbers):' + chr(10) + ref) if ref else ''}
+NARRATION LANGUAGE: {lang}.{" Everyday spoken words of a top Indian YouTuber (lekin, dil, dimaag, paisa), never bookish words, never translated English." if native(req['language']) else ''}
+LENGTH: {lo} to {hi} words. Count them.
+STYLE
+- {'The very first sentence has at most 12 words, its first three words carry the shock, and it stops a stranger: concrete, with an open question in it. No greeting, no "in this video". End the chapter with the promise of the film.' if i == 0 else 'Begin in the middle of the action, as the direct continuation of chapter ' + str(i) + ', without repeating it and without announcing the chapter.'}{' Answer the question of chapter 1, then the last sentence is one line people repeat to a friend. No summary, no "subscribe".' if i == n - 1 else ' End on the open question or a turn, told as part of the story, never "but more on that later".'}
+- Tell scenes, not lists: who, where, what they saw and did, then why it matters. Every sentence grows out of the one before; if two sentences could swap places, rewrite them. Full natural sentences of mixed length, mostly 9 to 18 words.
+- Somebody who knows nothing understands everything: explain each name or term in passing. A surprising concrete detail in every second sentence. No filler, no moralising.
+- A viewer decides every 20 seconds whether to stay. So a small question is always open, and the pace changes: a few quick short sentences, then one slow moment full of detail, once or twice a question straight to the viewer or a comparison with something from their own day.
+{GOOD[req['language']]}
+- {DECENT}
+- Only true, checkable facts. Unsure of a number or a quote? Leave it out.{' No health advice, only what happens.' if fmt == 'body' else ''}
+Return ONLY JSON {{"text": "the narration of chapter {i + 1}"}}'''
+
+
+def tell_long(req, fmt, avoid=(), ref='', rows=()):
+    """(meta, [chapter texts])"""
+    from concurrent.futures import ThreadPoolExecutor
+    lo, hi = target(req, fmt); n = {300: 5, 480: 7}.get(req['length'], 8 if req['length'] > 400 else 5); pool = SHAPES[fmt if fmt in SHAPES else 'any']; name = looks.freshest(list(pool), [r['shape'] for r in rows if r.get('shape')], random.Random())
+
+    def planned(d):
+        C = [{'title': short(c.get('title'), 34), 'tells': [schema.clean(x, 400) for x in (c.get('tells') if isinstance(c.get('tells'), list) else [c.get('tells')]) if x], 'open': schema.clean(c.get('open'), 200), 'way': str(c.get('way') or '').strip().strip('"').lower()} for c in d['chapters'] if isinstance(c, dict)]
+        told = set()
+        for k, c in enumerate(C):                                               # every way once; a missing or repeated one gets one that is still free
+            if k and (c['way'] not in WAYS or c['way'] in told):
+                c['way'] = next((w for w in [*ways, *WAYS] if w not in told and w not in {x['way'] for x in C}), '')
+            c['way'] = c['way'] if k else ''; told.add(c['way'])
+        if not n - 1 <= len(C) <= n + 1 or any(not c['title'] or len(c['tells']) < 2 for c in C):
+            raise ValueError(f'{len(C)} chapters; the film needs exactly {n}, each with a title and 4 to 6 beats')
+        return {**d, 'chapters': C}
+    old = [w for r in [r for r in rows if r.get('ways')][:2] for w in r['ways']]; ways = sorted(random.sample(list(WAYS), len(WAYS)), key=old.count)[:n - 1]; random.shuffle(ways)
+    plan = llm.complete_json(outline_prompt(req, fmt, list(avoid), ref, (name, pool[name]), n, f'{lo} to {hi}', ways), planned, fast='writer', stage='plan', repairs=2); C = plan['chapters']; n = len(C)
+    log(f'film planned as "{name}": {n} chapters, {lo} to {hi} words', 'plan', pct=5)
+    subject = schema.clean(plan.get('subject'), 90); more = [schema.clean(a, 90) for a in plan.get('articles') or [] if a][:4]
+    with ThreadPoolExecutor(4) as ex:
+        got = list(ex.map(lambda a: article(a, 6000), [subject, *more]))
+    ref = '\n'.join([x for x in got if x] or [ref])[:22000]; share = [.8] + [(1.12, .9, 1.05, .86)[(k + lo) % 4] for k in range(n - 1)]; each = [((lo + hi) / 2) * s / sum(share) for s in share]
+
+    def one(i):
+        def check(d):
+            text = schema.clean(re.sub(r'\*\*|[\[\]#]', '', str(d.get('text') or '')), 9000); k = len(script.words(text))
+            if not each[i] * .7 <= k <= each[i] * 1.5:
+                raise ValueError(f'the chapter has {k} words, it must have {round(each[i] * .95)} to {round(each[i] * 1.1)}')
+            return text if text[-1] in '.?!।…"”' else text + '.'
+        text = llm.complete_json(chapter_prompt(req, fmt, plan, i, ref, round(each[i] * .97), round(each[i] * 1.1)), check, fast='writer', stage='plan', repairs=2); log(f'chapter {i + 1} of {n} written: {len(script.words(text))} words', 'plan', pct=6); return text
+    with ThreadPoolExecutor(3) as ex:
+        texts = list(ex.map(one, range(n)))
+    parts = polish([{'part': c['title'], 'text': t} for c, t in zip(C, texts)], plan, req, fmt, ref, lo, hi)
+    return {**{k: plan.get(k) for k in KEEP}, 'shape': name, 'subject': subject, 'sources': [a for a, x in zip([subject, *more], got) if x], 'titles': [c['title'] for c in C], 'ways': [c['way'] for c in C if c['way']]}, [p['text'] for p in parts]
+
+
+def article(title, limit):
+    """the text of one English Wikipedia article, '' when it does not exist."""
+    from . import media
+    try:
+        p = next(iter((media._wiki('en.wikipedia.org', prop='extracts', explaintext=1, titles=title, redirects=1).get('pages') or {}).values()), {}); t = re.sub(r'\s*\n+\s*', ' ', re.sub(r'==+[^=]+==+', ' ', p.get('extract') or '')); return f'[{p.get("title")}] {t[:limit]}' if len(t) > 200 else ''
+    except Exception:
+        return ''
+
+
+def tell(req, fmt, avoid=(), ref='', rows=()):
+    """(meta, narration): the whole story as one text, checked for completeness, facts and length."""
+    lo, hi = target(req, fmt); pool = SHAPES[fmt if fmt in SHAPES else 'any']; rng = random.Random(); name = looks.freshest(list(pool), [r['shape'] for r in rows if r.get('shape')], rng); tries = [0]
+
+    def check(raw):
+        tries[0] += 1; return raw, read_story(raw, lo, hi, strict=tries[0] < 3)
+    raw, parts = llm.complete_json(story_prompt(req, fmt, list(avoid), ref, (name, pool[name]), lo, hi), check, fast='writer', stage='plan', repairs=2)
+    log(f'story written as "{name}": {count(parts)} words, wanted {lo} to {hi}', 'plan', pct=7)
+    subject = schema.clean(raw.get('subject'), 90)
+    if subject and (not ref or script.flat(subject) not in script.flat(ref[:200])):
+        ref = facts(subject) or ref                      # check against the article the story is really about
+    parts = polish(parts, raw, req, fmt, ref, lo, hi)
+    return {**{k: raw.get(k) for k in KEEP}, 'shape': name, 'subject': subject, 'sources': [subject] if subject else []}, ' '.join(p['text'] for p in parts)
+
+
+# ---------------------------------------------------------------- 2. the pictures
+def shares(kinds, n, groups, wide):
+    """how often one group of lines may use each scene type, so that the whole video never needs an animation twice."""
+    return {k: max(1, -(-looks.quota(k, n, wide) // groups)) for k in kinds}
+
+
+def scene_prompt(rows, every, meta, lang, fmt, own, notes, mem=None, groups=1):
+    cat = catalogue(); kinds = library(fmt, own); nat = native(lang); a, z = rows[0][0], rows[-1][0]
+    most = shares(kinds, len(every), groups, bool(meta.get('wide'))); lib = '\n'.join(card(k, cat, looks.variants()[k] and list(looks.variants()[k]) if k in looks.WORLDS else most[k]) for k in kinds if k in cat)
+    sp = f'\n  "speech": "the same sentence for the voice engine",' if nat else ''
+    sp_rule = f'''
+- "speech" is read aloud by a voice actor: exactly the same words in the same order as the line, nothing added or left out. {nat[0]} words in {nat[1]} script; English words Indians say in English (body, stomach, company, phone) in English letters; numbers written out as {nat[0]} words; keep ? and !.''' if nat else ''
+    want = {i: n for i, _, n in rows if n}
+    note_rule = f'''
+- Lines with WANTED come from the creator: the picture must show exactly that. Use a library scene when it can really show it. For a map use a map scene (map_zone has pins for a state or city), for an organ the organ scenes, for a real person or place a photo. When no library scene can, answer {{"type": "custom"}} and describe the picture in "visual" (40 to 80 words: every object, person and place, what is in front, what moves and when; no invented numbers or text). WANTED words that should be written on the screen go into title, label or value.''' if want else ''
+    mem = mem or {}; opened = [t for t in mem.get('opened') or [] if t in kinds]; rare = sorted((k for k in kinds if k in cat), key=lambda k: (mem.get('used') or {}).get(k, 0))[:5] if mem.get('worn') else []
+    return f'''You are the art director of a premium {'16:9 YouTube documentary' if meta.get('wide') else 'vertical short'}. The narration is finished and must not change. Choose the picture for each line.
+
+VIDEO: {meta.get('title')}{(' (about: ' + meta['subject'] + ')') if meta.get('subject') else ''}
+WHOLE NARRATION, one line per shot:
+{chr(10).join(f'{i}. {t}' + (f'   WANTED: {want[i]}' if i in want else '') for i, t, _ in every)}
+
+YOUR JOB: lines {a} to {z}, one shot each, none skipped.
+SCENE LIBRARY: every shot picks ONE scene and fills its params (all optional unless marked).
+{lib}
+RULES
+- First say in "about" what this line is about (2 to 6 words). The scene must show exactly that person, thing, place or number, not something else from the story. {PICTURES[fmt] if not own else 'Prefer real photos and portraits for real people and places, maps for places, objects for things, organs for the body.'}
+- Never the same scene type twice in a row (organ and photo may, with a different subject). "at most" counts for your lines; go through the whole library and use at least {min(len(rows) * 2 // 3, 11)} different types: a viewer who has seen a kind of picture before looks away. {'The first shot is the most striking picture' + (', and NOT of the type ' + ' or '.join(opened) + ': the last videos began like that' if opened and not own else '') + '. ' if a == 1 else ''}{'The last shot is a strong picture too, not a text scene. ' if z == len(every) else ''}Scenes that are only text or paper (words, year, quote, document, news, chat, list, versus) are at most one in four and never next to each other. At least one in three shows a place, people, a journey or a force of nature, really or as a little world.{' The last videos of this channel leaned on ' + ', '.join(mem['worn']) + '. This one must feel different: use ' + ', '.join(rare) + ' wherever the line really allows it.' if rare and not own else ''}
+- On-screen text (kicker, title, label, sub) in the language and the same letters as the narration lines above, 1 to 4 words, adding to the voice instead of repeating it. Numbers as digits. "value" only for a number spoken in that very line. Use a title or a value, never both; many shots need neither. Never invent data: "chart", "bars" and "split" only when the line itself speaks about a rise, a fall or shares, with numbers that are true. "news" and "chat" never carry the name of a real newspaper, channel or person.
+- "media_query": the exact title of the English Wikipedia article about the thing to show (Bahadur Shah Zafar / Red Fort / Siege of Delhi), required for {', '.join(sorted(NEEDS_MEDIA & set(kinds))) or 'none'}; otherwise "". Name the concrete thing of THIS story (RMS Titanic / SS Californian / Crow's nest), never a loose word (Horizon / Haze / Ocean). Different shots should ask for different articles where the story allows it.
+- "sfx": "" on most shots; boom, impact, riser, heartbeat or ding only on the hook, the turn and the ending. "transition": mostly "cut"; "zoom" at the turning points of the story.{sp_rule}{note_rule}
+
+Return ONLY JSON:
+{{"shots": [{{"n": {a}, "about": "...",{sp}
+  "scene": {{"type": "...", "...": "params"}}, "media_query": "", "highlight": ["1 or 2 key words copied from the line"], "sfx": "", "transition": "cut"{', "visual": ""' if want else ''}}}]}}'''
+
+
+def read_scenes(raw, rows, total, lang, fmt, own, strict=True, opened=(), most=None):
+    """the art director's reply for some lines -> shots. The line itself always comes from us, never from the reply."""
+    by = {}; bad = []; out = []; nat = native(lang)
+    for r in raw.get('shots') or []:
+        if isinstance(r, dict) and str(r.get('n')).isdigit():
+            by[int(r['n'])] = r
+    for i, line, note in rows:
+        r = by.get(i) or {}
+        if not r:
+            bad.append(f'line {i} is missing')
+        q = schema.clean(r.get('media_query'), 120); sc, b = clean_scene(r.get('scene'), fmt, q, own, bool(note)); bad += [f'line {i}: {x}' for x in b]; odd = one_alphabet(sc, line)
+        if odd:
+            bad.append(f'line {i}: write {", ".join(odd)} with English letters, like the narration line ("{line[:30]}")')
+        if odd and not strict:
+            sc = {k: v for k, v in sc.items() if k not in odd}; b = b or clean_scene(sc, fmt, q, own, bool(note))[1]
+        if b and not strict:
+            sc = fallback({'line': line, 'media_query': q, 'scene': sc}, fmt)
+        s = {'line': line, 'scene': sc, 'media_query': q if sc['type'] in NEEDS_MEDIA or q else '', 'highlight': [h for h in r.get('highlight') or [] if isinstance(h, str) and h.lower() in line.lower()][:2],
+             'sfx': [{'name': r['sfx'], 'at': .05}] if isinstance(r.get('sfx'), str) and r['sfx'] in schema.SFX else [], 'transition': r.get('transition') or 'cut'}
+        if note or r.get('visual'):
+            s['visual'] = schema.clean(r.get('visual'), 480) or schema.clean(note, 480)
+        if nat:
+            sp = schema.clean(r.get('speech'), 500); a, b_ = len(script.words(sp)), len(script.words(line))
+            if len(re.findall(nat[2], line)) >= 6 and (not sp or not .6 <= a / max(1, b_) <= 1.7):
+                sp = line                                # already in its own script: the line can be read as it is
+            if len(re.findall(nat[2], sp)) < 4 and b_ > 2 or not .5 <= a / max(1, b_) <= 2 and sp != line:
+                bad.append(f'line {i}: "speech" must be the same sentence written in {nat[1]} script')
+            if sp:
+                s['speech'] = sp
+        out.append(s)
+    types = [s['scene']['type'] for s in out]
+    twins = [i for i in range(1, len(types)) if types[i] == types[i - 1] and not (types[i] in ('organ', 'photo', 'custom') and (types[i] == 'custom' or [out[i]['scene'].get('organ'), out[i]['media_query']] != [out[i - 1]['scene'].get('organ'), out[i - 1]['media_query']]))]
+    if rows[0][0] == 1 and not rows[0][2] and types[0] in opened and len(library(fmt, own)) - len(opened) > 2:
+        bad.append(f'line 1: the last videos also began with a {types[0]} scene; open with another type')
+    if len(twins) > 1:
+        bad.append(f'same scene type back to back at lines {", ".join(str(rows[i][0]) for i in twins)}: vary the scenes')
+    for t, k in Counter(types).items():
+        if most and t in most and k > most[t] + 1 and not own:
+            bad.append(f'{k} "{t}" scenes, at most {most[t]}: show some of these lines in another way')
+    paper = lambda c: c['type'] in ('year', 'quote', 'document', 'title', 'words', 'news', 'chat', 'list') or c['type'] == 'versus' and not c.get('top_object')
+    if fmt != 'body' and rows[-1][0] == total and not rows[-1][2] and paper(out[-1]['scene']):
+        bad.append(f'line {total}: the last shot must be a strong picture, not a {types[-1]} scene')
+    if bad and strict:
+        raise ValueError('; '.join(bad[:10]))
+    return out
+
+
+def dress(texts, meta, req, fmt, own=False, notes=None, mem=None):
+    """narration lines -> finished storyboard. Long scripts are split over a few calls that run side by side."""
+    from concurrent.futures import ThreadPoolExecutor
+    lang = req['language']; every = [(i + 1, t, (notes or {}).get(i, '')) for i, t in enumerate(texts)]; n = len(every); top = TOP_LONG if req.get('wide') else TOP; mem = mem or {}; meta = {**meta, 'wide': bool(req.get('wide'))}
+    if n > top:
+        raise ValueError(f'the script is too long: {n} shots, at most {top}')
+    parts = max(1, round(n / (15 if req.get('wide') else 13))); size = -(-n // parts); groups = [every[i:i + size] for i in range(0, n, size)]; most = shares(library(fmt, own), n, len(groups), bool(req.get('wide')))
+
+    def one(rows):
+        tries = [0]
+
+        def check(raw):
+            tries[0] += 1; return read_scenes(raw, rows, n, lang, fmt, own, strict=tries[0] < 3, opened=() if own else mem.get('opened') or (), most=most)       # third reply: repair it ourselves instead of failing
+        return llm.complete_json(scene_prompt(rows, every, meta, lang, fmt, own, notes, mem, len(groups)), check, fast='writer', stage='plan', repairs=2)
+    log(f'choosing the pictures for {n} shots', 'plan', pct=10)
+    with ThreadPoolExecutor(4) as ex:
+        shots = [s for g in ex.map(one, groups) for s in g]
+    sb = schema.normalize({**meta, 'shots': shots, 'format': fmt, 'engine': 'scenes'}, formats.FORMATS[fmt]['style'], lang, '2-3-word')
+    if own:
+        sb['own'] = True
+    if [s['line'] for s in sb['shots']] != [schema.clean(t, 300) for t in texts]:
+        raise ValueError('a narration line was changed on the way')              # must never happen: the words belong to the story
+    return vary(sb)
+
+
+def write(req, avoid=(), ref=None, exclude=None):
+    """request -> storyboard. A topic becomes a story first; the user's own script is used word for word."""
+    rows = looks.history(exclude)
+    if req.get('script'):
+        fmt, meta, texts, notes = own_script(req); own = True
+    else:
+        fmt, own, notes = req['format'], False, None; ref = facts(req['idea'], 5200 if req['length'] <= 60 else 9000) if ref is None else ref
+        if req.get('wide'):
+            meta, chapters = tell_long(req, fmt, avoid, ref, rows); texts, starts = [], []
+            for c in chapters:
+                starts.append(len(texts)); texts += script.lines(c, 6, 15)
+            meta['chapters'] = [{'title': t, 'shot': i} for t, i in zip(meta.pop('titles'), starts)]
+        else:
+            meta, text = tell(req, fmt, avoid, ref, rows); texts = script.lines(text, 5, 14)
+    sb = dress(texts, meta, req, fmt, own, notes, looks.memory(fmt, rows)); sb['thumb'] = cover_words(sb.get('thumb'), texts)
+    return looks.assign(ends.add(sb), rows)
+
+
+def cover_words(raw, texts):
+    """the words for the thumbnails: at most four each, in the letters of the narration, the number only if the story really says it."""
+    raw = raw if isinstance(raw, dict) else {}; W = raw.get('words') if isinstance(raw.get('words'), list) else [raw.get('words')]; line = ' '.join(texts[:3]); said = re.sub(r'[,\s]', '', ' '.join(texts))
+    W = [short(re.sub(r'["“”]', '', str(w)), 30) for w in W if w]; W = [w for w in W if len(w.split()) <= 5 and not one_alphabet({'w': w}, line)]; num = schema.clean(raw.get('number'), 12)
+    digits = re.sub(r'[^\d.]', '', num).strip('.'); return {'words': W[:3], 'number': num if digits and digits in said else '', 'pictures': [q for q in (schema.clean(x, 90) for x in (raw.get('pictures') if isinstance(raw.get('pictures'), list) else [])) if q][:3], **({'fits': [str(x) for x in raw['fits']][:12]} if isinstance(raw.get('fits'), list) else {})}
+
+
+# ---------------------------------------------------------------- the user's own script
+def own_script(req):
+    """(format, meta, lines, {line index: wanted picture}) from pasted text. Narration is never changed, only cut into shots."""
+    text = script.tidy(req['script']); directed = script.directed(text); shots = script.labelled(text) if directed else None
+    need = directed and not shots; fmt = req.get('format')
+    ask = f'''A creator pasted this text to have a {'16:9 YouTube video' if req.get('wide') else 'vertical short video'} made from it.
+TEXT
+<<<
+{text}
+>>>
+{shown(req['language'])}
+Return ONLY JSON:
+{{"format": "{'|'.join(SCENES)}", "subject": "English Wikipedia article title it is about, or empty", "title": "short title in the language of the text", {TITLE}, "description": "2 sentences", {FOUND}, "music": "{'|'.join(MOODS)}", {THUMB}{', "shots": [{"line": "spoken words", "note": "wanted picture"}]' if need else ''}}}
+- format: body = health and organs; history = past events and people; map = countries and places; money = business and finance; case = crime and mysteries; scale = sizes, space, nature and everything else.{"""
+- shots: go through the text from top to bottom, one entry per scene. "line" = the words the narrator speaks, COPIED CHARACTER BY CHARACTER from the text: never correct, translate, shorten or complete them; leave out labels, scene numbers and time codes; "" when that scene has no narration. "note" = everything the creator says about the picture, camera, mood and text on screen of that scene, in his words; "" when nothing. Orders about the whole video (style, length, "make a video") belong to no scene.""" if need else ''}'''
+
+    def check(d):
+        if need:
+            rows = [{'line': schema.clean(s.get('line'), 3000), 'note': schema.clean(s.get('note'), 600)} for s in d['shots'] if isinstance(s, dict)]; rows = [r for r in rows if r['line'] or r['note']]
+            wrong = script.verbatim([r['line'] for r in rows], text)
+            if not rows or wrong:
+                raise ValueError(f'this line is not copied exactly from the text, or is out of order: "{wrong[:120]}"')
+            d['shots'] = rows
+        return d
+    log('reading your script', 'plan', pct=6)
+    try:
+        meta = llm.complete_json(ask, check, fast='writer' if need else True, stage='plan', repairs=2)
+    except llm.LLMError:
+        if need:
+            raise RuntimeError('could not tell the narration from the scene directions. Write each scene as two rows: "Visual: ..." and "Narration: ..."')
+        meta = {'title': ' '.join(text.split()[:6])}
+    fmt = fmt if fmt in SCENES else meta.get('format') if meta.get('format') in SCENES else 'scale'
+    shots = shots or meta.pop('shots', None) if directed else None
+    if shots and not any(s['line'] for s in shots):      # only pictures: the narration has to be written
+        shots = narrate(shots, req, fmt, meta)
+    texts, notes = [], {}
+    for s in shots or [{'line': text, 'note': ''}]:
+        for k, part in enumerate(script.lines(s['line'])):
+            if s['note']:
+                notes[len(texts)] = s['note'] if k == 0 else f'same scene continues: {s["note"][:200]}'
+            texts.append(part)
+        if not s['line'] and s['note'] and texts:        # a silent scene belongs to the line before it
+            notes[len(texts) - 1] = (notes.get(len(texts) - 1, '') + ' then: ' + s['note']).strip()
+    if len(texts) < 3:
+        raise ValueError('the script is too short: write at least three sentences')
+    meta = {k: meta.get(k) for k in (*KEEP, 'subject')}; meta['shape'] = 'own script'
+    log(f'script read: {len(texts)} shots, {sum(len(script.words(t)) for t in texts)} words, {len(notes)} with your own picture', 'plan', pct=8)
+    return fmt, meta, texts, notes
+
+
+def narrate(shots, req, fmt, meta):
+    """scene descriptions without narration: one spoken line per scene, together one story."""
+    lang = LANGS[req['language']][0]; each = max(6, round(min(req.get('length') or 45, 171) * pace(req['language'], fmt) / len(shots)))
+    ask = f'''These are the scenes of a vertical short video, in order. Write the narration in {lang}: one entry per scene, together ONE flowing story with a hook in the first line and a payoff in the last. About {each} words per scene, natural spoken sentences, only true facts.
+SCENES
+{chr(10).join(f'{i + 1}. {s["note"]}' for i, s in enumerate(shots))}
+{GOOD[req['language']]}
+Return ONLY JSON {{"lines": ["exactly {len(shots)} texts"]}}'''
+
+    def check(d):
+        L = [schema.clean(x, 900) for x in d['lines']]
+        if len(L) != len(shots) or any(len(script.words(x)) < 2 for x in L):
+            raise ValueError(f'{len(L)} lines, need exactly {len(shots)}, none empty')
+        return L
+    return [{'line': a, 'note': s['note']} for a, s in zip(llm.complete_json(ask, check, fast='writer', stage='plan', repairs=2), shots)]

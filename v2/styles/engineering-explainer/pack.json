@@ -1,0 +1,16 @@
+{
+ "id": "engineering-explainer",
+ "name": "Engineering Explainer",
+ "tagline": "Foggy 3D structures, scale comparisons, airflow, counters",
+ "dimension": "3d",
+ "look": {
+  "material": "std",
+  "character": "block",
+  "exposure": 0.95,
+  "vignette": 0.42,
+  "grain": 0.04
+ },
+ "media": false,
+ "geo": false,
+ "thumb": "ref_01_5.25.49_sheet.jpg"
+}

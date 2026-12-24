@@ -1,0 +1,16 @@
+{
+ "id": "roblox-cinematic",
+ "name": "Roblox Cinematic Story",
+ "tagline": "Blocky characters, multi-location worlds, 1-word captions",
+ "dimension": "3d",
+ "look": {
+  "material": "std",
+  "character": "block",
+  "exposure": 1.0,
+  "vignette": 0.28,
+  "grain": 0.03
+ },
+ "media": false,
+ "geo": false,
+ "thumb": "ref_02_5.25.48_sheet.jpg"
+}

@@ -1,0 +1,10 @@
+{
+ "id": "body-diagnosis",
+ "name": "Body Diagnosis",
+ "tagline": "Glowing 3D organs, scan ring, symptoms and day-by-day timeline",
+ "dimension": "3d",
+ "look": {"material": "std", "character": "smooth", "exposure": 1.05, "vignette": 0.4, "grain": 0.03},
+ "media": false,
+ "geo": false,
+ "thumb": "ref_01_5.25.49_sheet.jpg"
+}

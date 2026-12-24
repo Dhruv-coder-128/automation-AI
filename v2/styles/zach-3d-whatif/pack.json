@@ -1,0 +1,16 @@
+{
+ "id": "zach-3d-whatif",
+ "name": "3D Cartoon What-If",
+ "tagline": "Smooth cartoon humans, blue studio sky, slow-motion impacts",
+ "dimension": "3d",
+ "look": {
+  "material": "std",
+  "character": "smooth",
+  "exposure": 1.05,
+  "vignette": 0.22,
+  "grain": 0.02
+ },
+ "media": false,
+ "geo": false,
+ "thumb": "ref_06_5.24.41_sheet.jpg"
+}

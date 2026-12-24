@@ -1,0 +1,8 @@
+.env
+config.local.json
+cache/
+output/
+data/
+assets/geo/
+__pycache__/
+*.pyc

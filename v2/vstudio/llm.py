@@ -1,0 +1,208 @@
+"""Pluggable LLM layer. Providers: antigravity (agy CLI, no key), gemini, anthropic, openai-compatible, ollama.
+Every provider does text and (where it can) vision. Retries with backoff+jitter on 429/5xx. Never invents output."""
+import base64, json, mimetypes, re, shutil, subprocess, tempfile, urllib.error, urllib.request
+from pathlib import Path
+from . import config
+from .util import backoff, log, run_tree
+
+
+class LLMError(RuntimeError):
+    def __init__(self, msg, retry=False):
+        super().__init__(msg); self.retry = retry
+
+
+def _http(url, body=None, headers=None, timeout=300):
+    req = urllib.request.Request(url, json.dumps(body).encode() if body is not None else None,
+                                 {'Content-Type': 'application/json', 'User-Agent': 'video-studio/2.0', **(headers or {})})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        raise LLMError(f'HTTP {e.code}: {e.read().decode(errors="replace")[:300]}', retry=e.code == 429 or e.code >= 500)
+    except (urllib.error.URLError, TimeoutError) as e:
+        raise LLMError(f'network: {e}', retry=True)
+
+
+def _b64(p):
+    return base64.b64encode(Path(p).read_bytes()).decode(), mimetypes.guess_type(str(p))[0] or 'image/jpeg'
+
+
+def _agy(prompt, images, model, cfg, timeout):
+    exe = shutil.which('agy')
+    if not exe:
+        raise LLMError('Antigravity CLI `agy` not found on PATH')
+    with tempfile.TemporaryDirectory(prefix='vs_llm_') as d:        # empty workspace: the agent can see nothing of yours
+        names = []
+        for i, img in enumerate(images):
+            n = f'image_{i + 1}{Path(img).suffix}'; shutil.copy(img, Path(d) / n); names.append(n)
+        head = 'You are being used as a plain completion engine. Do not create or edit files, do not run commands, do not browse. Reply with the answer only.\n'
+        if names:
+            head += f'First view these image files in the current directory, then answer: {", ".join(names)}\n'
+        msg = json.dumps({'event': 'user', 'message': {'content': head + '\n' + prompt}}, ensure_ascii=False) + '\n'
+        timeout = min(timeout, 300 if images else 600)     # a normal reply takes seconds to two minutes
+        try:
+            r = run_tree([exe, '-p', '', '--input-format', 'stream-json', '--output-format', 'stream-json', '--model', model, '--disable-slash-commands'],
+                         msg, timeout, cwd=d)
+        except subprocess.TimeoutExpired:
+            raise LLMError(f'agy timed out after {timeout}s', retry=True)
+    for line in reversed(r.stdout.splitlines()):
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        if ev.get('event') == 'result':
+            res = ev['result']
+            if res.get('status') == 'SUCCESS' and res.get('response', '').strip():
+                return res['response']
+            raise LLMError(f'agy: {res.get("error") or res.get("status")} (check `agy` login and quota)', retry=True)
+    raise LLMError(f'agy stopped without an answer (code {r.returncode}): {(r.stderr or "").strip()[-200:] or "no message"}', retry=True)
+
+
+def _gemini(prompt, images, model, cfg, timeout):
+    key = cfg['GEMINI_API_KEY']
+    if not key:
+        raise LLMError('GEMINI_API_KEY missing')
+    if not model:
+        model = gemini_models(key)[0]
+    parts = [{'inline_data': {'mime_type': m, 'data': d}} for d, m in map(_b64, images)] + [{'text': prompt}]
+    r = _http(f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent',
+              {'contents': [{'parts': parts}]}, {'x-goog-api-key': key}, timeout)
+    return ''.join(p.get('text', '') for p in r['candidates'][0]['content']['parts'])
+
+
+def gemini_models(key):
+    """Ask the API which models exist instead of hardcoding IDs. Newest 'flash' first."""
+    ms = [m['name'].split('/')[-1] for m in _http('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', headers={'x-goog-api-key': key})['models']
+          if 'generateContent' in m.get('supportedGenerationMethods', [])]
+    flash = sorted((m for m in ms if re.fullmatch(r'gemini-[\d.]+-flash', m)), reverse=True)
+    return flash + [m for m in ms if m not in flash]
+
+
+def _anthropic(prompt, images, model, cfg, timeout):
+    key = cfg['ANTHROPIC_API_KEY']
+    if not key:
+        raise LLMError('ANTHROPIC_API_KEY missing')
+    h = {'x-api-key': key, 'anthropic-version': '2023-06-01'}
+    if not model:
+        model = _http('https://api.anthropic.com/v1/models', headers=h)['data'][0]['id']
+    content = [{'type': 'image', 'source': {'type': 'base64', 'media_type': m, 'data': d}} for d, m in map(_b64, images)] + [{'type': 'text', 'text': prompt}]
+    r = _http('https://api.anthropic.com/v1/messages', {'model': model, 'max_tokens': 16000, 'messages': [{'role': 'user', 'content': content}]}, h, timeout)
+    return ''.join(b.get('text', '') for b in r['content'])
+
+
+def _openai(prompt, images, model, cfg, timeout):
+    if not cfg['OPENAI_API_KEY'] or not model:
+        raise LLMError('OPENAI_API_KEY / OPENAI_MODEL missing')
+    content = [{'type': 'text', 'text': prompt}] + [{'type': 'image_url', 'image_url': {'url': f'data:{m};base64,{d}'}} for d, m in map(_b64, images)]
+    r = _http(cfg['OPENAI_BASE_URL'].rstrip('/') + '/chat/completions', {'model': model, 'messages': [{'role': 'user', 'content': content}]},
+              {'Authorization': f'Bearer {cfg["OPENAI_API_KEY"]}'}, timeout)
+    return r['choices'][0]['message']['content']
+
+
+def _ollama(prompt, images, model, cfg, timeout):
+    if not model:
+        tags = _http(cfg['OLLAMA_URL'].rstrip('/') + '/api/tags', timeout=10)['models']
+        if not tags:
+            raise LLMError('Ollama has no models pulled')
+        model = tags[0]['name']
+    r = _http(cfg['OLLAMA_URL'].rstrip('/') + '/api/generate', {'model': model, 'prompt': prompt, 'stream': False, 'images': [_b64(i)[0] for i in images]}, timeout=timeout)
+    return r['response']
+
+
+def lms_exe():
+    p = Path.home() / '.lmstudio' / 'bin' / ('lms.exe' if __import__('os').name == 'nt' else 'lms')
+    return str(p) if p.exists() else shutil.which('lms')
+
+
+def _lmstudio(prompt, images, model, cfg, timeout):
+    """local model in LM Studio: no quota, no key, works offline. The server is started on demand."""
+    base = cfg['LMSTUDIO_URL'].rstrip('/')
+    try:
+        ms = _http(base + '/models', timeout=5)['data']
+    except LLMError:
+        if not lms_exe():
+            raise LLMError('LM Studio is not installed')
+        subprocess.run([lms_exe(), 'server', 'start'], capture_output=True, timeout=90)
+        ms = _http(base + '/models', timeout=30)['data']
+    model = model or next((m['id'] for m in ms if 'embed' not in m['id']), None)
+    if not model:
+        raise LLMError('LM Studio has no chat model downloaded')
+    content = [{'type': 'text', 'text': prompt}] + [{'type': 'image_url', 'image_url': {'url': f'data:{m};base64,{d}'}} for d, m in map(_b64, images)]
+    r = _http(base + '/chat/completions', {'model': model, 'messages': [{'role': 'user', 'content': content if images else prompt}], 'temperature': .7, 'max_tokens': 8000}, timeout=420 if images else max(timeout, 1500))
+    text = r['choices'][0]['message']['content'] or ''
+    return re.sub(r'<think>.*?</think>', '', text, flags=re.S)
+
+
+PROVIDERS = {
+    'antigravity': (_agy, 'ANTIGRAVITY_MODEL', 'ANTIGRAVITY_FAST_MODEL'), 'gemini': (_gemini, 'GEMINI_MODEL', 'GEMINI_FAST_MODEL'),
+    'anthropic': (_anthropic, 'ANTHROPIC_MODEL', 'ANTHROPIC_MODEL'), 'openai': (_openai, 'OPENAI_MODEL', 'OPENAI_MODEL'), 'ollama': (_ollama, 'OLLAMA_MODEL', 'OLLAMA_MODEL'),
+    'lmstudio': (_lmstudio, 'LMSTUDIO_MODEL', 'LMSTUDIO_MODEL'),
+}
+
+
+def provider_name():
+    return config.load()['LLM_PROVIDER']
+
+
+def available():
+    cfg = config.load()
+    return {'antigravity': bool(shutil.which('agy')), 'gemini': bool(cfg['GEMINI_API_KEY']), 'anthropic': bool(cfg['ANTHROPIC_API_KEY']),
+            'openai': bool(cfg['OPENAI_API_KEY'] and cfg['OPENAI_MODEL']), 'ollama': bool(shutil.which('ollama')), 'lmstudio': bool(lms_exe()), 'offline': True}
+
+
+FREE_CHAIN = ['antigravity', 'gemini', 'lmstudio', 'ollama']     # automatic fallback only ever goes to free providers
+_dead = {}                                                        # provider -> reason, skipped for the rest of this run
+
+
+def chain():
+    cfg = config.load(); first = cfg['LLM_PROVIDER']; av = available()
+    order = [first] + ([p for p in FREE_CHAIN if p != first and av.get(p)] if cfg['LLM_FALLBACK'] != 'off' and first != 'offline' else [])
+    return [p for p in order if p in PROVIDERS]
+
+
+def complete(prompt, images=(), fast=False, timeout=900, stage='llm', prefer=None):
+    """fast: small quick model. fast='writer': the best storyteller. prefer: try this free provider first (e.g. gemini for looking at photos)."""
+    cfg = config.load(); names = chain()
+    if prefer and names and prefer in FREE_CHAIN and cfg['LLM_FALLBACK'] != 'off' and available().get(prefer):
+        names = [prefer] + [n for n in names if n != prefer]
+    if not names:
+        raise LLMError(f'no LLM in provider "{cfg["LLM_PROVIDER"]}"')
+    errors = []
+    for name in [n for n in names if n not in _dead] or names[-1:]:
+        fn, big, small = PROVIDERS[name]
+        model = cfg['ANTIGRAVITY_WRITER_MODEL' if fast == 'writer' and name == 'antigravity' else small if fast is True else big]
+        try:
+            return backoff(lambda: fn(prompt, list(images), model, cfg, timeout), tries=2 if len(names) > 1 else 4, base=5,
+                           retry_on=lambda e: getattr(e, 'retry', False), on_retry=lambda e, s: log(f'{name}: {e} - retry in {s:.0f}s', stage, 'warn'))
+        except Exception as e:
+            errors.append(f'{name}: {e}')
+            if re.search(r'quota|429|exhaust|limit|login|not found|missing|not installed', str(e), re.I):
+                _dead[name] = str(e)
+            log(f'{name} unavailable ({str(e)[:140]}), trying the next free provider', stage, 'warn')
+    raise LLMError('no free AI provider answered. ' + ' | '.join(errors)[:600])
+
+
+def extract_json(text):
+    """First balanced JSON object/array in a reply, tolerating code fences and chatter."""
+    t = re.sub(r'```(?:json)?', '', text)
+    dec = json.JSONDecoder()
+    for m in re.finditer(r'[\{\[]', t):
+        try:
+            return dec.raw_decode(t[m.start():])[0]
+        except ValueError:
+            continue
+    raise ValueError('no JSON in model reply')
+
+
+def complete_json(prompt, validate=lambda d: d, images=(), fast=False, stage='llm', repairs=2, prefer=None):
+    """Ask, parse, validate; on failure show the model its error and ask again."""
+    ask = prompt
+    for i in range(repairs + 1):
+        reply = complete(ask, images, fast, stage=stage, prefer=prefer)
+        try:
+            return validate(extract_json(reply))
+        except (ValueError, KeyError, TypeError) as e:
+            if i == repairs:
+                raise LLMError(f'model reply failed validation: {e}')
+            log(f'invalid reply ({str(e)[:160]}), asking again', stage, 'warn')
+            ask = f'{prompt}\n\nYour previous reply was rejected: {str(e)[:500]}\nReturn corrected JSON only.'

@@ -1,0 +1,15 @@
+{
+ "id": "kurzgesagt",
+ "name": "Flat Vector Space",
+ "tagline": "Deep navy space, flat glowing planets, label tags",
+ "dimension": "2d",
+ "look": {
+  "material": "std",
+  "character": "block",
+  "exposure": 1.0,
+  "vignette": 0.3
+ },
+ "media": false,
+ "geo": false,
+ "thumb": "ref_04_5.25.48_1_sheet.jpg"
+}

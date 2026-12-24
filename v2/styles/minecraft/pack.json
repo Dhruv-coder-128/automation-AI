@@ -1,0 +1,15 @@
+{
+ "id": "minecraft",
+ "name": "Voxel Blocks",
+ "tagline": "Structures assemble block by block with a bounce",
+ "dimension": "3d",
+ "look": {
+  "material": "flat",
+  "character": "voxel",
+  "exposure": 1.08,
+  "vignette": 0.18
+ },
+ "media": false,
+ "geo": false,
+ "thumb": "ref_05_5.24.53_sheet.jpg"
+}

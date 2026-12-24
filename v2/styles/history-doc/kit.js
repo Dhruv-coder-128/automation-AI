@@ -1,0 +1,3 @@
+// History Documentary style helpers (KIT.pack.*)
+'use strict';
+KIT.pack = { plate: (K, k, i = K.index) => { const ok = K.d.photo(K.shot.id, { k, zoomFrom: i % 2 ? 1.2 : 1.03, zoomTo: i % 2 ? 1.04 : 1.18, filter: 'sepia(.35) contrast(1.08)' }); if (!ok) { K.d.paper(K.palette.paper, i + 3); for (let n = 0; n < 6; n++) K.d.line([[0, 300 + n * 260], [360, 380 + n * 240], [720, 250 + n * 270], [1080, 340 + n * 250]], 'rgba(90,70,40,.28)', 5); K.d.circle(540, 820, 26, K.palette.alert); K.d.circle(540, 820, 60 + Math.sin(k * 20) * 8, null, { stroke: K.palette.alert, lw: 8 }); K.d.text(K.shot.set, 540, 960, { size: 76, color: K.palette.ink, font: 'Newsreader', weight: 500 }); } return ok; } };

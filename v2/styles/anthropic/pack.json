@@ -1,0 +1,16 @@
+{
+ "id": "anthropic",
+ "name": "Locked Horizon Film",
+ "tagline": "One curved horizon, worlds hard-cut around it",
+ "dimension": "2d",
+ "look": {
+  "material": "std",
+  "character": "block",
+  "exposure": 1.0,
+  "grain": 0.06,
+  "vignette": 0.25
+ },
+ "media": false,
+ "geo": false,
+ "thumb": "ref_01_5.25.49_sheet.jpg"
+}

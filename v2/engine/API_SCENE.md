@@ -1,0 +1,17 @@
+# Scene kit
+Write `KIT.shot('s01', (K, p) => { const S = KIT.studio(K, p); S.set('night'); ...build...; return (t, k) => { ...animate...; S.tick(t); S.frame(t, k); S.text(t); }; });`
+The function builds everything once and returns update(t, k): t = seconds since the shot began, k = 0..1. Same t must always give the same frame. K.dur = length in seconds, K.when('word') = second at which that word is spoken.
+Units: metres-like, a person is 3.4 tall, ground is y=0, the camera is in front (+z looks at the viewer). Globals: THREE, V(x,y,z), clamp(x), lerp(a,b,k), ease.out(k), ease.inOut(k), ease.back(k). No window, document, Date, Math.random (use S.rng()).
+
+S.set(place, {ground, wall, lamp, accent}): call first. Places: 'studio' (glossy floor, product light), 'night' (moon, stars), 'day', 'sunset', 'room' (wall and wooden floor), 'dark' (one lamp in the black), 'space', 'sea' (moving water), 'underwater'.
+S.hero: THREE.Group with the SUBJECT. The camera measures it and always shows it whole, so put in only what matters. S.group() = a new group inside hero. S.back: surroundings that may be cut off (trees, houses, hills behind z < -3).
+Materials: S.M('#hex', {r: roughness .36, m: metal 0..1, cc: clearcoat .7, e: glow 0..1.5}), S.gold(). S.th.c = accent colour of this film.
+Shapes: S.box(w,h,d,round), S.cyl(rTop,rBottom,h), S.ball(r), S.tor(r,tube,arc), S.cone(r,h), S.capsule(r,len), S.prism(w,h,d) (roof), any THREE geometry (Lathe for vases and lamps, Extrude for flat shapes, Tube for cables and pipes).
+S.put(group, geometry, material, x, y, z, rx, ry, rz) -> mesh (centre position, rotation in radians). Shadows are on.
+Ready models: S.prop(name, size) -> group standing on y=0; add it to S.hero yourself. Names: bank house car piggy safe card phone cash coins shop factory bag calendar clock person lock bulb plane laptop tv trophy document barrel ship tent torch camera key magnifier. S.coin() one coin.
+S.person(id, {shirt, pants, hair:'swoop'|'curly'|'long'|'bun'|'bald', hairColor, skin, beard, mustache, glasses, hat, jacket, child}) -> P already in hero: P.at(x,z), P.turn(deg), P.pose(name, t) every frame (stand idle talk walk run point wave cheer shock think sit kneel reach hold cry), P.face(name) (smile neutral shock scared sad think angry), P.walk([x,z],[x,z],k,t), P.hold(object,'right'), P.root.
+S.building(w,h,d,{color, lit:0..1}), S.tree(h, color): add to S.back or S.hero. S.sign('text', {w,h,bg,color,lit}) and S.screen(w,h,(g,W,H,...args) => canvas drawing, {lit}) -> mesh; mesh.redraw(...args) to animate it.
+Effects: S.flame([x,y,z], size) fire with light, S.smoke([x,y,z], {n,size,speed,color,drift,opacity}) smoke, steam or hot air, S.rain(), S.glow(color,[x,y,z],size,opacity), S.lamp(color,intensity,[x,y,z]) point light, S.dust(n,{color,spread,at}), const run = S.stream(new THREE.CatmullRomCurve3([...]), n, {color,size,speed}) then run(t, k) glowing particles along a path.
+S.pop(object, t, startSecond): the object springs in. S.mark('yes'|'no', x, y, k): big tick or cross.
+S.frame(t, k, {az:[from,to] degrees, el: degrees, zoom:[from,to], at:[x,y,z], go}): the camera, once per frame. Without options it is a slow turn around the whole subject. zoom 1 = fits exactly, 1.35 = further, .6 = close-up. at = push towards this point.
+S.text(t): writes kicker, title or value/label of this shot in the lettering of the film. Never draw captions or other big text yourself. S.tag([x,y,z] or object, 'label', k): thin line and label for one part, at most two per shot.

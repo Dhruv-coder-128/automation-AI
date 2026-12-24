@@ -1,0 +1,10 @@
+{
+ "bg": "#07070a",
+ "bg2": "#1d1f27",
+ "ground": "#1b1b20",
+ "primary": "#c9ced8",
+ "accent": "#4fd1ff",
+ "alert": "#ff5a3c",
+ "ink": "#221c22",
+ "paper": "#f4ecd8"
+}

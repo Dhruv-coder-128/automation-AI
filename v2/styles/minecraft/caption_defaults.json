@@ -1,0 +1,12 @@
+{
+ "mode": "1-word",
+ "size": 80,
+ "color": "#ffffff",
+ "hi": "#ffe135",
+ "stroke": "#14100c",
+ "y": 1300,
+ "font": "'Pixelify Sans'",
+ "upper": false,
+ "weight": 800,
+ "oneColor": true
+}

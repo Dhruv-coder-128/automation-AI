@@ -1,0 +1,99 @@
+"""Proven short-video formats (the kinds that routinely reach millions of views), each with its default style,
+hook patterns, story beats and a bank of evergreen ideas used when no live trend fits."""
+import random
+
+FORMATS = {
+    'body': {
+        'label': 'Body Diagnosis', 'emoji': '🫀', 'style': 'body-diagnosis',
+        'blurb': 'What happens inside your body when...', 'topics': 'health, sleep, food, habits, organs, fitness, aging',
+        'hooks': ['Your body sends this warning 3 days before it breaks down.', 'What really happens inside you 24 hours after {habit}.', 'Doctors see this in your {organ} long before you feel anything.'],
+        'beats': 'Hook with a surprising symptom or number. One organ per shot, in the order it is affected (hour 1, day 3, day 30). Twist: the organ nobody expects. Payoff: what to do instead. General education only, no diagnosis or cure claims; end by telling viewers to ask a doctor.',
+        'ideas': ['What happens to your body when you stop eating sugar for 30 days', 'What 4 hours of sleep does to your brain and heart', 'What happens inside your body when you fast for 24 hours',
+                  'The first signs your liver is overworked', 'What drinking water first thing in the morning really does', 'What happens to your lungs 24 hours after you quit smoking',
+                  'What scrolling your phone all night does to your eyes and brain', 'What happens to your body if you walk 10,000 steps every day', 'Why your heart skips a beat',
+                  'What happens in your body in the first minute of a cold shower']},
+    'map': {
+        'label': 'Map Explainer', 'emoji': '🗺️', 'style': 'geo-map-callout',
+        'blurb': 'Why this place controls the world', 'topics': 'geography, oil, borders, trade routes, countries, straits, megacities',
+        'hooks': ['This tiny strip of water decides what you pay for petrol.', 'Why {country} can never be conquered.', 'This one border explains the whole war.'],
+        'beats': 'Hook with a number or a tiny place on a big map. Zoom from globe to region to the exact spot with pins and arcs. Use 2 or 3 hard numbers (width, share of trade, people). Twist: the consequence for ordinary viewers. Payoff: why it matters now.',
+        'ideas': ['Why the Strait of Malacca decides the price of everything you buy', 'Why Russia is the biggest country but almost empty', 'Why India and China never fought over this tiny valley',
+                  'Why every country suddenly wants the Arctic', 'Why Egypt controls a canal that moves 12 percent of world trade', 'The tiny country squeezed between two giants',
+                  'Why Japan has almost no natural resources yet is rich', 'The river that three countries are fighting over', 'Why Singapore became rich in 50 years']},
+    'history': {
+        'label': 'History Documentary', 'emoji': '🏛️', 'style': 'history-doc',
+        'blurb': 'Untold stories with real paintings and photos', 'topics': 'ancient and modern history, empires, battles, inventors, mysteries',
+        'hooks': ['The man who changed history and nobody remembers his name.', 'In {year}, one decision ended an empire.', 'They buried this for 2,000 years.'],
+        'beats': 'Open mid-action with a date and place. Every shot has a real archive image (painting, photo, coin, map). Escalate stakes, give one counter-intuitive fact at 70 percent, end with the consequence that still exists today.',
+        'ideas': ['The day Pompeii disappeared', 'How Genghis Khan built the largest empire in history', 'Hannibal crosses the Alps with elephants', 'The real reason the Roman Empire fell',
+                  'Why the Library of Alexandria really burned', 'The secret behind the Great Pyramid', 'Napoleon\'s retreat from Moscow', 'The man who saved a million people and nobody knows his name',
+                  'The mystery of the Terracotta Army', 'How the Mughal empire fell apart']},
+    'roblox': {
+        'label': 'Roblox Story', 'emoji': '🏘️', 'style': 'roblox-cinematic',
+        'blurb': 'In this town / school, one strange rule...', 'topics': 'strange rules, small towns, school, mystery, social experiments',
+        'hooks': ['In this town, nobody is allowed to say no.', 'Rule number one of this school: never look at the clock at 3:03.', 'He broke the only rule of the village.'],
+        'beats': 'State the rule in the first line. A hero breaks or discovers it. Escalate across 3 different locations. Twist: the reason for the rule. Payoff: the consequence, with a final one-line moral or cliffhanger.',
+        'ideas': ['In this town, everyone must tell the truth or the lights go out', 'In this school, nobody is allowed to be late even by one second', 'In this village, you can only speak in questions',
+                  'In this city, every lie makes your house shrink', 'In this town, laughing is illegal', 'The restaurant where you pay with a secret', 'The bus that only stops for people who are lying']},
+    'engineering': {
+        'label': 'How It Is Built', 'emoji': '🌉', 'style': 'engineering-explainer',
+        'blurb': 'Megastructures, scale and the physics', 'topics': 'bridges, dams, towers, tunnels, trains, rockets, mega projects, India infrastructure',
+        'hooks': ['This bridge survives 260 km/h winds, and here is why.', 'How do you build a tunnel under a river without it flooding?', 'This building has a giant ball inside so it never falls.'],
+        'beats': 'Hook with the extreme number. Show scale against something familiar (tower, floors, football fields). Explain ONE clever trick per shot with a cutaway. Twist: the counter-intuitive part. Payoff: a final comparison number.',
+        'ideas': ['How the Chenab bridge survives earthquakes and 260 km/h winds', 'How the Burj Khalifa stands in 50 degree heat and strong wind', 'How the Hoover Dam holds back 35 trillion litres',
+                  'How Japan\'s bullet trains never crash', 'How the Channel Tunnel was dug from both sides and met in the middle', 'Why skyscrapers do not fall in earthquakes', 'How the Statue of Unity was built']},
+    'whatif': {
+        'label': 'What If', 'emoji': '🤯', 'style': 'zach-3d-whatif',
+        'blurb': 'What if the impossible happened tomorrow', 'topics': 'science, planet, space, absurd hypotheticals, survival',
+        'hooks': ['What if you could walk to the bottom of the ocean?', 'What if the Moon vanished tonight?', 'What if everyone on Earth jumped at once?'],
+        'beats': 'One named character experiences it step by step, each stage worse and more surprising, with a number on screen per stage. Twist at 70 percent. Ends with the human verdict.',
+        'ideas': ['What if the Mariana Trench was drained and you walked to the bottom', 'What if the Moon vanished for one night', 'What if you fell into a hole through the center of the Earth',
+                  'What if the sun went out for 24 hours', 'What if all the ice on Earth melted', 'What if you could stay awake for 30 days', 'What if you shrank to the size of an ant']},
+    'scale': {
+        'label': 'Scale & Space', 'emoji': '🪐', 'style': 'kurzgesagt',
+        'blurb': 'How big is it really, flat animated', 'topics': 'space, planets, size comparisons, nature, deep sea, numbers',
+        'hooks': ['You think the Sun is big? Watch this.', 'This is how small you really are.', 'The loneliest place in the universe.'],
+        'beats': 'Start at a familiar size and keep zooming out or in, each shot 10x bigger or smaller with a label. Twist: the final comparison that breaks the viewer\'s intuition.',
+        'ideas': ['How big is the Sun really compared to Earth', 'A day on Venus is longer than its year', 'The biggest star ever found', 'How far is the nearest star', 'How deep is the deepest part of the ocean']},
+    'stickman': {
+        'label': 'Stickman Comedy', 'emoji': '😂', 'style': 'stickman-2d',
+        'blurb': 'Relatable chaos in 30 seconds', 'topics': 'relatable humour, habits, school, work, family, small disasters',
+        'hooks': ['Day 1 of waking up at 5 AM.', 'When your phone is at 1 percent and the charger is in another room.', 'Me pretending to be busy when the boss walks by.'],
+        'beats': 'Relatable setup in 2 seconds, each shot makes the mess bigger (day 1, day 2...), a physical gag per shot, final shot is the punchline that flips the setup.',
+        'ideas': ['I tried to wake up at 5 AM for a week', 'My phone at 1 percent', 'The group project where nobody did anything', 'Trying to diet for one day', 'When mom says we need to talk', 'Ordering food at 3 AM']},
+    'money': {
+        'label': 'Money & Mindset', 'emoji': '💰', 'style': 'graph',
+        'blurb': 'One chart, one number, one idea', 'topics': 'money, saving, inflation, habits, success, how companies earn, AI and tech',
+        'hooks': ['Rich people do this and poor people never notice.', 'Why 1 rupee doubled every day beats a million.', 'How a bank really makes money from your savings.'],
+        'beats': 'Open with the shocking number. One line chart or bar chart reveals the idea step by step. Twist: the hidden cost. Payoff: the one habit or rule.',
+        'ideas': ['Why inflation quietly eats your savings', 'The 1 rupee doubling trick', 'How a bank makes money from your savings account', 'Why the rich buy time and not things', 'How Google earns money while search is free']},
+    'case': {
+        'label': 'Case File', 'emoji': '🕵️', 'style': 'isometric-diorama',
+        'blurb': 'Unsolved cases on a 3D evidence table', 'topics': 'mysteries, true cases, disappearances, heists, unsolved events',
+        'hooks': ['In 1971 a man vanished from a plane with 200,000 dollars.', 'The ship was found perfectly fine. Every person was gone.', 'One clue in this case still has no answer.'],
+        'beats': 'Case file open: date, place, the one fact that makes no sense. Build the evidence one object per shot on a turntable with labels. Twist: the clue that breaks the main theory. End on the unanswered question.',
+        'ideas': ['The ghost ship Mary Celeste', 'D. B. Cooper vanished with 200,000 dollars', 'The Dyatlov Pass incident', 'The vanishing of the Roanoke colony', 'The Voynich manuscript nobody can read', 'Amelia Earhart\'s last flight']},
+}
+
+
+PRO = ('body', 'history', 'map', 'money', 'case', 'scale')          # made from the built-in scene library (story.py): fast and always polished
+
+
+def listing():
+    return [{'id': k, 'label': v['label'], 'emoji': v['emoji'], 'style': v['style'], 'blurb': v['blurb'], 'pro': k in PRO} for k, v in FORMATS.items()]
+
+
+def guide(fmt):
+    f = FORMATS.get(fmt)
+    if not f:
+        return ''
+    return f'FORMAT: {f["label"]}. Beats: {f["beats"]}\nProven hook patterns (adapt, do not copy): ' + ' | '.join(f['hooks'])
+
+
+def ideas(fmt, n=8):
+    pool = FORMATS.get(fmt, FORMATS['whatif'])['ideas']
+    return random.sample(pool, min(n, len(pool)))
+
+
+def format_for_style(style_id):
+    return next((k for k, v in FORMATS.items() if v['style'] == style_id), None)

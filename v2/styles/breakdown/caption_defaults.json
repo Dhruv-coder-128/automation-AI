@@ -1,0 +1,11 @@
+{
+ "mode": "2-3-word",
+ "size": 60,
+ "color": "#ffffff",
+ "hi": "#4fd1ff",
+ "stroke": "#14100c",
+ "y": 1380,
+ "font": "Inter",
+ "upper": false,
+ "weight": 800
+}

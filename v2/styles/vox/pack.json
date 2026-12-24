@@ -1,0 +1,16 @@
+{
+ "id": "vox",
+ "name": "Vox Paper Collage",
+ "tagline": "Halftone cut-outs, paper, red string, bold labels",
+ "dimension": "2d",
+ "look": {
+  "material": "std",
+  "character": "block",
+  "exposure": 1.0,
+  "vignette": 0.3,
+  "grain": 0.12
+ },
+ "media": true,
+ "geo": false,
+ "thumb": "ref_04_5.25.48_1_sheet.jpg"
+}

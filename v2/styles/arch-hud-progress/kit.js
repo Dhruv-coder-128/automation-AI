@@ -1,0 +1,3 @@
+// Architecture / Progress HUD style helpers (KIT.pack.*)
+'use strict';
+KIT.pack = { viaduct: (K, o = {}) => { const M = K.mesh, len = o.len || 120, y = o.deck || 7; K.world.ground('#384436', { seed: 3 }); K.scene.add(M.put(M.box(8, 1.1, len, '#cfc9c2'), 0, y - .55, -len / 2 + 20)); for (const x of [-4, 4]) K.scene.add(M.put(M.box(.35, 1.2, len, '#b9b4ae'), x, y + .55, -len / 2 + 20)); for (let z = 14; z > -len + 20; z -= 10) K.scene.add(M.put(M.box(2.4, y - 1, 2, '#8e8a92'), 0, (y - 1) / 2, z), M.put(M.cyl(.1, .1, 7, '#6b6f7a'), -4.4, y + 3.5, z), M.put(M.sphere(.22, '#ffd98a', { basic: true }), -4.4, y + 7.1, z)); for (const x of [-1.6, -.8, .8, 1.6]) K.scene.add(M.put(M.box(.14, .18, len, '#4a4d55', { r: 0 }), x, y + .09, -len / 2 + 20)); return y; } };

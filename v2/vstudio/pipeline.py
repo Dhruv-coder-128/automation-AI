@@ -1,0 +1,393 @@
+"""Stages. Every stage is idempotent and resumable: it reads project files, writes project files."""
+import datetime, json, random, re, shutil, time, unicodedata
+from pathlib import Path
+from . import clips, jobs, voice_gemini, paths, styles, story, script, looks, thumbs, director, schema, voice, coder, media, critic, render, llm, formats, trending
+from .util import log, read_json, write_json
+
+LENGTHS = (30, 45, 60, 90, 120, 180)             # three minutes is the limit for YouTube Shorts and Instagram Reels
+LONG = (300, 480, 600)                           # 16:9 films for YouTube only
+
+
+def slugify(t):
+    s = unicodedata.normalize('NFKD', t).encode('ascii', 'ignore').decode().lower()
+    return re.sub(r'[^a-z0-9]+', '-', s).strip('-')[:36] or 'video'
+
+
+def project_dir(pid) -> Path:
+    if not re.fullmatch(r'[A-Za-z0-9._-]{3,90}', pid or '') or pid.startswith('.'):
+        raise ValueError('bad project id')
+    return paths.safe_path(paths.OUTPUT, pid)
+
+
+def script_info(text, fmt=None):
+    """what a pasted script is, without asking the AI: language, length, and whether it holds scene directions."""
+    text = script.tidy(text); shots = script.labelled(text) if script.directed(text) else None; said = ' '.join(s['line'] for s in shots) if shots else text
+    lang = script.language(said or text); n = len(script.words(said)); secs = round(n / story.pace(lang, fmt if fmt in story.SCENES else 'scale')) if lang != 'gu' or not re.search('[a-z]{3}', said) else round(len(re.findall('[aeiouy]+|[0-9]', said.lower())) / 4.5)      # Gujarati in English letters is written with many small words
+    return {'words': n, 'seconds': secs, 'language': lang, 'directed': script.directed(text), 'scenes': len(shots or []), 'silent': bool(shots) and not said.strip(), 'wide': n > 620}
+
+
+def new(req: dict, auto=None) -> Path:
+    text = script.tidy(req.get('script'))
+    if len(text) > 45000:
+        raise ValueError('the text is too long: at most 45,000 characters, about fifteen minutes of video')
+    if text:                                                    # the user's own script: its language and length decide, its words are never changed
+        info = script_info(text, req.get('format')); n = info['words']
+        if not info['directed'] and n < 12:
+            raise ValueError('the script is too short: write at least three sentences')
+        wide = bool(req.get('wide')) or n > 620 and not info['silent']           # more than three minutes: a 16:9 film
+        if not info['silent'] and (n > 2300 or info['seconds'] > 900):
+            raise ValueError(f'the script has {n} words (about {round(info["seconds"] / 60, 1)} minutes). The longest film is 15 minutes: keep it under 2,200 words')
+        own = {'script': text, 'format': req.get('format') if req.get('format') in story.SCENES else 'auto', 'language': info['language'] if not info['silent'] else req.get('language'), 'length': req.get('length') if info['silent'] else max(15, min(900 if wide else 180, info['seconds'])), 'wide': wide}
+        req = {**req, **own, 'style': '', 'idea': req.get('idea') or ' '.join(text.split()[:14])}
+    idea = schema.clean(req.get('idea'), 4000)
+    style = styles.load(req.get('style') or (formats.FORMATS['scale']['style'] if text else 'roblox-cinematic'))
+    if not idea:
+        raise ValueError('idea is empty')
+    lang = req.get('language') if req.get('language') in director.LANGS else 'en'
+    fmt = req.get('format') if req.get('format') in formats.FORMATS else formats.format_for_style(style['id'])
+    if req.get('format') in formats.FORMATS and not req.get('style'):
+        style = styles.load(formats.FORMATS[fmt]['style'])
+    pro = story.is_pro(fmt) and style['id'] == formats.FORMATS[fmt]['style'] and not req.get('allow_template')      # scene library; any other style = AI-coded scenes
+    if text and fmt not in story.SCENES or text and req.get('format') == 'auto':
+        fmt = 'auto'
+    pro = pro or bool(text); voices = voice.VOICES[lang]
+    length = int(req.get('length') or 30); wide = pro and (bool(req.get('wide')) or length > 180); length = min(900 if text else 600, max(60 if text else 300, length)) if wide else min(180, max(15, length))
+    r = {'idea': idea, 'style': style['id'], 'language': lang, 'voice': req.get('voice') if req.get('voice') in voices else voice.default_voice(lang),
+         'length': length, 'mode': 'auto' if req.get('mode') == 'auto' else 'guided',
+         'format': fmt, 'engine': 'scenes' if pro else 'custom', 'allow_template': bool(req.get('allow_template')), 'created': datetime.datetime.now().isoformat(timespec='seconds'), **({'wide': True} if wide else {}), **({'script': text} if text else {}), **({'auto': auto} if auto else {}), **({'clips': True} if req.get('clips') and pro else {})}
+    pid = f'{datetime.date.today():%Y-%m-%d}-{slugify(idea)}-{random.randrange(1 << 24):06x}'
+    p = paths.OUTPUT / pid; p.mkdir(parents=True)
+    write_json(p / 'request.json', r)
+    return p
+
+
+def recent_titles(exclude, n=20):
+    items = sorted(paths.OUTPUT.glob('*/storyboard.json'), key=lambda f: f.stat().st_mtime, reverse=True)
+    return [read_json(f, {}).get('title', '') for f in items if f.parent != exclude][:n]
+
+
+def _need(p, name, hint):
+    d = read_json(p / name)
+    if d is None:
+        raise RuntimeError(f'{name} missing: run "{hint}" first')
+    return d
+
+
+def state(p: Path):
+    if paths.final(p).exists():
+        return 'done'
+    if (p / 'qa.json').exists():
+        return 'awaiting_snaps'
+    if (p / 'storyboard.json').exists():
+        return 'awaiting_script'
+    return 'new'
+
+
+def plan(p: Path, force=False):
+    if (p / 'storyboard.json').exists() and not force:
+        return read_json(p / 'storyboard.json')
+    req = _need(p, 'request.json', 'new')
+    log('writing script and storyboard', 'plan', pct=5)
+    if req.get('engine') == 'scenes':
+        sb = story.write(req, recent_titles(p), exclude=p)
+        if req.get('format') == 'auto':                         # the script itself decided what kind of video this is
+            req.update(format=sb['format'], style=formats.FORMATS[sb['format']]['style']); sb['style'] = req['style']; write_json(p / 'request.json', req)
+    else:
+        sb = director.write(req, recent_titles(p))
+    write_json(p / 'storyboard.json', sb)
+    log(f'storyboard ready: "{sb["title"]}", {len(sb["shots"])} shots', 'plan', pct=14)
+    return sb
+
+
+def complete(p: Path):
+    """lines typed in by hand since the last build (see story.complete)."""
+    sb = read_json(p / 'storyboard.json', {})
+    if sb.get('engine') == 'scenes' and any(s.get('fresh') for s in sb['shots']):
+        story.complete(sb); looks.assign(sb, looks.history(p)); write_json(p / 'storyboard.json', sb)
+
+
+def vary_old(p: Path, same_look=False):
+    """a video from before every animation had to be a different one: the first time it is built again, scenes that come twice get another one. Its words, its voice and what its creator asked for stay."""
+    sb = read_json(p / 'storyboard.json', {})
+    if sb.get('engine') != 'scenes' or sb.get('varied') or read_json(p / 'timeline.json') is None:
+        return
+    apart = any([story.far(s['scene']) for s in sb['shots'] if s.get('scene')]); worn = looks.again(sb)
+    if apart or worn or looks.surplus(sb):
+        art = sb.get('art') or {}; keep = {k: art[k] for k in ('narrator', 'tone') if k in art}; few = same_look or len({sb['shots'][i]['id'] for i in worn} | set(looks.surplus(sb))) <= max(2, len(sb['shots']) // 8); past = looks.history(p)
+        if few:                                                  # one or two scenes: the video keeps the look it is known by
+            for i in worn:
+                sb['shots'][i]['scene'].pop('v', None)
+        story.vary(sb); looks.assign(sb, past, new_look=not few)
+        if few and looks.again(sb):                                # it can only be told apart when all scenes are staged anew; colours and director stay
+            for s in sb['shots']:
+                (s.get('scene') or {}).pop('v', None)
+            looks.cast(sb, looks.shown(past, sb.get('format')))
+        if sb.get('art'):
+            sb['art'] = {**{k: v for k, v in sb['art'].items() if k not in ('narrator', 'tone')}, **keep}
+    sb['varied'] = True; write_json(p / 'storyboard.json', sb)
+
+
+def do_voice(p: Path):
+    sb = schema.validate(_need(p, 'storyboard.json', 'plan'))
+    req = read_json(p / 'request.json', {})
+    log('recording narration', 'voice', pct=18)
+    words = voice.synth(p, sb, req.get('voice'))
+    tl = voice.timeline(sb, words)
+    write_json(p / 'timeline.json', tl)
+    log(f'narration ready: {tl["duration"]:.1f}s', 'voice', pct=26)
+    return tl
+
+
+def assets(p: Path):
+    sb = _need(p, 'storyboard.json', 'plan')
+    if sb.get('engine') == 'scenes':
+        cover = thumbs.cover_shots(sb)                             # the thumbnails get photos of their own, chosen and checked together with the others
+        if cover or any(s.get('media_query') for s in sb['shots']):
+            log('finding and checking real photos', 'assets', pct=28)
+            have = media.fetch_batch(p, {**sb, 'shots': sb['shots'] + cover})
+            for sid, src in story.repair_media(sb, {k for k in have if not k.startswith('front')}, None if llm.provider_name() == 'offline' else story.redraw).items():      # same subject, another crop
+                m = have[src]; shutil.copy(p / m['file'], p / 'media' / f'{sid}.jpg'); have[sid] = {**m, 'file': f'media/{sid}.jpg', 'query': next(s['media_query'] for s in sb['shots'] if s['id'] == sid)}
+            write_json(p / 'media' / 'manifest.json', have); looks.assign(sb, looks.history(p)); write_json(p / 'storyboard.json', sb)
+        if read_json(p / 'request.json', {}).get('clips') and not (p / 'media' / 'clips.json').exists():       # real film, only when the creator switched it on; looked for once
+            got = clips.fetch(p, sb); (p / 'media').mkdir(exist_ok=True); write_json(p / 'media' / 'clips.json', got)
+            if got:
+                looks.assign(sb, looks.history(p)); write_json(p / 'storyboard.json', sb)
+        return
+    style = styles.load(sb['style'])
+    if style.get('media'):
+        log('finding and verifying real images', 'assets', pct=28)
+        media.fetch(p, sb)
+    if style.get('geo'):
+        log('preparing map data', 'assets', pct=30)
+        write_json(p / 'geo.json', media.geo_data(sb, p))
+
+
+def code(p: Path, only=None, extra=''):
+    sb = _need(p, 'storyboard.json', 'plan'); tl = _need(p, 'timeline.json', 'voice')
+    log('scene coder is building the shots', 'code', pct=36)
+    coder.write(p, sb, tl, set(read_json(p / 'media' / 'manifest.json', {})), only=only, extra=extra)
+    log('scene code done', 'code', pct=55)
+
+
+def custom_shots(p: Path):
+    """pictures the user asked for that no library scene can show: the AI builds them, looks at the result once and repairs what is wrong."""
+    sb = _need(p, 'storyboard.json', 'plan'); ids = [s['id'] for s in sb['shots'] if (s.get('scene') or {}).get('type') == 'custom' and not (p / 'scene' / f'shot_{s["id"]}.js').exists()]
+    if not ids or llm.provider_name() == 'offline':
+        return
+    tl = _need(p, 'timeline.json', 'voice'); images = set(read_json(p / 'media' / 'manifest.json', {}))
+    log(f'building {len(ids)} scenes exactly as you described them', 'code', pct=36)
+    done = coder.write(p, sb, tl, images, only=set(ids))
+    if done:
+        try:
+            snaps = snap(p, done); bad = critic.programmatic(snaps)[0]
+            for k, v in critic.vision(p, {**sb, 'shots': [s for s in sb['shots'] if s['id'] in done]}, snaps)[1].items():
+                bad.setdefault(k, []).extend(v)
+            if bad:
+                log(f'improving {", ".join(sorted(bad))}', 'code'); coder.patch(p, sb, tl, images, bad)
+        except Exception as e:
+            log(f'check of the built scenes skipped ({str(e)[:90]})', 'code', 'warn')
+
+
+def data_for(p: Path):
+    sb = _need(p, 'storyboard.json', 'plan'); tl = _need(p, 'timeline.json', 'voice')
+    style = styles.load(sb['style'])
+    return render.page_data(p, sb, tl, style, read_json(p / 'geo.json'), read_json(p / 'media' / 'manifest.json', {})), sb, tl, style
+
+
+def snap(p: Path, ids=None):
+    data, sb, *_ = data_for(p)
+    ids = ids or [s['id'] for s in sb['shots']]
+    log(f'snapping {len(ids)} shots', 'snap', pct=58)
+    return render.snap(p, data, set(ids))
+
+
+def qa(p: Path, max_loops=1):
+    """snap -> programmatic + vision checks -> patch only failing shots -> re-snap."""
+    sb = _need(p, 'storyboard.json', 'plan'); tl = _need(p, 'timeline.json', 'voice')
+    images = set(read_json(p / 'media' / 'manifest.json', {}))
+    snaps = snap(p)
+    score, vdef, vall = critic.vision(p, sb, snaps)
+    history = []
+    for loop in range(max_loops + 1):
+        crit, warn = critic.programmatic(snaps)
+        bad = {k: crit.get(k, []) + vdef.get(k, []) for k in set(crit) | set(vdef)}
+        # speed: fix the worst shots only (broken frames first, then the most vision defects)
+        bad = dict(sorted(bad.items(), key=lambda kv: (kv[0] not in crit, -len(kv[1])))[:4])
+        history.append({'loop': loop, 'score': score, 'failing': bad})
+        if not bad or loop == max_loops or llm.provider_name() == 'offline':
+            break
+        log(f'QA: fixing {len(bad)} shots ({", ".join(sorted(bad))})', 'critic', 'warn', pct=62 + loop * 6)
+        fixed = coder.patch(p, sb, tl, images, bad)
+        if not fixed:
+            break
+        resnap = snap(p, fixed)
+        snaps.update(resnap)
+        new_score, new_def, new_all = critic.vision(p, sb, resnap)
+        vdef = {**{k: v for k, v in vdef.items() if k not in fixed}, **new_def}
+        vall = [d for d in vall if d['shot'] not in fixed] + new_all
+        score = new_score if new_score is not None else score
+    # quality floor: a shot that is still broken goes back to the deterministic composer scene
+    crit, warn = critic.programmatic(snaps)
+    broken = [k for k in crit if (p / 'scene' / f'shot_{k}.js').exists()]
+    if broken:
+        log(f'still broken after fixes, using the safe composer scene for: {", ".join(broken)}', 'critic', 'warn')
+        for k in broken:
+            (p / 'scene' / f'shot_{k}.js').rename(p / 'scene' / f'shot_{k}.rejected')
+        snaps.update(snap(p, broken))
+        crit, warn = critic.programmatic(snaps)
+        vdef = {k: v for k, v in vdef.items() if k not in broken}
+    report = {'score': score, 'passed': not crit, 'critical': crit, 'warnings': warn, 'vision_critical': vdef, 'vision_defects': vall, 'history': history,
+              'snaps': {k: [f'snaps/{Path(fr["file"]).name}' for fr in v if fr.get('file')] for k, v in sorted(snaps.items())}}
+    write_json(p / 'qa.json', report)
+    log(f'QA done: {"passed" if report["passed"] else "needs attention"}' + (f', art score {score}/100' if score is not None else ''), 'critic', pct=74)
+    return report
+
+
+def render_scenes(p: Path, data, sb):
+    """library scenes: every shot is checked and rendered in one go; a broken one is swapped for a safe scene and rendered again."""
+    snaps = {}; files = render.render_shots(p, data, snaps=snaps); crit, warn = critic.programmatic(snaps); replaced = []
+    for round_ in range(3):                                                  # a film is never lost for one shot: safe scene, then the plainest title there is
+        ids = [s['id'] for s in sb['shots']]
+        for i, f in zip(ids, files):
+            if not f.exists():
+                crit.setdefault(i, ['it could not be drawn'])
+        if not crit:
+            break
+        replaced += sorted(crit); log(f'replacing {", ".join(replaced)}: {"; ".join(m for v in crit.values() for m in v)[:200]}', 'critic', 'warn')
+        for s in sb['shots']:
+            if s['id'] in crit:
+                s['scene'] = story.fallback(s, sb.get('format')); (p / 'scene' / f'shot_{s["id"]}.js').unlink(missing_ok=True)
+        looks.assign(sb); write_json(p / 'storyboard.json', sb); data = data_for(p)[0]; again = {}
+        files = render.render_shots(p, data, snaps=again); snaps.update(again); crit, warn = critic.programmatic(snaps)
+    old = read_json(p / 'qa.json', {}).get('snaps', {})                      # shots that came from the cache keep their earlier frames
+    new = {k: [f'snaps/{Path(fr["file"]).name}' for fr in v if fr.get('file')] for k, v in snaps.items()}
+    write_json(p / 'qa.json', {'score': None, 'passed': not crit, 'critical': crit, 'warnings': warn, 'vision_critical': {}, 'vision_defects': [], 'history': [{'replaced': replaced}],
+                               'snaps': dict(sorted({**{k: v for k, v in old.items() if k in {s['id'] for s in sb['shots']}}, **new}.items()))})
+    if [f for f in files if not f.exists()]:
+        raise RuntimeError(f'could not render {", ".join(sorted(crit)) or "some shots"}: ' + '; '.join(m for v in crit.values() for m in v)[:200])
+    return files
+
+
+def eta():
+    """median real build time of the last videos on this PC, per engine (seconds, for a 45 s video; about a minute of it is the same for every length), or None."""
+    out = {'scenes': [], 'custom': []}
+    for f in sorted(paths.OUTPUT.glob('*/final.json'), key=lambda f: f.stat().st_mtime, reverse=True)[:12]:
+        s, r = read_json(f, {}).get('seconds'), read_json(f.with_name('request.json'), {})
+        if s and s < 3600:
+            out['scenes' if r.get('engine') == 'scenes' else 'custom'].append(s * 105 / (60 + max(15, read_json(f).get('duration') or 45)))
+    return {k: round(sorted(v)[len(v) // 2]) if v else None for k, v in out.items()}
+
+
+def build_video(p: Path, only=None, started=None, check=True):
+    do_voice(p)                        # cheap when unchanged; picks up edited lines
+    clips.tidy(p); data, sb, tl, style = data_for(p)
+    from concurrent.futures import ThreadPoolExecutor
+    log('rendering shots', 'render', pct=55 if sb.get('engine') == 'scenes' else 76)
+    with ThreadPoolExecutor(1) as ex:                       # the sound is mixed while the pictures render
+        mix = ex.submit(render.mix_audio, p, sb, tl, style)
+        files = render_scenes(p, data, sb) if sb.get('engine') == 'scenes' and not only else render.render_shots(p, data, only)
+        log('mixing audio', 'audio', pct=92)
+        wav = mix.result()
+    render.assemble(p, files, wav, tl, sb)
+    render.extras(p, sb, tl, read_json(p / 'media' / 'manifest.json', {}))
+    try:
+        thumbs.make(p)
+    except Exception as e:                                   # a video without a drawn cover is still a finished video
+        log(f'no thumbnails this time ({str(e)[:140]})', 'thumbs', 'warn')
+    from . import publish
+    publish.english(p, make=True)
+    info = render.measure(paths.final(p))
+    if started:
+        info['seconds'] = round(time.time() - started)
+    write_json(p / 'final.json', info); render.trim_cache(p, files); clips.tidy(p)
+    shutil.rmtree(p / 'audio' / 'tmp', ignore_errors=True); (p / 'audio' / 'mix.wav').unlink(missing_ok=True)
+    if not info['ok']:
+        log(f'the finished file failed its check: {info}', 'done', 'warn')
+    if check and sb.get('engine') == 'scenes':
+        from . import doctor
+        try:
+            doctor.check(p, 1); info = read_json(p / 'final.json')
+        except voice_gemini.Later:                           # a sentence has to be recorded again: the film goes on when the voice is there
+            raise
+        except Exception as e:                               # the film itself is finished
+            log(f'the last check could not be done ({str(e)[:140]})', 'check', 'warn')
+    log(f'video ready: {info["duration"]}s, {info["width"]}x{info["height"]}, {info["lufs"]} LUFS, peak {info["true_peak"]} dBTP', 'done', 'info' if info['ok'] else 'warn', pct=100)
+    return info
+
+
+def build(p: Path, auto=None):
+    """runs as far as the mode allows. guided: stop after storyboard, then after QA snaps."""
+    req = read_json(p / 'request.json', {})
+    auto = req.get('mode') == 'auto' if auto is None else auto
+    fresh = not (p / 'storyboard.json').exists(); started = time.time() if fresh and auto else None
+    plan(p)
+    if fresh and not auto:
+        log('waiting for script approval', 'gate', pct=15); return 'awaiting_script'
+    complete(p); vary_old(p)
+    # the voice and the image search run at the same time
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(2) as pool:
+        both = [pool.submit(do_voice, p), pool.submit(assets, p)]
+        for j in both:
+            j.result()
+    if read_json(p / 'storyboard.json').get('engine') == 'scenes':
+        custom_shots(p); build_video(p, started=started)
+        return 'done'
+    code(p)
+    had_qa = (p / 'qa.json').exists()
+    if not had_qa:
+        report = qa(p)
+        if not auto:
+            log('waiting for snapshot approval', 'gate', pct=75); return 'awaiting_snaps'
+    build_video(p, started=started)
+    return 'done'
+
+
+def daily(count=3, language='en', length=60, style_ids=None, only=(), day=None, long=0, long_length=480, clips_=False):
+    """N fresh videos from today's live trends: one format per video where possible, never a repeated idea. `long` of them are 16:9 films.
+    day: set by auto mode, so the studio knows which videos belong to it. A video that fails is replaced by another topic."""
+    made = []; tried = []; n = 0; kinds = ['long'] * min(long, count) + ['short'] * (count - min(long, count)); trouble = later = 0      # the long one first, while the free voice of the day is still fresh
+    while kinds and n < count + 2:
+        picks = trending.take(len(kinds), tried, only)
+        if not picks:
+            log('no new topic could be found right now', 'daily', 'warn'); break
+        for pick in picks[:count + 2 - n]:
+            wide = kinds[0] == 'long'; tried.append(pick['idea']); style = style_ids[n % len(style_ids)] if style_ids and not wide else pick['style']; n += 1
+            p = new({'idea': pick['idea'], 'style': style, 'format': pick['format'], 'language': language, 'length': long_length if wide else length, 'mode': 'auto', 'wide': wide, 'clips': clips_}, auto=day)
+            log(f'video {len(made) + 1}/{count}{" (long film)" if wide else ""}: [{formats.FORMATS[pick["format"]]["label"]}] {pick["idea"]} ({style})', 'daily', project=p.name)
+            for attempt in (0, 1):
+                try:
+                    build(p, auto=True); made.append(p.name); kinds.pop(0); break
+                except voice_gemini.Later as e:               # auto mode goes on with exactly this video when the voice is back
+                    log(f"{e}; the rest is made {'when it is back at ' + time.strftime('%H:%M', time.localtime(e.until)) if e.until else 'in a few minutes'}", 'daily', 'warn')
+                    if day:
+                        return made
+                    jobs.add('build', ['build', p.name, '--auto'], p.name); later += 1; kinds.pop(0); break      # story and pictures are ready; the video finishes itself when the voice is back
+                except Exception as e:
+                    ready = (p / 'timeline.json').exists()      # story and voice are there: what is done stays done, so the same video is tried once more before it is given up
+                    log(f'{"trying again" if ready and not attempt else "this video failed"}: {e}', 'daily', 'warn' if ready and not attempt else 'error')
+                    if ready and not attempt:
+                        time.sleep(20); continue
+                    trouble += wide
+                    if trouble == 2:                          # two long films failed: the day still gets its number of videos
+                        trouble = 0; kinds = ['short'] * len(kinds)
+                    break
+            if not kinds:
+                break
+    log(f'daily batch finished: {len(made)}/{count} videos in {paths.OUTPUT}', 'daily', pct=100)
+    if not made and not later:
+        raise RuntimeError('no video could be made; see log')
+    return made
+
+
+def clean_cache(keep_days=0):
+    n = 0; size = 0
+    for f in paths.CACHE.rglob('*'):
+        if f.is_file():
+            size += f.stat().st_size; f.unlink(); n += 1
+    for p in paths.OUTPUT.glob('*/'):
+        if paths.final(p).exists():
+            for d in ('audio',):
+                for f in (p / d).glob('*'):
+                    size += f.stat().st_size; f.unlink(); n += 1
+    return {'files': n, 'mb': round(size / 1e6, 1)}

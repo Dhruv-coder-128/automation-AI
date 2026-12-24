@@ -1,0 +1,16 @@
+{
+ "id": "geo-map-callout",
+ "name": "Geopolitics / Map Callout",
+ "tagline": "Satellite relief map, glowing territories, leader-line pins",
+ "dimension": "3d",
+ "look": {
+  "material": "std",
+  "character": "block",
+  "exposure": 1.0,
+  "vignette": 0.4,
+  "grain": 0.03
+ },
+ "media": false,
+ "geo": true,
+ "thumb": "ref_04_5.25.48_1_sheet.jpg"
+}
