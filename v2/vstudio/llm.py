@@ -31,6 +31,8 @@ def _agy(prompt, images, model, cfg, timeout, stage='llm'):
     exe = shutil.which('agy')
     if not exe:
         raise LLMError('Antigravity CLI `agy` not found on PATH')
+    if not agy.ready():
+        raise LLMError('nobody is signed in to Antigravity (Settings > Change account)')
     back = agy.empty()
     if back:                                                           # known to be used up: do not even ask, the next free provider takes over at once
         raise LLMError('Antigravity quota is used up until ' + time.strftime('%d %b %H:%M', time.localtime(back)))
@@ -59,13 +61,15 @@ def _agy(prompt, images, model, cfg, timeout, stage='llm'):
                 res = ev['result']; agy.note(stage, res.get('usage'))
                 if res.get('status') == 'SUCCESS' and res.get('response', '').strip():
                     return res['response']
-                why = f'agy: {res.get("error") or res.get("status")}'; break
+                why = f'agy: {res.get("error") or res.get("status")}'; small = False; break          # it knows the agent, so the big call would not help
         if re.search(agy.SPENT, why, re.I):
             try:
                 agy.refresh()                                          # remember when it comes back
             except Exception:
                 pass
             raise LLMError(why)
+        if not small:
+            break
     raise LLMError(why, retry=True)
 
 

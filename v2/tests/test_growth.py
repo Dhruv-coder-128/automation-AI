@@ -161,10 +161,10 @@ class Antigravity(unittest.TestCase):
         self.agy, self.llm = agy, llm; self.seen = []; (paths.DATA).mkdir(parents=True, exist_ok=True)
         for n in ('agy_accounts.json', 'agy_use.json'):
             (paths.DATA / n).unlink(missing_ok=True)
-        self.keep = llm.run_tree, llm.shutil.which, agy.exe, agy.refresh; llm.shutil.which = lambda n: 'agy.exe'; agy.exe = lambda: 'agy.exe'; agy.refresh = lambda: self.seen.append('refresh')
+        self.keep = llm.run_tree, llm.shutil.which, agy.exe, agy.refresh; llm.shutil.which = lambda n: 'agy.exe'; agy.exe = lambda: 'agy.exe'; agy.refresh = lambda: self.seen.append('refresh'); self.was = agy.ready; agy.ready = lambda: True
 
     def tearDown(self):
-        self.llm.run_tree, self.llm.shutil.which, self.agy.exe, self.agy.refresh = self.keep
+        self.llm.run_tree, self.llm.shutil.which, self.agy.exe, self.agy.refresh = self.keep; self.agy.ready = self.was
 
     def answers(self, *replies):
         import json, subprocess
@@ -183,6 +183,32 @@ class Antigravity(unittest.TestCase):
 
     def test_an_older_agy_still_works(self):
         self.answers(None, {'status': 'SUCCESS', 'response': 'ok'}); self.assertEqual(self.llm._agy('Hi', [], 'm', {}, 60), 'ok'); self.assertNotIn('--agent', self.seen[1][0]); self.assertIsNone(self.seen[1][2])
+
+    def test_no_sign_in_opens_no_browser_page(self):
+        self.agy.ready = lambda: False; self.answers()
+        with self.assertRaises(self.llm.LLMError) as e:
+            self.llm._agy('Hi', [], 'm', {}, 60)
+        self.assertFalse(e.exception.retry); self.assertEqual(self.seen, [])
+
+    def test_an_error_is_not_asked_again_with_the_whole_toolbox(self):
+        self.answers({'status': 'ERROR', 'error': 'model overloaded'}); self.assertRaises(self.llm.LLMError, self.llm._agy, 'Hi', [], 'm', {}, 60); self.assertEqual(len(self.seen), 1)
+
+    def test_the_shared_sign_in_is_found(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(self.agy.Path, 'home', lambda: Path(d)):
+            mark = '.gemini/antigravity-unified-session'; (Path(d) / '.gemini').mkdir(); (Path(d) / mark).touch(); self.agy.env(); self.assertTrue((self.agy.home() / mark).exists())
+            (Path(d) / mark).unlink(); self.agy.env(); self.assertFalse((self.agy.home() / mark).exists())
+
+    def test_an_account_changed_elsewhere_is_noticed(self):
+        from vstudio import paths
+        from vstudio.util import write_json
+        write_json(paths.DATA / 'agy_accounts.json', {'now': 'a@x', 'accounts': {}}); self.agy._ok['at'] = 0; keep = self.agy.who
+        try:
+            self.agy.who = lambda: 'b@x'; self.assertTrue(self.was()); self.assertEqual(self.seen, ['refresh']); self.agy._ok['at'] = 0; self.agy.who = lambda: ''; self.assertFalse(self.was())
+        finally:
+            self.agy.who = keep; self.agy._ok['at'] = 0
 
     def test_used_up_means_the_next_one_at_once(self):
         from vstudio import paths

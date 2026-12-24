@@ -211,7 +211,9 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/health':
                 return self.send(200, health.check(gpu='gpu=1' in self.path))
             if path == '/api/ai':
-                return self.send(200, agy.status(0 if 'now=1' in self.path else 300))
+                return self.send(200, agy.status(0 if 'now=1' in self.path else 60))
+            if path == '/api/ai/switch':
+                return self.send(200, agy.switching())
             if path == '/api/config':
                 return self.send(200, {**config.masked(), 'available': llm.available()})
             if path == '/api/projects':
@@ -324,7 +326,7 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/config':
                 config.save(d); return self.send(200, {'ok': True})
             if path == '/api/ai/switch':
-                return self.send(200, agy.switch())
+                return self.send(200, agy.stop() or {'ok': True} if d.get('stop') else agy.switch())
             if path == '/api/stop':                                        # a newer studio wants to take over
                 if not jobs.hold():
                     return self.send(409, {'error': 'a video is being made'})

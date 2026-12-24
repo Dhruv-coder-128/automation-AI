@@ -5,6 +5,7 @@ words begin. The two agents below have none of that (`excludeDefaultComponents`,
 ask. They live in a home folder of their own in data/agy: the settings of the user's Antigravity are never read or changed. The sign-in
 is the one Windows keeps for Antigravity; we never see or store it, only the name of the account and the numbers of `agy usage`."""
 import datetime, json, os, re, shutil, subprocess, threading, time
+from pathlib import Path
 from . import paths
 from .util import read_json, write_json
 
@@ -31,7 +32,12 @@ def home():
 
 
 def env():
-    h = str(home()); return {**os.environ, 'USERPROFILE': h, 'HOME': h}
+    h = home(); sign = '.gemini/antigravity-unified-session'            # an empty file: Antigravity's own mark that its programs share one sign-in, kept by Windows. Without it agy looks in the old place and finds nobody
+    try:
+        (h / sign).touch() if (Path.home() / sign).exists() else (h / sign).unlink(missing_ok=True)
+    except OSError:
+        pass
+    h = str(h); return {**os.environ, 'USERPROFILE': h, 'HOME': h}
 
 
 def tidy():
@@ -63,6 +69,29 @@ def _run(*a):
                           stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
 
 
+def who():
+    """the account that is signed in, or ''. Asked before a request: agy without a sign-in would open a page of Google in the browser by itself."""
+    m = re.search(r'Signed in as (\S+@\S+)', _run('login', '--status').stdout or ''); return m[1] if m else ''
+
+
+_ok = {'at': 0}
+
+
+def ready():
+    if time.time() - _ok['at'] < 60:
+        return True
+    try:
+        name = who()
+    except (OSError, subprocess.TimeoutExpired):
+        return True                                                    # no answer is no reason to give up: the request itself will tell
+    if not name:
+        return False
+    _ok['at'] = time.time()
+    if name != (read_json(_book(), None) or {}).get('now'):            # changed here or in the Antigravity program: other numbers count now
+        refresh()
+    return True
+
+
 def refresh():
     """ask agy who is signed in and what is left; every account seen on this PC is remembered with its last numbers."""
     book = read_json(_book(), None) or {'now': '', 'accounts': {}}
@@ -70,14 +99,14 @@ def refresh():
         return book
     tidy()
     try:
-        who = re.search(r'Signed in as (\S+@\S+)', _run('login', '--status').stdout or ''); book['now'] = who[1] if who else ''
-        if who:
+        name = book['now'] = who()
+        if name:
             data = json.loads(_run('usage', '--json').stdout)['command']['data']; left = {}
             for g in data.get('groups') or []:
                 if 'gemini' in g.get('name', '').lower():
                     for b in g.get('buckets') or []:
                         left['week' if b.get('window') == 'weekly' else 'hours'] = {'left': max(0, min(1, float(b.get('remaining_fraction') or 0))), 'reset': _when(b.get('reset_time'))}
-            book['accounts'][who[1]] = {'seen': time.time(), **left}
+            book['accounts'][name] = {'seen': time.time(), **left}
         book['checked'] = time.time(); book.pop('error', None)
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as e:
         book['error'] = f'{type(e).__name__}'; book['checked'] = time.time()
@@ -91,7 +120,7 @@ def fresh(a, now=None):
     now = now or time.time(); return {**a, **{k: ({'left': 1, 'reset': 0} if a[k].get('reset') and a[k]['reset'] < now else a[k]) for k in ('week', 'hours') if isinstance(a.get(k), dict)}}
 
 
-def status(max_age=300):
+def status(max_age=60):
     book = read_json(_book(), None) or {}
     if time.time() - book.get('checked', 0) > max_age:
         book = refresh()
@@ -122,11 +151,38 @@ def spent():
     return {'calls': sum(x[0] for x in day.values()), 'tokens': sum(x[1] for x in day.values())}
 
 
+_sign = {'p': None, 'link': '', 'from': '', 'at': 0}
+
+
 def switch():
-    """a window in which the user signs in to Antigravity with an account of their choice. We only open it: account and password stay between the user and Google."""
-    if os.name != 'nt' or not exe():
-        raise ValueError('Open a terminal and run: agy logout, then agy login')
-    f = paths.DATA / 'agy' / 'switch.cmd'; home()
-    f.write_text(f'@echo off\r\ntitle Antigravity account\r\necho Choose your Google account in the browser window that opens now.\r\necho.\r\n"{exe()}" logout\r\n"{exe()}" login\r\necho.\r\necho Done. You can close this window.\r\ntimeout /t 8 >nul\r\n', encoding='utf-8')
-    subprocess.Popen(['cmd', '/c', str(f)], creationflags=subprocess.CREATE_NEW_CONSOLE); (read_json(_book(), None) or {}) and write_json(_book(), {**read_json(_book()), 'checked': 0})
-    return {'ok': True}
+    """starts Google's own sign-in in the browser. We only start it: account and password stay between the user and Google, and until it is done the old account stays."""
+    if not exe():
+        raise ValueError('Antigravity is not installed on this PC')
+    stop(); p = subprocess.Popen([exe(), 'login'], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace', creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    _sign.update(p=p, link='', at=time.time(), **{'from': (read_json(_book(), None) or {}).get('now', '')})
+
+    def listen():
+        for line in p.stdout:
+            m = re.search(r'https://accounts\.google\.com/\S+', line)
+            if m and _sign['p'] is p:
+                _sign['link'] = m[0]
+    threading.Thread(target=listen, daemon=True).start(); return {'ok': True}
+
+
+def stop():
+    p = _sign['p']; _sign['p'] = None
+    if p and p.poll() is None:
+        p.kill()
+
+
+def switching():
+    """waiting, done (with the account) or ended without a change."""
+    p = _sign['p']
+    if not p:
+        return {'state': 'none'}
+    if p.poll() is None:
+        if time.time() - _sign['at'] < 300:
+            return {'state': 'waiting', 'link': _sign['link']}
+        stop(); return {'state': 'late'}
+    _sign['p'] = None; _ok['at'] = 0; b = refresh()
+    return {'state': 'done' if p.returncode == 0 and b.get('now') else 'failed', 'name': b.get('now', ''), 'same': b.get('now') == _sign['from']}
