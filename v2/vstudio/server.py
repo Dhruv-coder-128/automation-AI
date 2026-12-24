@@ -30,7 +30,7 @@ def project_info(p, full=False):
             'busy': jobs.busy(p.name), 'wait': {'job': w['id'], 'until': w['resume'], 'why': w['error']} if (w := jobs.waiting(p.name)) else None, 'posted': {k: v.get('url', '') for k, v in publish.posted(p).items() if v.get('state') == 'live'}}
     if full:
         md = p / 'metadata.md'
-        info.update(post=auto.card(p) if info['state'] == 'done' else None, sound=voice.about(p), check=doctor.about(p), quiz=quiz.answer(sb or {}), cuts=None if shorts.possible(p) else len(shorts.made(p)), thumbs=thumbs.info(p), dub=dub.about(p), file=paths.final(p).name, look=(looks.looks().get((sb or {}).get('look')) or {}).get('label', ''), request=req, storyboard=sb, qa=read_json(p / 'qa.json'), final=read_json(p / 'final.json'), media=read_json(p / 'media' / 'manifest.json', {}),
+        info.update(series=series.place(p, (read_json(p / 'final.json', {}) or {}).get('sign')), post=auto.card(p) if info['state'] == 'done' else None, sound=voice.about(p), check=doctor.about(p), quiz=quiz.answer(sb or {}), cuts=None if shorts.possible(p) else len(shorts.made(p)), thumbs=thumbs.info(p), dub=dub.about(p), file=paths.final(p).name, look=(looks.looks().get((sb or {}).get('look')) or {}).get('label', ''), request=req, storyboard=sb, qa=read_json(p / 'qa.json'), final=read_json(p / 'final.json'), media=read_json(p / 'media' / 'manifest.json', {}),
                     metadata=md.read_text(encoding='utf-8') if md.exists() else '', custom=[f.stem[5:] for f in (p / 'scene').glob('shot_*.js')] if (p / 'scene').exists() else [])
     return info
 
@@ -91,7 +91,7 @@ def save_storyboard(p, data):
     if len(data['shots']) < 3:
         raise ValueError('a video needs at least three lines')
     sb = schema.normalize(data, style['id'], req['language'], style['captions']['mode'])
-    sb.update({k: old[k] for k in ('format', 'engine', 'shape', 'own', 'wide', 'varied', 'sources', 'ways', *(k for k in ('art', 'thumb', 'hashtags', 'ask') if not sb.get(k))) + (() if sb.get('look') in looks.looks() else ('look',)) if old.get(k)})
+    sb.update({k: old[k] for k in ('format', 'engine', 'shape', 'own', 'wide', 'varied', 'sources', 'ways', *(k for k in ('art', 'thumb', 'hashtags', 'ask', 'also') if not sb.get(k))) + (() if sb.get('look') in looks.looks() else ('look',)) if old.get(k)})
     if old.get('chapters'):                                             # lines were added or removed: a chapter still starts at its own first line
         where = {s['line']: i for i, s in reversed(list(enumerate(sb['shots'])))}; begins = [(c, old['shots'][c['shot']]['line']) for c in old['chapters'] if c['shot'] < len(old['shots'])]
         sb['chapters'] = [{**c, 'shot': where[line]} if c['shot'] >= len(sb['shots']) or sb['shots'][c['shot']]['line'] != line else c for c, line in begins if line in where]
@@ -334,7 +334,12 @@ class H(BaseHTTPRequestHandler):
             if m := re.fullmatch(r'/api/series/([0-9a-f]{8})', path):
                 return self.send(200, {'series': series.change(m[1], **{k: d[k] for k in ('on', 'name', 'parts', 'delete') if k in d})})
             if m := re.fullmatch(r'/api/series/([0-9a-f]{8})/next', path):
-                p = series.start(m[1], mode='auto' if d.get('mode') == 'auto' else 'guided', clips=bool(d.get('clips')), voice=d.get('voice'), opts=d.get('opts') if isinstance(d.get('opts'), dict) else {}); return self.send(200, {'project': p.name, 'job': jobs.add('build', ['build', p.name], p.name)})
+                own = {'mode': 'auto' if d.get('mode') == 'auto' or d.get('all') else 'guided', 'clips': bool(d.get('clips')), 'voice': d.get('voice'), 'opts': d.get('opts') if isinstance(d.get('opts'), dict) else {}}; p = series.start(m[1], **own); first = {'project': p.name, 'job': jobs.add('build', ['build', p.name], p.name)}
+                for _ in range(5 if d.get('all') else 0):                       # the other parts wait in line behind it
+                    if series.upcoming(next(x for x in series.all_() if x['id'] == m[1])) is None:
+                        break
+                    q = series.start(m[1], **own); jobs.add('build', ['build', q.name], q.name)
+                return self.send(200, first)
             if path == '/api/channel/refresh':                                # look now instead of a few times a day
                 learn.refresh(True); viewers.refresh(True); return self.send(200, {'learn': learn.card(), 'viewers': viewers.card()})
             if path == '/api/script_info':

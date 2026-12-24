@@ -178,6 +178,15 @@ def design(kind, w, h, pics, words, number, hot, seed):
     return f'<style>{CSS}body{{width:{w}px;height:{h}px;background:#0b0b0d}}</style>{body}{FIT}'
 
 
+def sticker(p, sb, w, h):
+    """"PART 1/3" on the covers of a series: in the grid of a channel the parts are seen to belong together."""
+    from . import series
+    s = (read_json(p / 'request.json', {}) or {}).get('series')
+    if not s:
+        return ''
+    u = min(w, h) / 720; return f'<div class="a" style="left:{w * .035:.0f}px;top:{h * .045 if w > h else h * .1:.0f}px;background:#ffd21f;color:#0b0b0d;font:800 {58 * u:.0f}px/1 \'Inter Tight\',\'Nirmala UI\';padding:{13 * u:.0f}px {22 * u:.0f}px;border-radius:{12 * u:.0f}px;border:{5 * u:.0f}px solid #0b0b0d;box-shadow:0 {8 * u:.0f}px {24 * u:.0f}px rgba(0,0,0,.5);transform:rotate(-3deg)">{series.number(s, sb.get("language", "en")).upper()}</div>'
+
+
 def draw(pages):
     with tempfile.TemporaryDirectory(prefix='vs_thumb_') as d:
         f = Path(d) / 'job.json'; f.write_text(json.dumps({'kit': str(paths.KIT), 'chrome': chrome_path(), 'pages': pages}), encoding='utf-8')
@@ -218,7 +227,7 @@ def words_for(sb, own=None):
 def make(p: Path, own=None, again=False, judge=True):
     """draws the three covers of a finished video. again: three other designs. own: words typed by the user."""
     sb = read_json(p / 'storyboard.json'); tl = read_json(p / 'timeline.json'); old = info(p); art = sb.get('art') or {}; wide = bool(sb.get('wide')); own = own if own is not None else old.get('own')
-    key = sha([s.get('scene') for s in sb['shots']], sb.get('look'), sb.get('thumb'), own, wide, sb.get('title'))[:16]
+    key = sha([s.get('scene') for s in sb['shots']], sb.get('look'), sb.get('thumb'), own, wide, sb.get('title'), *([x] if (x := sticker(p, sb, 100, 100)) else []))[:16]
     if old.get('key') == key and not again and all((p / i['file']).exists() for i in old.get('items', [])) and old.get('items'):
         return old
     before = 'pictures' not in (sb.get('thumb') or {})                            # a film from before: its words, its own cover photos, and which scenes show the topic
@@ -244,7 +253,7 @@ def make(p: Path, own=None, again=False, judge=True):
             order = pics[i % len(pics):] + pics[:i % len(pics)]
             if k in ('question', 'circle') or k == 'poster' and wide:                          # no sign across a face, no face cut by a ring or a low wide frame
                 order.sort(key=lambda q: q['type'] == 'portrait'); k = {'question': 'face', 'poster': 'frame'}.get(k, k) if order[0]['type'] == 'portrait' else k
-            name = f'thumbs/{sha(key, k, i, rng.random())[:8]}.jpg'; pages.append({'html': design(k, w, h, order, W[i], num, hot[i % len(hot)], rng.randrange(10 ** 6)), 'w': w, 'h': h, 'out': str((p / name).resolve())}); items.append({'file': name, 'design': k, 'words': W[i]})
+            name = f'thumbs/{sha(key, k, i, rng.random())[:8]}.jpg'; pages.append({'html': design(k, w, h, order, W[i], num, hot[i % len(hot)], rng.randrange(10 ** 6)) + sticker(p, sb, w, h), 'w': w, 'h': h, 'out': str((p / name).resolve())}); items.append({'file': name, 'design': k, 'words': W[i]})
         draw(pages)
     best = choose(p, sb, items) if judge else 0
     for f in out.glob('*.jpg'):

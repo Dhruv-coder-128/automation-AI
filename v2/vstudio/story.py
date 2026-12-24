@@ -207,7 +207,7 @@ def clean_scene(sc, fmt, media_query='', own=False, custom=False):
         sc = {}
     t = str(sc.get('type') or '').strip()
     if t in ends.TYPES:                                 # not offered to the AI; it comes from ends.py and only its words can be edited
-        return {'type': t, **{k: schema.clean(sc[k], 90) for k in ('title', 'next') if sc.get(k)}, **({'v': sc['v']} if sc.get('v') in looks.variants()[t] else {})}, []
+        return {'type': t, **{k: schema.clean(sc[k], 90) for k in ('title', 'next', 'over') if sc.get(k)}, **{k: min(9, max(1, int(sc[k]))) for k in ('part', 'of') if str(sc.get(k) or '').isdigit()}, **({'v': sc['v']} if sc.get('v') in looks.variants()[t] else {})}, []
     if t == 'quiz':
         return quiz.scene(sc, looks.variants()[t])
     if t == 'clip':                                      # real film, chosen by clips.py

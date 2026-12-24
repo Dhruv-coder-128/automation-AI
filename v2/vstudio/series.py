@@ -13,6 +13,11 @@ NEXT = {'en': ['Part {k} is coming. Subscribe to {n} so you do not miss it.', 'T
         'hi': ['भाग {k} छूट न जाए, {n} को सब्सक्राइब करें।|भाग {s} छूट न जाए, {n} को सब्सक्राइब करें।', 'इसका जवाब भाग {k} में। {n} को सब्सक्राइब करें।|इसका जवाब भाग {s} में। {n} को सब्सक्राइब करें।'],
         'gu': ['ભાગ {k} ચૂકી ન જાઓ, {n} ને સબ્સ્ક્રાઇબ કરો.|ભાગ {s} ચૂકી ન જાઓ, {n} ને સબ્સ્ક્રાઇબ કરો.', 'આનો જવાબ ભાગ {k} માં. {n} ને સબ્સ્ક્રાઇબ કરો.|આનો જવાબ ભાગ {s} માં. {n} ને સબ્સ્ક્રાઇબ કરો.']}
 
+BACK = {'en': ['Part 1 is on the channel. Subscribe to {n}.', 'Missed the beginning? Part 1 is on {n}. Subscribe.'],
+        'hinglish': ['Shuruaat part 1 mein hai, channel par dekhiye. {n} ko subscribe karein.|शुरुआत पार्ट एक में है, चैनल पर देखिए। {n} को सब्सक्राइब करें।'],
+        'hi': ['शुरुआत भाग 1 में है, चैनल पर देखिए। {n} को सब्सक्राइब करें।|शुरुआत भाग एक में है, चैनल पर देखिए। {n} को सब्सक्राइब करें।'],
+        'gu': ['શરૂઆત ભાગ 1 માં છે, ચેનલ પર જુઓ. {n} ને સબ્સ્ક્રાઇબ કરો.|શરૂઆત ભાગ એક માં છે, ચેનલ પર જુઓ. {n} ને સબ્સ્ક્રાઇબ કરો.']}        # the last part sends people to the first one
+
 
 def all_():
     return read_json(FILE, [])
@@ -141,9 +146,9 @@ def bait(sb, req):
 def outro(req, lang, rng=random):
     """(shown, spoken) sentence for the last card, or None."""
     s = req.get('series')
-    if not s or not s.get('next'):
+    if not s or not s.get('next') and s['part'] < 2:
         return None
-    k = s['part'] + 1; T = rng.choice(NEXT[lang]).split('|'); return tuple(t.replace('{k}', str(k)).replace('{s}', SAY.get({'hinglish': 'hi'}.get(lang, lang), [''] * 9)[k] or str(k)) for t in T)
+    k = s['part'] + 1; T = rng.choice(NEXT[lang] if s.get('next') else BACK[lang]).split('|'); return tuple(t.replace('{k}', str(k)).replace('{s}', SAY.get({'hinglish': 'hi'}.get(lang, lang), [''] * 9)[k] or str(k)) for t in T)
 
 
 def title(t, req, lang):
@@ -151,7 +156,47 @@ def title(t, req, lang):
     s = req.get('series')
     if not s or re.search(r'part\s*\d|भाग|ભાગ', t, re.I):
         return t
-    end = ' | ' + PART[lang].format(k=s['part']); return (t if len(t) + len(end) <= 100 else t[:99 - len(end)].rsplit(' ', 1)[0] + '…') + end
+    end = ' | ' + number(s, lang); return (t if len(t) + len(end) <= 100 else t[:99 - len(end)].rsplit(' ', 1)[0] + '…') + end
+
+
+def number(s, lang):
+    """"Part 1/3": what every viewer has to see, in the video, on its cover, in the title and in the text."""
+    return PART.get(lang, PART['en']).format(k=s['part']) + f'/{s["of"]}'
+
+
+def of(project):
+    """(series, number from 0) a project belongs to, or (None, None)."""
+    return next(((s, i) for s in all_() for i, p in enumerate(s['parts']) if p.get('project') and p['project'] == project), (None, None))
+
+
+def lines(p, req, lang, links=True):
+    """for the text under the video: which part this is, where the others are, and the question of the next one."""
+    from . import publish
+    r = req.get('series')
+    if not r:
+        return []
+    out = [f'{number(r, lang)} · {r["name"]}']; s = next((x for x in all_() if x['id'] == r.get('id')), None)
+    for i, q in enumerate(s['parts'] if s and links else []):
+        y = publish.posted(paths.OUTPUT / q['project']).get('youtube', {}) if q.get('project') and q['project'] != p.name else {}
+        if y.get('state') == 'live' and y.get('url'):
+            out.append(f'{PART.get(lang, PART["en"]).format(k=i + 1)}: {y["url"]}')
+    if r.get('teaser') and not any(x.startswith(PART.get(lang, PART['en']).format(k=r['part'] + 1) + ':') for x in out):
+        out.append(f'{PART.get(lang, PART["en"]).format(k=r["part"] + 1)}: {r["teaser"]}')
+    return out
+
+
+def before(project):
+    """earlier parts that are finished videos: [(number, folder)]."""
+    s, i = of(project)
+    return [(k + 1, q) for k, x in enumerate(s['parts'][:i]) if x.get('project') and paths.final(q := paths.OUTPUT / x['project']).exists()] if s else []
+
+
+def place(p, sign):
+    """for the page of a video."""
+    s, i = of(p.name)
+    if not s:
+        return None
+    n = upcoming(s); return {'id': s['id'], 'name': s['name'], 'part': i + 1, 'next': None if n is None else n + 1, 'sign': bool(sign), 'parts': [{'idea': q['idea'], 'project': q['project'] if (paths.OUTPUT / (q['project'] or '-') / 'request.json').exists() else '', 'ready': bool(q.get('done'))} for q in s['parts']]}
 
 
 def finished(project):

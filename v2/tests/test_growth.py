@@ -1,10 +1,10 @@
 """What makes the channel grow: Shorts out of a film, series, topics from viewers, learning from the statistics, quiz and This vs That."""
-import sys, time, unittest, urllib.parse
+import random, sys, time, unittest, urllib.parse
 from pathlib import Path
 from unittest import mock
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
 from test_channel import Base  # noqa: E402
-from vstudio import auto, ends, formats, learn, looks, paths, pipeline, publish, quiz, schema, series, shorts, story, trending, vault, viewers, voice
+from vstudio import auto, ends, formats, learn, looks, paths, pipeline, publish, quiz, schema, series, shorts, story, thumbs, trending, vault, viewers, voice
 from vstudio.util import read_json, write_json
 
 MORE = ' https://www.googleapis.com/auth/youtube.force-ssl https://www.googleapis.com/auth/yt-analytics.readonly'
@@ -68,12 +68,27 @@ class Growth(Base):
     def test_series_goes_on_part_by_part(self):
         s = self.plan(); series.change(s['id'], on=True, parts=['The curse of Bhangarh fort', 'Kailasa temple cut from one rock', 'The Kuldhara village that vanished']); a = series.start(s['id'], mode='auto'); r = read_json(a / 'request.json')
         self.assertEqual((r['series']['part'], r['series']['next'], r['format'], r['length']), (1, 'Kailasa temple cut from one rock', 'history', 60)); self.assertIn('PART 1 OF 3', series.brief(r)); self.assertIn('Kailasa', series.brief(r)); self.assertIn('PART 1', story.extra(r, 'history')); self.assertIn('an open question', series.brief(r)); t = series.request(self.plan(), 0); sb = series.bait({'language': 'hinglish', 'shots': [{'line': 'Raaz khula.', 'caption_mode': '1-word'}]}, t); z = sb['shots'][-1]; self.assertEqual((z['line'], z['speech'], z['scene']['title'], z['id'], z['caption_mode']), ('Kaun tha woh aadmi?', 'कौन था वह आदमी?', 'Part 2', 's02', '1-word')); self.assertEqual(len(series.bait(sb, t)['shots']), 2); self.assertIn('do not write them', series.brief(t))
-        self.assertEqual(series.unfinished(next(x for x in series.all_() if x['id'] == s['id'])), a); shown, said = series.outro(r, 'hinglish'); self.assertIn('2', shown); self.assertIn('दो', said); self.assertTrue(series.title('Sach kya hai?', r, 'hinglish').endswith('| Part 1')); self.assertLessEqual(len(series.title('a ' * 50, r, 'gu')), 100)
+        self.assertEqual(series.unfinished(next(x for x in series.all_() if x['id'] == s['id'])), a); shown, said = series.outro(r, 'hinglish'); self.assertIn('2', shown); self.assertIn('दो', said); self.assertTrue(series.title('Sach kya hai?', r, 'hinglish').endswith('| Part 1/3')); self.assertLessEqual(len(series.title('a ' * 50, r, 'gu')), 100)
         series.finished(a.name); __import__('shutil').rmtree(a); self.assertEqual(series.upcoming(next(x for x in series.all_() if x['id'] == s['id'])), 1)                          # a deleted video is not made twice
-        series.finished(series.start(s['id']).name); z = read_json(series.start(s['id']) / 'request.json'); self.assertIsNone(series.outro(z, 'en')); self.assertNotIn('last extra sentence', series.brief(z)); series.finished(next(x for x in series.all_() if x['id'] == s['id'])['parts'][2]['project']); self.assertIsNone(series.active())
+        series.finished(series.start(s['id']).name); z = read_json(series.start(s['id']) / 'request.json'); self.assertIn('art 1', series.outro(z, 'en')[0]); self.assertNotIn('last extra sentence', series.brief(z)); series.finished(next(x for x in series.all_() if x['id'] == s['id'])['parts'][2]['project']); self.assertIsNone(series.active())
         with self.assertRaises(ValueError):
             series.start(s['id'])
         [series.change(x['id'], delete=True) for x in series.all_()]; self.assertEqual(series.all_(), [])
+
+    def test_viewers_see_which_part_it_is(self):
+        self.google(); self.meta(); s = self.plan(); sid = s['id']; a, b = [self.project(f'2026-12-2{i}-p-{i:06x}') for i in (3, 4)]
+        L = series.all_(); L[0]['parts'][0].update(project=a.name, done=True); L[0]['parts'][1].update(project=b.name, done=True); series._save(L)
+        for i, p in enumerate((a, b)):
+            write_json(p / 'request.json', {**read_json(p / 'request.json'), **series.request(series.all_()[0], i)})
+        t = publish.texts(a); self.assertIn('Part 1/3 · Bharat ke Rahasya', t['description']); self.assertIn('Part 2: Kaun tha', t['description']); self.assertIn('Part 1/3', t['caption']); self.assertIn('PART 1/3', thumbs.sticker(a, {'language': 'hinglish'}, 1080, 1920)); self.assertEqual(thumbs.sticker(self.project('2026-12-22-x-cccccc'), {}, 1080, 1920), '')
+        self.assertTrue(any('Part 1 of this series' in x for h, x in publish.checks(b) if h)); auto.decide(b, 'approved', 'slot'); auto.decide(a, 'approved', 'slot'); self.assertEqual([p.name for p, _ in auto.queue()], [a.name, b.name]); self.assertFalse(any('Part 1 of this series' in x for h, x in publish.checks(b)))        # clicked in the wrong order, posted in the right one
+        publish.publish(a, ['youtube']); self.assertIn('Part 1: https://www.youtube.com/shorts/vid1', publish.texts(b)['description']); self.assertNotIn('youtube.com/shorts', publish.texts(b)['caption'])
+        self.assertEqual(auto.also(), {}); auto.decide(a, 'approved', 'now', to=['youtube']); self.assertEqual(auto.also(), {a.name: ['instagram']}); auto.decide(a, 'approved', 'now', to=['instagram']); self.assertEqual(auto.missing(a), ['instagram']); publish.publish(a, ['instagram']); self.assertEqual(auto.also(), {}); self.assertEqual(len(self.sites.videos), 1)
+        q = series.place(a, True); self.assertEqual((q['part'], q['next'], q['sign']), (1, 3, True)); self.assertIsNone(series.place(self.project('2026-12-22-y-dddddd'), False))
+
+    def test_a_short_points_to_another_video_of_the_channel(self):
+        self.google(); a = self.project('2026-12-23-a-aaaaaa'); publish.publish(a, ['youtube']); sb = {'language': 'hinglish'}; o = ends.other(sb, random.Random(1)); self.assertEqual(o['id'], 'vid1'); self.assertNotIn('#', o['title']); self.assertIsNone(ends.other({'language': 'gu'}, random.Random(1)))
+        b = self.project('2026-12-24-b-bbbbbb'); write_json(b / 'storyboard.json', {**read_json(b / 'storyboard.json'), 'also': o}); self.assertIn('Ab yeh dekhiye: https://www.youtube.com/shorts/vid1', publish.texts(b)['description']); publish.mark_gone('youtube', ['vid1']); self.assertNotIn('vid1', publish.texts(b)['description'])
 
     def test_series_in_a_playlist(self):
         s = self.plan(); self.google(); r = {'id': s['id'], 'name': s['name']}; self.assertFalse(publish.playlist('v1', r)); self.assertEqual(self.sites.lists, {})

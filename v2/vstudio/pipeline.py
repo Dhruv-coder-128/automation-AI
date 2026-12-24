@@ -299,6 +299,8 @@ def build_video(p: Path, only=None, started=None, check=True):
     info = render.measure(paths.final(p))
     if started:
         info['seconds'] = round(time.time() - started)
+    if read_json(p / 'request.json', {}).get('series'):
+        info['sign'] = True                                  # "Part 1/3" is in the picture
     write_json(p / 'final.json', info); render.trim_cache(p, files); clips.tidy(p); series.finished(p.name)
     shutil.rmtree(p / 'audio' / 'tmp', ignore_errors=True); (p / 'audio' / 'mix.wav').unlink(missing_ok=True)
     if not info['ok']:

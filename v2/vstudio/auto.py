@@ -196,7 +196,22 @@ def taken():
 def queue():
     """approved and not online everywhere: those for right now first, then those that wait for a posting time, oldest first."""
     q = [(p, choice(p)) for p in items()]; q = [(p, c) for p, c in q if c.get('state') == 'approved' and missing(p, c)]
-    return sorted(q, key=lambda x: (x[1].get('how') == 'slot', x[1].get('at', 0)))
+    q.sort(key=lambda x: (x[1].get('how') == 'slot', x[1].get('at', 0))); byname = {p.name: (p, c) for p, c in q}
+    for s in series.all_():                                          # the parts of a series keep their order, whatever was clicked first
+        L = [x['project'] for x in s['parts'] if x.get('project') in byname and byname[x['project']][1].get('how') == 'slot']; at = sorted(i for i, (p, _) in enumerate(q) if p.name in L)
+        for i, n in zip(at, L):
+            q[i] = byname[n]
+    return q
+
+
+def also():
+    """{project: [platforms]}: finished videos that are online on one platform and could go to another connected one as well."""
+    out = {}
+    for f in paths.OUTPUT.glob('*/posted.json'):
+        p = f.parent; d = publish.posted(p)
+        if any(v.get('state') == 'live' for v in d.values()) and finished(p) and not (choice(p).get('state') == 'approved' and missing(p)) and (L := [k for k in vault.connected() if k in publish.fits(p) and d.get(k, {}).get('state') not in ('live', 'gone')]):
+            out[p.name] = L
+    return out
 
 
 def slots_open(s, now, st):
@@ -334,14 +349,14 @@ def card(p, c=None, when=None):
     c = c or choice(p); f = read_json(p / 'final.json', {}); r = read_json(p / 'request.json', {}); t = publish.texts(p); st = paths.final(p)
     show = {k: {a: v.get(a) for a in ('state', 'url', 'error', 'note', 'privacy', 'next', 'live', 'auth', 'pct', 'cover', 'publish_at', 'was')} for k, v in publish.posted(p).items()}
     return {'id': p.name, 'title': t['title'], 'text': t['text'], 'caption': t['caption'], 'description': t['description'], 'english': t.get('english'), 'state': c.get('state', ''), 'how': c.get('how', ''), 'to': c.get('to', []), 'when': when, 'posted': show, 'busy': jobs.busy(p.name), 'duration': f.get('duration'), 'wide': paths.is_wide(p), 'file': st.name, 'thumbs': thumbs.info(p), 'fits': publish.fits(p),
-            'format': r.get('format'), 'auto': r.get('auto', ''), 'mtime': st.stat().st_mtime if st.exists() else 0, 'checks': [{'hard': h, 'text': x} for h, x in publish.checks(p)]}
+            'format': r.get('format'), 'auto': r.get('auto', ''), 'mtime': st.stat().st_mtime if st.exists() else 0, 'can': [k for k in vault.connected() if k in publish.fits(p)], 'checks': [{'hard': h, 'text': x} for h, x in publish.checks(p)]}
 
 
 def overview():
     now = datetime.datetime.now(); day = now.date().isoformat(); s = settings(); st = day_state(day); q = queue(); wait = [p for p in items() if choice(p).get('state') == 'waiting']
     slot = [(p, c) for p, c in q if c.get('how') == 'slot' and not any(v.get('tries') for v in publish.posted(p).values())]; when = dict(zip([p.name for p, _ in slot], plan_times(s, now, [c for _, c in slot])))
     run = next((j for j in jobs.recent(20) if j['status'] == 'running' and j['kind'] in ('daily', 'build') and j['id'] in st['jobs']), None); made = len([p for p in mine(day) if finished(p)])
-    return {'settings': s, 'learn': learn.card(), 'viewers': viewers.card(), 'series': next(({'name': x['name'], 'part': (series.upcoming(x) or 0) + 1, 'of': len(x['parts'])} for x in [series.active()] if x), None), 'accounts': vault.info(), 'waiting': [card(p) for p in wait], 'no_cover': [f.parent.name for f in paths.OUTPUT.glob('*/posted.json') if (y := read_json(f, {}).get('youtube', {})).get('state') == 'live' and y.get('cover') != 'set'], 'queue': [card(p, c, when.get(p.name)) for p, c in q], 'history': publish.history()[-60:][::-1], 'error': last_error, 'with_windows': with_windows(), 'can_start': _startup() is not None,
+    return {'settings': s, 'learn': learn.card(), 'viewers': viewers.card(), 'series': next(({'name': x['name'], 'part': (series.upcoming(x) or 0) + 1, 'of': len(x['parts'])} for x in [series.active()] if x), None), 'accounts': vault.info(), 'waiting': [card(p) for p in wait], 'no_cover': [f.parent.name for f in paths.OUTPUT.glob('*/posted.json') if (y := read_json(f, {}).get('youtube', {})).get('state') == 'live' and y.get('cover') != 'set'], 'queue': [card(p, c, when.get(p.name)) for p, c in q], 'history': publish.history()[-60:][::-1], 'also': also(), 'error': last_error, 'with_windows': with_windows(), 'can_start': _startup() is not None,
             'today': {'disk': disk_full(), 'voice': voice_wait(s) if made < s['count'] and not run else 0, 'made': made, 'runs': st['runs'], 'stopped': st['stopped'], 'job': {'id': run['id'], 'pct': run['pct'], 'stage': run['stage'], 'project': run['project']} if run else None,
                       'next': st['next'] if st['runs'] and made < s['count'] and st['runs'] < 5 else 0, 'gave_up': st['runs'] >= 5 and made < s['count'] and not run, 'shelf': made < s['count'] and shelf_full(s)}}
 

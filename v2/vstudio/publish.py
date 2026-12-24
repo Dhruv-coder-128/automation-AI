@@ -286,12 +286,15 @@ def texts(p: Path):
     tags = hashtags(sb, '' if wide else 'shorts'); ask = clean(sb.get('ask'), 160)
     if more and wide and sb.get('hashtags'):                  # below a film an address can be tapped: it opens the channel with the subscribe question
         more = f'{MORE.get(lang, MORE["en"])}: https://www.youtube.com/{at}?sub_confirmation=1'
-    from . import shorts
-    film = shorts.film_link(read_json(p / 'request.json', {})); more = '\n'.join(x for x in (ask, film and f'{FILM.get(lang, FILM["en"])}: {film}', more) if x)
+    from . import ends, series, shorts
+    film = shorts.film_link(read_json(p / 'request.json', {})); also = sb.get('also') or {}; part = series.lines(p, read_json(p / 'request.json', {}), lang)
+    if also and not any(e.get('id') == also.get('id') and not e.get('gone') for e in history()):
+        also = {}
+    more = '\n'.join(x for x in (*part, ask, also and f'{ends.NEXT.get(lang, ends.NEXT["en"])}: {also["url"]}', film and f'{FILM.get(lang, FILM["en"])}: {film}', more) if x)
     def body(first, more):
         rest = '\n\n'.join(x for x in ('\n'.join(ch), more) if x); end = ' '.join(tags); room = 4850 - len(clean_lines(first, 1500)) - len(rest) - len(end)
         return '\n\n'.join(x for x in (clean_lines(first, 1500), rest, clean(who, max(0, room)), end) if x)
-    cap = '\n\n'.join(x for x in (clean_lines(text, 1200), clean(who, 800), ' '.join(hashtags(sb, 'reels'))) if x)
+    cap = '\n\n'.join(x for x in (clean_lines(text, 1200), '\n'.join(series.lines(p, read_json(p / 'request.json', {}), lang, False)), clean(who, 800), ' '.join(hashtags(sb, 'reels'))) if x)
     used, keep = 0, []
     for t in dict.fromkeys(clean(str(t).lstrip('#'), 60) for t in sb.get('tags') or []):      # YouTube: all tags together at most 500 characters, those with spaces count two more
         used += len(t) + 3
@@ -344,7 +347,7 @@ def chapters(p: Path):
 
 def checks(p: Path):
     """[(blocks, sentence)]: what somebody should know before this video goes out. Full auto posts only videos without a blocking line."""
-    from . import doctor
+    from . import doctor, series
     f = read_json(p / 'final.json', {}); qa = read_json(p / 'qa.json', {}); s = voice.about(p); out = []
     if not paths.final(p).exists() or not f:
         return [(True, 'The video is not finished.')]
@@ -364,6 +367,9 @@ def checks(p: Path):
         out.append((True, 'Longer than 3 minutes: YouTube will not treat it as a Short.'))
     if s['voice'] and not s['voice'].startswith(('Gemini', 'your')):
         out.append((True, 'Not read by the Google voice. Open the video and press Record it with the best voice.'))
+    for k, q in series.before(p.name):                                          # the parts of a series go out in their order
+        if not any(v.get('state') == 'live' for v in posted(q).values()) and read_json(q / 'publish.json', {}).get('state') != 'approved':
+            out.append((True, f'Part {k} of this series is not online yet. Upload it first, so that viewers can follow the story.')); break
     c = doctor.about(p)
     if c and c['left']:
         out.append((True, f'The last check found something it could not repair: {c["left"][0][:110]}'))

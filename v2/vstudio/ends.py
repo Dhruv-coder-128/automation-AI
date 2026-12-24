@@ -2,7 +2,7 @@
 the viewer), and every film ends with the card of the channel. Both are ordinary shots with a spoken sentence, so voice, subtitles, timing,
 checks and the script page treat them like all others; the pictures are engine/kit/variants_brand.js. Only new storyboards get them:
 a video that was made without them is never changed."""
-import random, re
+import random, re, time
 from . import cta, looks, script, options
 from .util import log
 
@@ -30,6 +30,10 @@ LONG = {
                  ('Aapko sabse zyada kis baat ne chaunkaya? Comment mein bataiye, aur {n} ko subscribe kar lijiye.', 'आपको सबसे ज़्यादा किस बात ने चौंकाया? कमेंट में बताइए, और {n} को सब्सक्राइब कर लीजिए।'), ('Toh yeh thi poori kahani. {n} ko subscribe karein, milte hain agli kahani mein.', 'तो यह थी पूरी कहानी। {n} को सब्सक्राइब करें, मिलते हैं अगली कहानी में।')],
     'hi': [('कहानी पसंद आई हो, तो {n} को सब्सक्राइब कर लीजिए। अगली कहानी यहीं आपका इंतज़ार कर रही है।',), ('आपको सबसे ज़्यादा किस बात ने चौंकाया? कमेंट में बताइए, और {n} को सब्सक्राइब कर लीजिए।',), ('तो यह थी पूरी कहानी। {n} को सब्सक्राइब करें, मिलते हैं अगली कहानी में।',)],
     'gu': [('વાત ગમી હોય, તો {n} ને સબ્સ્ક્રાઇબ કરી લો. આગળની વાત અહીં જ તમારી રાહ જોઈ રહી છે.',), ('તમને સૌથી વધુ કઈ વાતે ચોંકાવ્યા? કમેન્ટમાં લખો, અને {n} ને સબ્સ્ક્રાઇબ કરી લો.',), ('તો આ હતી આખી વાત. {n} ને સબ્સ્ક્રાઇબ કરો, મળીએ આગળની વાતમાં.',)]}
+ALSO = {        # a Short ends with the title of another video that is really on the channel: an open question pulls more than "subscribe" alone
+    'en': [('This one is on the channel too. Subscribe to {n}.',)], 'hinglish': [('Ab yeh bhi dekhiye, aur {n} ko subscribe karein.', 'अब यह भी देखिए, और {n} को सब्सक्राइब करें।')],
+    'hi': [('अब यह भी देखिए, और {n} को सब्सक्राइब करें।',)], 'gu': [('હવે આ પણ જુઓ, અને {n} ને સબ્સ્ક્રાઇબ કરો.',)]}
+OVER = {'en': 'Also on the channel', 'hinglish': 'Channel par yeh bhi hai', 'hi': 'चैनल पर यह भी है', 'gu': 'ચેનલ પર આ પણ છે'}
 NEXT = {'en': 'Watch this next', 'hinglish': 'Ab yeh dekhiye', 'hi': 'अब यह देखिए', 'gu': 'હવે આ જુઓ'}
 ASKS = re.compile(r'subscrib|सब्सक्राइब|સબ્સ્ક્રાઇબ|follow (us|me|for|the)|फ़?ॉलो|ફોલો', re.I)
 
@@ -55,6 +59,17 @@ def _shot(kind, pair, name, lang, params, rng):
             'sfx': [{'name': 'whoosh', 'at': 0.0}], 'transition': 'cut', 'media_query': '', 'scene': {'type': kind, **params}, **({'speech': say} if say != line else {})}
 
 
+def other(sb, rng):
+    """another video of the channel in the same language, the well-liked ones first: {'title', 'url', 'id'} or None."""
+    from . import paths, publish
+    from .util import read_json
+    L = [e for e in publish.history() if e['platform'] == 'youtube' and not e.get('gone') and e.get('at', 0) <= time.time() and (read_json(paths.OUTPUT / str(e.get('project')) / 'storyboard.json', {}) or {}).get('language') == sb.get('language')][-20:]
+    L = [e for e in L if not re.search(r'part\s*\d|भाग|ભાગ', e['title'], re.I)]
+    if not L:
+        return None
+    e = rng.choices(L, [1 + (x.get('views') or 0) for x in L])[0]; return {'title': re.sub(r'\s*#\S+', '', e['title']).strip()[:90], 'url': e['url'], 'id': e['id']}
+
+
 def add(sb, rng=None, req=None):
     """puts the cards into a new storyboard (before looks.assign, which chooses their stagings)."""
     on, name = wanted(); shots = sb['shots']
@@ -76,7 +91,15 @@ def add(sb, rng=None, req=None):
     if not ASKS.search(' '.join(s['line'] for s in shots[-4:])):
         from . import series
         fmt = sb.get('format') if sb.get('format') in cta.WORDS['en'] else 'history'
-        shots.append(_shot('outro', series.outro(req or {}, lang, rng) or rng.choice((LONG if wide else SHORT)[lang]), name, lang, {'title': rng.choice(cta.WORDS[lang][fmt]), **({'next': NEXT[lang]} if wide else {})}, rng))
+        told = series.outro(req or {}, lang, rng); s = (req or {}).get('series'); also = None if told else other(sb, rng)
+        if also:
+            sb['also'] = also
+        card = {'title': rng.choice(cta.WORDS[lang][fmt]), **({'next': NEXT[lang]} if wide else {})}
+        if also and not wide:
+            card = {'title': also['title'], 'over': OVER[lang]}
+        if told:
+            card = {'title': s['name'][:60], 'part': s['part'], 'of': s['of'], **({'next': NEXT[lang]} if wide else {})}
+        shots.append(_shot('outro', told or rng.choice((LONG if wide else ALSO if also else SHORT)[lang]), name, lang, card, rng))
     for i, s in enumerate(shots):
         s['id'] = f's{i + 1:02d}'
     return sb

@@ -123,16 +123,34 @@ def _pages(sb, n, folder, name, logo):
     return pages
 
 
+SIGN = 5.0                           # seconds the name of the series stands beside "Part 1/3"
+
+
+def _signs(sb, folder):
+    """the sign of a series at the top of the picture: "Part 1/3" for the whole film, with the name of the series in the first seconds."""
+    from . import series
+    s, d, lang = sb['series'], design(sb), sb.get('language', 'en'); esc = lambda t: str(t).replace('&', '&amp;').replace('<', '&lt;'); n = esc(series.number(s, lang)); out = []
+    for k, more in (('big', f'<span class="n">{esc(s["name"])}</span>'), ('small', '')):
+        out.append({'html': f"""<style>@font-face{{font-family:I;src:url(/fonts/inter-tight-latin-800-normal.woff2)}}*{{margin:0;box-sizing:border-box}}html,body{{background:transparent}}
+body{{width:1000px;height:84px;display:flex;align-items:center;justify-content:center;font-family:I,'Nirmala UI',sans-serif}}div{{display:flex;height:64px;border-radius:14px;overflow:hidden;background:#10131c;box-shadow:0 3px 14px rgba(0,0,0,.45);max-width:960px}}
+span{{display:flex;align-items:center;padding:0 24px;white-space:nowrap;font-weight:800;font-size:38px}}.k{{background:{d['acc']};color:{d['on']}}}.n{{color:#fff;font-weight:700;font-size:33px}}</style><div><span class="k">{n}</span>{more}</div>
+<script>window.ready=()=>{{const n=document.querySelector('.n');let z=33;while(n&&document.querySelector('div').scrollWidth>960&&z>18)n.style.fontSize=--z+'px'}}</script>""", 'w': 1000, 'h': 84, 'clear': True, 'out': str(folder / f'sign_{k}.png')})
+    return out
+
+
 def layers(sb, tl, files, folder: Path):
     """(more ffmpeg inputs, filter graph from [base] to [v]) for the final assembly, or ([], ''). Never stops a film: without the drawing it is finished plain."""
     w, h = (1920, 1080) if sb.get('wide') else (1080, 1920); want = wanted(); name, logo = channel(); at = moments(sb, tl) if want['ask'] else []; mark = logo if want['logo'] else None
-    if not at and not mark:
+    sign = sb.get('series') if (sb.get('series') or {}).get('of') else None
+    if not at and not mark and not sign:
         return [], ''
     try:
         pages = _pages(sb, len(at), folder, name, logo) if at else []
         if mark:
             z = 84; src = base64.b64encode(mark.read_bytes()).decode()
             pages.append({'html': f'<style>*{{margin:0}}html,body{{background:transparent}}img{{display:block;width:{z - 8}px;height:{z - 8}px;margin:4px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.5),0 1px 5px rgba(0,0,0,.45)}}</style><img src="data:image/png;base64,{src}"><script>window.ready=()=>document.images[0].decode()</script>', 'w': z, 'h': z, 'clear': True, 'out': str(folder / 'mark.png')})
+        if sign:
+            pages += _signs(sb, folder)
         job = folder / 'cta.json'; job.write_text(json.dumps({'kit': str(paths.KIT), 'chrome': chrome_path(), 'pages': pages}), encoding='utf-8')
         for again in (1, 0):                                  # on a very busy PC the browser may fail to start once
             try:
@@ -144,6 +162,10 @@ def layers(sb, tl, files, folder: Path):
         if mark:                                              # Shorts: right of the area that holds writing, above the buttons of the app; films: the upper right corner
             x, y = (w - 84 - 30, 30) if sb.get('wide') else (w - 84 - 6, 236)
             ins += ['-i', folder / 'mark.png']; graph.append(f'[{k}:v]{rgb},colorchannelmixer=aa=.62[m];[{last}][m]overlay={x}:{y}[o{k}]'); last = f'o{k}'; k += 1
+        if sign:                                              # the last card has its own row of parts
+            end = next((t['start'] for s, t in zip(sb['shots'], tl['shots']) if (s.get('scene') or {}).get('type') == 'outro' and s['scene'].get('of')), tl['duration'] + 1); y = 24 if sb.get('wide') else 70
+            for name_, a, b in (('big', 0, SIGN), ('small', SIGN, end)):
+                ins += ['-i', folder / f'sign_{name_}.png']; graph.append(f"[{k}:v]{rgb}[s{k}];[{last}][s{k}]overlay=(W-w)/2:{y}:enable='gte(t,{a})*lt(t,{b:.3f})'[o{k}]"); last = f'o{k}'; k += 1
         for i, t in enumerate(at):
             spots = [(x, y, c) for x, y, c in ([(560, 420, 0), (560, 560, .004), (560, 260, .01), (90, 420, .008), (1030, 420, .008)] if sb.get('wide') else [(140, 640, .006), (140, 760, 0), (140, 880, .002), (140, 980, .008), (140, 520, .012)])]
             x, y = _quiet(files, tl, t, spots, (w, h)); log(f'like and subscribe at {t:.1f}s', 'audio')
