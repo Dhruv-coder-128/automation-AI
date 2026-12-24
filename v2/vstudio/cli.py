@@ -25,8 +25,9 @@ def parser():
     d = sub.add_parser('daily', help='make N unique videos, hands off')
     d.add_argument('--count', type=int, default=3); d.add_argument('--language', default='en', choices=['en', 'hi', 'gu', 'hinglish'])
     d.add_argument('--length', type=int, default=60); d.add_argument('--style', action='append', choices=styles.ids())
-    d.add_argument('--format', action='append', choices=list(formats.PRO), help='only these kinds (repeatable)'); d.add_argument('--day', help='set by auto mode'); d.add_argument('--long', type=int, default=0, help='how many of them are 16:9 films'); d.add_argument('--long-length', type=int, default=480); d.add_argument('--clips', action='store_true', help='real film clips from free archives')
-    u = sub.add_parser('publish', help='upload a finished video'); u.add_argument('project'); u.add_argument('--to', action='append', choices=['youtube', 'instagram']); u.add_argument('--privacy', default='public', choices=['public', 'unlisted', 'private'])
+    d.add_argument('--format', action='append', choices=list(formats.PRO), help='only these kinds (repeatable)'); d.add_argument('--day', help='set by auto mode'); d.add_argument('--long', type=int, default=0, help='how many of them are 16:9 films'); d.add_argument('--long-length', type=int, default=480); d.add_argument('--cuts', type=int, default=0, help='how many of the Shorts are cut from the long film'); d.add_argument('--clips', action='store_true', help='real film clips from free archives')
+    u = sub.add_parser('publish', help='upload a finished video'); u.add_argument('project'); u.add_argument('--to', action='append', choices=['youtube', 'instagram']); u.add_argument('--at', type=float, default=0); u.add_argument('--privacy', default='public', choices=['public', 'unlisted', 'private'])
+    h = sub.add_parser('shorts', help='cut Shorts out of a finished long film'); h.add_argument('project'); h.add_argument('--count', type=int, default=2)
     t = sub.add_parser('trending', help='collect live trends and plan today\'s ideas'); t.add_argument('--refresh', action='store_true')
     c = sub.add_parser('clean'); c.add_argument('--all', action='store_true')
     return ap
@@ -51,7 +52,7 @@ def main(argv=None):
             from . import trending
             print(json.dumps(trending.refresh() if a.refresh else trending.load(True), ensure_ascii=False, indent=1)); return
         if a.cmd == 'daily':
-            pipeline.daily(max(1, min(10, a.count)), a.language, a.length, a.style, a.format or (), a.day, a.long, a.long_length, a.clips); return
+            pipeline.daily(max(1, min(10, a.count)), a.language, a.length, a.style, a.format or (), a.day, a.long, a.long_length, a.clips, a.cuts); return
         if a.cmd == 'clean':
             log(pipeline.clean_cache(), 'clean'); return
         p = pipeline.project_dir(a.project)
@@ -62,7 +63,12 @@ def main(argv=None):
                     thumbs.make(p)
                 except Exception as e:
                     log(f'no thumbnail drawn ({str(e)[:140]})', 'thumbs', 'warn')
-            publish.english(p, make=True); publish.publish(p, a.to, a.privacy)
+            publish.english(p, make=True); publish.publish(p, a.to, a.privacy, a.at)
+        elif a.cmd == 'shorts':
+            from . import shorts
+            for q in shorts.cut(p, a.count):
+                jobs.add('build', ['build', q.name, '--auto'], q.name)
+            log('the Shorts are being built one after the other', 'result', project=p.name, pct=100)
         elif a.cmd == 'plan':
             pipeline.plan(p, a.force)
         elif a.cmd == 'voice':

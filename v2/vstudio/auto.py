@@ -2,11 +2,11 @@
 Runs inside the studio (tick every 15 s). Everything is on disk, so a closed window or a restart continues where it stopped."""
 import datetime, os, shutil, threading, time, webbrowser
 from pathlib import Path
-from . import config, director, formats, jobs, paths, pipeline, publish, vault, voice, voice_gemini, thumbs
+from . import config, director, formats, jobs, learn, paths, pipeline, publish, series, vault, viewers, voice, voice_gemini, thumbs
 from .util import read_json, write_json
 
 SETTINGS, DAYS = paths.DATA / 'auto.json', paths.DATA / 'auto_days.json'
-DEFAULT = {'mode': 'off', 'count': 3, 'language': 'hinglish', 'length': 45, 'long': 1, 'long_length': 480, 'formats': [], 'start': '08:00', 'times': ['12:30', '17:30', '20:30'], 'youtube': True, 'instagram': True, 'privacy': 'public', 'keep': 0, 'open': True, 'logo': True, 'ask': True, 'ends': True, 'clips': False}
+DEFAULT = {'ahead': True, 'opts': {}, 'mode': 'off', 'count': 3, 'language': 'hinglish', 'length': 45, 'long': 1, 'long_length': 480, 'formats': [], 'start': '08:00', 'times': ['12:30', '17:30', '20:30'], 'youtube': True, 'instagram': True, 'privacy': 'public', 'keep': 0, 'open': True, 'logo': True, 'ask': True, 'ends': True, 'clips': False, 'cuts': 1, 'learn': True, 'comments': True}
 GAP = 30 * 60                                                 # full auto never posts two videos closer together than this
 _lock = threading.RLock()
 page_seen = 0.0                                               # last time an open page asked for something
@@ -43,6 +43,8 @@ def save(d):
             s['long_length'] = int(d['long_length'])
         if 'long' in d:
             s['long'] = max(0, int(d['long']))
+        if 'cuts' in d:
+            s['cuts'] = min(2, max(0, int(d['cuts'])))
         s['long'] = min(s['long'], s['count'], 2)                  # of the videos of a day, not on top of them
         if isinstance(d.get('formats'), list):
             s['formats'] = [f for f in formats.PRO if f in d['formats']]
@@ -52,9 +54,12 @@ def save(d):
             s['times'] = t[:8]
         elif s['count'] != old['count']:
             s['times'] = times_for(s['count'])
-        for k in ('youtube', 'instagram', 'open', 'logo', 'ask', 'ends', 'clips'):
+        for k in ('youtube', 'instagram', 'open', 'logo', 'ask', 'ends', 'clips', 'learn', 'comments', 'ahead'):
             if isinstance(d.get(k), bool):
                 s[k] = d[k]
+        if isinstance(d.get('opts'), dict):
+            from . import options
+            s['opts'] = options.clean(d['opts'])
         if d.get('privacy') in ('public', 'unlisted', 'private'):
             s['privacy'] = d['privacy']
         if d.get('keep') in (0, 7, 30, '0', '7', '30'):
@@ -123,7 +128,7 @@ def make(s, now, day):
         if left > 0 and st['runs'] < 5 and time.time() > st['next'] and not shelf_full(s):
             st['runs'] += 1; st['next'] = time.time() + 1800                          # a failed round (AI limit, no internet) is tried again half an hour later
             long = max(0, min(left, s['long'] - sum(paths.is_wide(paths.OUTPUT / n) for n in st['made'])))
-            args = ['daily', '--count', str(left), '--long', str(long), '--long-length', str(s['long_length']), '--language', s['language'], '--length', str(s['length']), '--day', day, *(['--clips'] if s['clips'] else [])]
+            args = ['daily', '--count', str(left), '--long', str(long), '--long-length', str(s['long_length']), '--language', s['language'], '--length', str(s['length']), '--day', day, *(['--clips'] if s['clips'] else []), *(['--cuts', str(s['cuts'])] if s['cuts'] and long else [])]
             for f in s['formats']:
                 args += ['--format', f]
             st['jobs'].append(jobs.add('daily', args))
@@ -148,7 +153,7 @@ def decide(p, state, how='now', **own):
         c['how'] = how; c['to'] = [k for k in own.get('to') or targets() if k in publish.fits(p)]
         if not c['to']:
             raise ValueError('long 16:9 films go to YouTube only: connect YouTube first' if paths.is_wide(p) else 'connect YouTube or Instagram first')
-        d = publish.posted(p); fresh = {k: ({**v, 'tries': 0, 'next': 0, 'state': 'new'} if v.get('state') == 'failed' else v) for k, v in d.items()}
+        d = publish.posted(p); fresh = {k: ({**v, 'tries': 0, 'next': 0, 'state': 'new'} if v.get('state') == 'failed' else v) for k, v in d.items() if v.get('state') != 'gone' or k not in c['to']}
         if fresh != d:
             write_json(p / 'posted.json', fresh)
     write_json(p / 'publish.json', c); return c
@@ -180,7 +185,12 @@ def items():
 
 
 def missing(p, c=None):
-    d = publish.posted(p); return [k for k in (c or choice(p)).get('to', []) if d.get(k, {}).get('state') != 'live']
+    d = publish.posted(p); return [k for k in (c or choice(p)).get('to', []) if d.get(k, {}).get('state') not in ('live', 'gone')]
+
+
+def taken():
+    """posting times that belong to videos YouTube already has and makes public by itself."""
+    return [t for p in items() if (t := publish.posted(p).get('youtube', {}).get('publish_at'))]
 
 
 def queue():
@@ -190,7 +200,7 @@ def queue():
 
 
 def slots_open(s, now, st):
-    return sum(t <= now.strftime('%H:%M') for t in s['times']) - st['slots']
+    return sum(t <= now.strftime('%H:%M') for t in s['times']) - st['slots'] - sum(datetime.datetime.fromtimestamp(t).date() == now.date() and t <= now.timestamp() for t in taken())
 
 
 def may_catch_up(c, s, now):
@@ -200,9 +210,9 @@ def may_catch_up(c, s, now):
 
 def plan_times(s, now, cards):
     """when the videos of the queue go out, in their order."""
-    st = day_state(now.date().isoformat()); late = max(0, slots_open(s, now, st)); at = max(now.timestamp(), st['last_post'] + GAP); clock = now.strftime('%H:%M'); out = []; coming = []; d = now.date()
+    st = day_state(now.date().isoformat()); late = max(0, slots_open(s, now, st)); at = max(now.timestamp(), st['last_post'] + GAP); clock = now.strftime('%H:%M'); out = []; coming = []; d = now.date(); full = taken()
     while len(coming) < len(cards):
-        coming += [datetime.datetime.combine(d, datetime.time.fromisoformat(t)).timestamp() for t in s['times'] if d > now.date() or t > clock]; d += datetime.timedelta(days=1)
+        coming += [datetime.datetime.combine(d, datetime.time.fromisoformat(t)).timestamp() for t in s['times'] if (d > now.date() or t > clock) and not any(abs(datetime.datetime.combine(d, datetime.time.fromisoformat(t)).timestamp() - x) < 60 for x in full)]; d += datetime.timedelta(days=1)
     for c in cards:
         if late and may_catch_up(c, s, now):
             out.append(at); at += GAP; late -= 1
@@ -214,14 +224,22 @@ def plan_times(s, now, cards):
 def post(s, now, day):
     if jobs.posting():
         return
-    st = day_state(day)
-    for p, c in queue():
+    st = day_state(day); q = queue(); fresh = [(p, c) for p, c in q if c.get('how') == 'slot' and not any(v.get('tries') for v in publish.posted(p).values())]; when = dict(zip([p.name for p, _ in fresh], plan_times(s, now, [c for _, c in fresh])))
+    for p, c in q:
         if jobs.busy(p.name):
             continue
         d = publish.posted(p); todo = missing(p, c); begun = any(d.get(k, {}).get('tries') for k in c['to'])
         due = [k for k in todo if vault.ready(k) and (d.get(k, {}).get('state') != 'failed' or 0 < d[k].get('next', 0) <= time.time())]
         if not due or time.time() - st['asked'].get(p.name, [0])[0] < 600 and st['asked'][p.name][1] == c.get('at'):      # a job that died at once is not started again every few seconds
             continue
+        yt = d.get('youtube', {}); aim = yt.get('aim') or 0; soon = time.time() + 900
+        if yt.get('publish_at', 0) > time.time():                   # Instagram has no such timer: it follows when YouTube shows the video
+            due = [k for k in due if k != 'instagram']
+            if not due:
+                continue
+        if c.get('how') == 'slot' and s['ahead'] and s['privacy'] == 'public' and 'youtube' in due and (aim if begun else when.get(p.name, 0)) > soon:
+            st['asked'][p.name] = [time.time(), c.get('at')]; _keep(day, st)
+            jobs.add('publish', ['publish', p.name, '--privacy', 'public', '--to', 'youtube', '--at', str(int(aim if begun else when[p.name]))], p.name); return
         if c.get('how') == 'slot' and not begun:
             if slots_open(s, now, st) <= 0 or time.time() - st['last_post'] < GAP or not may_catch_up(c, s, now):
                 continue
@@ -261,7 +279,17 @@ def tick(now=None):
     with _lock:
         make(s, now, day); collect(s, day); post(s, now, day); tell(s, day); tidy(s)
     if vault.connected() and time.time() - _numbers > 4 * 3600 and not jobs.posting():
-        _numbers = time.time(); threading.Thread(target=publish.refresh_numbers, daemon=True).start()
+        _numbers = time.time(); threading.Thread(target=numbers, daemon=True).start()
+
+
+def numbers():
+    """followers and views, then what the viewers watched and wrote. Each looks at the clock itself."""
+    publish.refresh_numbers()
+    for part in (learn, viewers):
+        try:
+            part.refresh()
+        except Exception as e:                                  # statistics are never worth a crash
+            print(f'{part.__name__}: {type(e).__name__} {e}'[:200], flush=True)
 
 
 last_error = ''
@@ -304,7 +332,7 @@ def with_windows(on=None):
 # ---------------------------------------------------------------- for the page
 def card(p, c=None, when=None):
     c = c or choice(p); f = read_json(p / 'final.json', {}); r = read_json(p / 'request.json', {}); t = publish.texts(p); st = paths.final(p)
-    show = {k: {a: v.get(a) for a in ('state', 'url', 'error', 'note', 'privacy', 'next', 'live', 'auth', 'pct', 'cover')} for k, v in publish.posted(p).items()}
+    show = {k: {a: v.get(a) for a in ('state', 'url', 'error', 'note', 'privacy', 'next', 'live', 'auth', 'pct', 'cover', 'publish_at', 'was')} for k, v in publish.posted(p).items()}
     return {'id': p.name, 'title': t['title'], 'text': t['text'], 'caption': t['caption'], 'description': t['description'], 'english': t.get('english'), 'state': c.get('state', ''), 'how': c.get('how', ''), 'to': c.get('to', []), 'when': when, 'posted': show, 'busy': jobs.busy(p.name), 'duration': f.get('duration'), 'wide': paths.is_wide(p), 'file': st.name, 'thumbs': thumbs.info(p), 'fits': publish.fits(p),
             'format': r.get('format'), 'auto': r.get('auto', ''), 'mtime': st.stat().st_mtime if st.exists() else 0, 'checks': [{'hard': h, 'text': x} for h, x in publish.checks(p)]}
 
@@ -313,7 +341,7 @@ def overview():
     now = datetime.datetime.now(); day = now.date().isoformat(); s = settings(); st = day_state(day); q = queue(); wait = [p for p in items() if choice(p).get('state') == 'waiting']
     slot = [(p, c) for p, c in q if c.get('how') == 'slot' and not any(v.get('tries') for v in publish.posted(p).values())]; when = dict(zip([p.name for p, _ in slot], plan_times(s, now, [c for _, c in slot])))
     run = next((j for j in jobs.recent(20) if j['status'] == 'running' and j['kind'] in ('daily', 'build') and j['id'] in st['jobs']), None); made = len([p for p in mine(day) if finished(p)])
-    return {'settings': s, 'accounts': vault.info(), 'waiting': [card(p) for p in wait], 'no_cover': [f.parent.name for f in paths.OUTPUT.glob('*/posted.json') if (y := read_json(f, {}).get('youtube', {})).get('state') == 'live' and y.get('cover') != 'set'], 'queue': [card(p, c, when.get(p.name)) for p, c in q], 'history': publish.history()[-60:][::-1], 'error': last_error, 'with_windows': with_windows(), 'can_start': _startup() is not None,
+    return {'settings': s, 'learn': learn.card(), 'viewers': viewers.card(), 'series': next(({'name': x['name'], 'part': (series.upcoming(x) or 0) + 1, 'of': len(x['parts'])} for x in [series.active()] if x), None), 'accounts': vault.info(), 'waiting': [card(p) for p in wait], 'no_cover': [f.parent.name for f in paths.OUTPUT.glob('*/posted.json') if (y := read_json(f, {}).get('youtube', {})).get('state') == 'live' and y.get('cover') != 'set'], 'queue': [card(p, c, when.get(p.name)) for p, c in q], 'history': publish.history()[-60:][::-1], 'error': last_error, 'with_windows': with_windows(), 'can_start': _startup() is not None,
             'today': {'disk': disk_full(), 'voice': voice_wait(s) if made < s['count'] and not run else 0, 'made': made, 'runs': st['runs'], 'stopped': st['stopped'], 'job': {'id': run['id'], 'pct': run['pct'], 'stage': run['stage'], 'project': run['project']} if run else None,
                       'next': st['next'] if st['runs'] and made < s['count'] and st['runs'] < 5 else 0, 'gave_up': st['runs'] >= 5 and made < s['count'] and not run, 'shelf': made < s['count'] and shelf_full(s)}}
 

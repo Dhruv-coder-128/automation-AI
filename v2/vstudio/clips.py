@@ -10,6 +10,7 @@ from . import ends, llm, media, schema
 from .util import log, read_json, run, write_json
 
 FPS, SECONDS = 24, 9.0
+HAVE = {}                                      # films fetched for the video in work, so that a long one can serve several sentences
 SLOTS = threading.Semaphore(1)                 # Wikimedia answers "too many requests" to more
 TAG = {'en': 'File footage', 'hinglish': 'File footage', 'hi': 'फ़ाइल फ़ुटेज', 'gu': 'ફાઇલ ફૂટેજ'}          # as on TV news: a real film, not claimed to be the very moment
 FILM = re.compile(r'\.(webm|ogv|mpe?g|mp4|mov)$', re.I); BAD = re.compile(r'pronunciation|\blecture|webinar|interview|podcast|\btalk\b|conference|tutorial|screencast|\btrailer|sign language|wikimania|wikipedia|animation|simulation|gameplay|timelapse of edit', re.I)
@@ -31,9 +32,9 @@ def _commons(titles):
         j = _ask(COMMONS + urllib.parse.urlencode({'action': 'query', 'format': 'json', 'titles': '|'.join(titles[n:n + 40]), 'prop': 'videoinfo', 'viprop': 'url|size|extmetadata|derivatives'}))
         for p in (j.get('query', {}).get('pages') or {}).values():
             v = (p.get('videoinfo') or [{}])[0]; md = v.get('extmetadata') or {}; lic = (md.get('LicenseShortName') or {}).get('value', ''); about = re.sub(r'<[^>]+>', ' ', (md.get('ImageDescription') or {}).get('value', '')); name = p['title'][5:]
-            if not media.OK_LIC.search(lic) or not 4 <= float(v.get('duration') or 0) <= 150 or min(v.get('width') or 0, v.get('height') or 0) < 230 or BAD.search(name) or media.MADE.search(name + ' ' + about):
+            if not media.OK_LIC.search(lic) or not 4 <= float(v.get('duration') or 0) <= 300 or min(v.get('width') or 0, v.get('height') or 0) < 230 or BAD.search(name) or media.MADE.search(name + ' ' + about):
                 continue
-            want = 720 if float(v['duration']) <= 45 else 480; D = sorted((d for d in v.get('derivatives') or [] if d.get('height') and d.get('src')), key=lambda d: abs(d['height'] - want)); artist = re.sub(r'<[^>]+>', '', (md.get('Artist') or {}).get('value', '')).strip()[:60] or 'unknown'
+            want = 720 if float(v['duration']) <= 45 else 480 if float(v['duration']) <= 150 else 360; D = sorted((d for d in v.get('derivatives') or [] if d.get('height') and FILM.search(str(d.get('src')).split('?')[0])), key=lambda d: abs(d['height'] - want)); artist = re.sub(r'<[^>]+>', '', (md.get('Artist') or {}).get('value', '')).strip()[:60] or 'unknown'
             url = D[0]['src'] if D else v['url']; out.append({'url': url, 'small': url, 'secs': float(v['duration']), 'title': name, 'about': ' '.join(about.split())[:110], 'credit': f'{name} - {artist}, {lic}, {v.get("descriptionurl", "")}'})
     return out
 
@@ -115,10 +116,13 @@ JSON only: {{"shots": [{{"id": "s04", "article": "...", "things": "...", "find":
 
 def _strip(c, out: Path):
     """four moments of one film side by side. -> the moments. Wikimedia films are short: the film is fetched once instead of asking for every moment."""
-    T = [round(c['secs'] * k, 1) for k in (.14, .38, .62, .86)]; src = c['small']
+    T = [round(c['secs'] * (k + (0, -.09, .08)[c.get('turn', 0)]), 1) for k in (.14, .38, .62, .86)]; src = c.get('small') or c['url']; key = (str(out.parent), src)
     if 'wikimedia.org' in src:
         with SLOTS:
-            f = out.with_suffix('.webm'); f.write_bytes(media._get(src, 40, tries=2)); src = c['file'] = f
+            f = HAVE.get(key) or out.with_suffix('.webm')
+            if key not in HAVE:
+                f.write_bytes(media._get(src, 40, tries=2)); HAVE[key] = f
+            src = c['file'] = f
     net = [] if isinstance(src, Path) else ['-user_agent', media._ua(), '-rw_timeout', '12000000']; ins = [x for t in T for x in (*net, '-ss', str(t), '-i', src)]
     run(['ffmpeg', '-v', 'error', '-y', *ins, '-filter_complex', ''.join(f'[{i}:v]scale=300:170:force_original_aspect_ratio=decrease,pad=300:170:(ow-iw)/2:(oh-ih)/2,setsar=1[a{i}];' for i in range(4)) + '[a0][a1][a2][a3]hstack=4', '-frames:v', '1', '-q:v', '4', out], timeout=45); return T
 
@@ -163,11 +167,14 @@ def fetch(project: Path, sb):
             first = list(ex.map(find, W))
         left = [w for w, a in zip(W, first) if not a]; wiki = commons(left) if left else {}
         found = [(a + wiki.get(w['id'], []))[:3] for w, a in zip(W, first)]
-        rows, urls = [], set()
+        for i, w in enumerate(W):                              # nothing found: a film that was found for another sentence and has the same name in its title
+            words = set(re.findall(r'\w{4,}', w['find'].lower())); found[i] = found[i] or [c for L in found for c in L if len(words & set(re.findall(r'\w{4,}', c['title'].lower().replace('_', ' ')))) > 1][:1]
+        rows, urls = [], {}
         for w, L in zip(W, found):
             for c in L:
-                if c['url'] not in urls:
-                    urls.add(c['url']); rows.append((w, c))
+                n = urls.get(c['url'], 0)
+                if n < (3 if c['secs'] >= 100 else 1):                 # a long film shows another moment each time
+                    urls[c['url']] = n + 1; rows.append((w, {**c, 'turn': n}))
         log('films to look at: ' + ', '.join(f'{w["id"]} {w["find"]} {len(L)}' for w, L in zip(W, found)), 'assets'); rows = rows[:24]; began = time.time()
         with tempfile.TemporaryDirectory(prefix='vs_clips_') as d:
             d = Path(d)
@@ -181,8 +188,8 @@ def fetch(project: Path, sb):
                     if c['secs'] < 4:
                         return None
                     c['at'] = _strip(c, d / f'{k}.jpg'); return k
-                except Exception:
-                    return None
+                except Exception as e:
+                    log(f'film "{c["title"][:50]}" could not be opened: {str(e)[:90]}', 'assets', 'warn'); return None
             with ThreadPoolExecutor(6) as ex:
                 ready = [k for k in ex.map(strip, range(len(rows))) if k is not None]
             if not ready:

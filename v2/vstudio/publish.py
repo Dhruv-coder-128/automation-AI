@@ -1,6 +1,6 @@
 """Puts finished videos on YouTube (Shorts) and Instagram (Reels) through the official free APIs. Standard library only.
 A post is never made twice: every step is written to <project>/posted.json before it is taken, and an unclear answer is checked with the platform first."""
-import base64, hashlib, io, json, os, re, secrets, time, urllib.error, urllib.parse, urllib.request
+import datetime, base64, hashlib, io, json, os, re, secrets, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 from . import paths, vault, voice
 from .util import log, read_json, run, sha, write_json
@@ -9,10 +9,12 @@ _T = os.environ.get('VSTUDIO_TEST_NET', '')
 _T = _T if re.fullmatch(r'http://127\.0\.0\.1:\d{2,5}', _T) else ''              # tests talk to a stand-in on this PC, never to the real sites
 NET = {'g_auth': _T + '/g/auth' if _T else 'https://accounts.google.com/o/oauth2/v2/auth', 'g_token': _T + '/g/token' if _T else 'https://oauth2.googleapis.com/token',
        'yt': _T + '/yt' if _T else 'https://www.googleapis.com/youtube/v3', 'yt_up': _T + '/ytup' if _T else 'https://www.googleapis.com/upload/youtube/v3',
+       'yta': _T + '/yta' if _T else 'https://youtubeanalytics.googleapis.com/v2',
        'fb_auth': _T + '/fb/dialog' if _T else 'https://www.facebook.com/v27.0/dialog/oauth', 'fb': _T + '/fb' if _T else 'https://graph.facebook.com/v27.0',
        'fb_up': _T + '/fbup' if _T else 'https://rupload.facebook.com/ig-api-upload/v27.0'}
 WAIT = .05 if _T else 1.0                                                        # tests do not sit through the waiting times
 YT_SCOPES = ('https://www.googleapis.com/auth/youtube.upload', 'https://www.googleapis.com/auth/youtube.readonly')
+YT_MORE = ('https://www.googleapis.com/auth/youtube.force-ssl', 'https://www.googleapis.com/auth/yt-analytics.readonly')      # only after "Connect with comments": reading comments and keeping playlists need the first one
 IG_SCOPES = ('instagram_basic', 'instagram_content_publish', 'pages_show_list', 'pages_read_engagement')
 NAMES = {'youtube': 'YouTube', 'instagram': 'Instagram'}
 STALL = 60                                                                       # seconds without a single byte going through: ask where it stopped and go on from there
@@ -30,6 +32,13 @@ def _explain(code, raw):
         e = json.loads(raw or b'{}').get('error', {}) or {}
     except (ValueError, AttributeError):
         e = {}
+    if not e:                                                                    # the upload address of Instagram answers in its own way
+        try:
+            d = json.loads(raw or b'{}').get('debug_info') or {}
+        except (ValueError, AttributeError):
+            d = {}
+        if isinstance(d, dict) and d.get('type'):
+            return PostError(f'Instagram: {d.get("message") or d["type"]}'[:300], retry=True, code=code, reason=d['type'])
     if isinstance(e, str):                                                       # Google sign-in: {"error": "invalid_grant", "error_description": ...}
         d = json.loads(raw).get('error_description', ''); return PostError(d or e, auth=e in ('invalid_grant', 'invalid_client', 'unauthorized_client', 'deleted_client'), code=code, reason=e)
     msg = str(e.get('error_user_msg') or e.get('message') or f'the site answered with error {code}')[:300]; reason = ((e.get('errors') or [{}])[0] or {}).get('reason', '') or str(e.get('code', ''))
@@ -91,7 +100,8 @@ def begin(platform, client, secret, port, more=False):
     back = f'http://127.0.0.1:{port}' if platform == 'youtube' else f'http://localhost:{port}/'
     _pending[state] = {'platform': platform, 'client': client, 'secret': secret, 'check': check, 'back': back, 'at': time.time()}
     if platform == 'youtube':
-        q = {'client_id': client, 'redirect_uri': back, 'response_type': 'code', 'scope': ' '.join(YT_SCOPES), 'access_type': 'offline', 'prompt': 'consent', 'state': state,
+        more = more or bool((vault.info('youtube') or {}).get('rights'))                     # connecting again keeps what was allowed before
+        q = {'client_id': client, 'redirect_uri': back, 'response_type': 'code', 'scope': ' '.join(YT_SCOPES + (YT_MORE if more else ())), 'access_type': 'offline', 'prompt': 'consent', 'state': state,
              'code_challenge': base64.urlsafe_b64encode(hashlib.sha256(check.encode()).digest()).rstrip(b'=').decode(), 'code_challenge_method': 'S256'}
         return NET['g_auth'] + '?' + urllib.parse.urlencode(q)
     q = {'client_id': client, 'redirect_uri': back, 'response_type': 'code', 'scope': ','.join(IG_SCOPES + (('business_management',) if more else ())), 'state': state}
@@ -112,7 +122,7 @@ def finish(q):
         if not t.get('refresh_token'):
             raise ValueError('Google did not give a lasting sign-in: press Connect again')
         me = _yt_me(t['access_token'])
-        vault.put('youtube', {**me, 'at': time.time(), 'problem': ''}, {'client': s['client'], 'secret': s['secret'], 'refresh': t['refresh_token']}); _tok.pop('youtube', None)
+        rights = ['comments'] if YT_MORE[0] in t.get('scope', '').split() else []; vault.put('youtube', {**me, 'at': time.time(), 'problem': '', 'rights': rights}, {'client': s['client'], 'secret': s['secret'], 'refresh': t['refresh_token']}); _tok.pop('youtube', None)
         return 'youtube', me['name']
     t = call(NET['fb'] + '/oauth/access_token?' + urllib.parse.urlencode({'client_id': s['client'], 'redirect_uri': s['back'], 'client_secret': s['secret'], 'code': q['code']}))
     return 'instagram', ig_connect(s['client'], s['secret'], t['access_token'])
@@ -175,6 +185,19 @@ def token(platform):
     _tok['youtube'] = (r['access_token'], time.time() + int(r.get('expires_in') or 3600)); return r['access_token']
 
 
+def mark_gone(pf, ids):
+    """the user deleted these posts on the site itself: the app says so and offers the video again, but never uploads it by itself."""
+    if not ids:
+        return
+    write_json(HISTORY, [{**e, 'gone': True} if e['platform'] == pf and e['id'] in ids else e for e in history()])
+    for f in paths.OUTPUT.glob('*/posted.json'):
+        d = read_json(f, {}); st = d.get(pf) or {}
+        if st.get('id') in ids:
+            write_json(f, {**d, pf: {'state': 'gone', 'was': st.get('url', ''), 'at': time.time()}}); c = read_json(f.with_name('publish.json'), {})
+            if c and not any(v.get('state') == 'live' for k, v in d.items() if k != pf):
+                write_json(f.with_name('publish.json'), {**c, 'state': 'no', 'at': time.time()})
+
+
 def refresh_numbers():
     """followers and views for the page (a few free calls, a few times a day)."""
     if vault.ready('youtube'):
@@ -187,8 +210,17 @@ def refresh_numbers():
                     r = call(NET['yt'] + '/videos?part=statistics&id=' + ','.join(e['id'] for e in ids), headers={'Authorization': 'Bearer ' + token('youtube')}).get('items', [])
                     views = {v['id']: int(v.get('statistics', {}).get('viewCount') or 0) for v in r}
                     write_json(HISTORY, [{**e, 'views': views[e['id']]} if e['id'] in views else e for e in history()])
+                    lost = [e['id'] for e in ids if e['id'] not in views and not e.get('gone')]
+                    if lost and (views or len(ids) == 1):                         # asked once more by itself before it counts as deleted
+                        there = {v['id'] for v in call(NET['yt'] + '/videos?part=id&id=' + ','.join(lost), headers={'Authorization': 'Bearer ' + token('youtube')}).get('items', [])}; mark_gone('youtube', [k for k in lost if k not in there])
             else:
                 a = vault.info('instagram'); r = call(f'{NET["fb"]}/{a["id"]}?fields=username,followers_count,media_count', headers={'Authorization': 'Bearer ' + token('instagram')})
+                for e in [e for e in history() if e['platform'] == 'instagram' and not e.get('gone')][-25:]:
+                    try:
+                        call(f'{NET["fb"]}/{e["id"]}?fields=id', headers={'Authorization': 'Bearer ' + token('instagram')})
+                    except PostError as x:
+                        if x.reason == '100':
+                            mark_gone('instagram', [e['id']])
                 vault.put('instagram', {'followers': int(r.get('followers_count') or 0), 'posts': int(r.get('media_count') or 0), 'seen': time.time()})
         except (PostError, ValueError, KeyError) as e:
             if getattr(e, 'auth', False):
@@ -208,7 +240,8 @@ def clean(t, n):
     return t if len(t) <= n else t[:n - 1].rsplit(' ', 1)[0].rstrip(' ,.;:-') + '…'
 
 
-BROAD = {'body': ('humanbody', 'health'), 'history': ('history', 'truestory'), 'map': ('geography', 'maps'), 'money': ('money', 'business'), 'case': ('mystery', 'truestory'), 'scale': ('science', 'space')}
+BROAD = {'body': ('humanbody', 'health'), 'history': ('history', 'truestory'), 'map': ('geography', 'maps'), 'money': ('money', 'business'), 'case': ('mystery', 'truestory'), 'scale': ('science', 'space'), 'versus': ('comparison', 'facts'), 'quiz': ('quiz', 'generalknowledge')}
+FILM = {'en': 'Full film', 'hinglish': 'Poori film', 'hi': 'पूरी फ़िल्म', 'gu': 'આખી ફિલ્મ'}
 MORE = {'en': 'More stories like this', 'hinglish': 'Aisi aur kahaniyan', 'hi': 'ऐसी और कहानियाँ', 'gu': 'આવી વધુ વાર્તાઓ'}
 
 
@@ -253,7 +286,8 @@ def texts(p: Path):
     tags = hashtags(sb, '' if wide else 'shorts'); ask = clean(sb.get('ask'), 160)
     if more and wide and sb.get('hashtags'):                  # below a film an address can be tapped: it opens the channel with the subscribe question
         more = f'{MORE.get(lang, MORE["en"])}: https://www.youtube.com/{at}?sub_confirmation=1'
-    more = '\n'.join(x for x in (ask, more) if x)
+    from . import shorts
+    film = shorts.film_link(read_json(p / 'request.json', {})); more = '\n'.join(x for x in (ask, film and f'{FILM.get(lang, FILM["en"])}: {film}', more) if x)
     def body(first, more):
         rest = '\n\n'.join(x for x in ('\n'.join(ch), more) if x); end = ' '.join(tags); room = 4850 - len(clean_lines(first, 1500)) - len(rest) - len(end)
         return '\n\n'.join(x for x in (clean_lines(first, 1500), rest, clean(who, max(0, room)), end) if x)
@@ -357,13 +391,14 @@ def _yt_find(title, since):
             return i['contentDetails']['videoId']
 
 
-def youtube(p: Path, t, st, save, privacy='public'):
+def youtube(p: Path, t, st, save, privacy='public', aim=0):
+    when = {'publishAt': datetime.datetime.fromtimestamp(aim, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')} if aim else {}        # YouTube itself makes it public at that time, also when this PC is off
     video = paths.final(p); size = video.stat().st_size; vid = st.get('id')
     if not vid and st.get('started'):                                            # an earlier try stopped half way
         vid = _yt_find(t['title'], st['started'])
     if not vid:
         meta = {'snippet': {'title': t['title'], 'description': t['description'], 'tags': t['tags'], 'categoryId': '27', 'defaultLanguage': t['language'], 'defaultAudioLanguage': t['language']},
-                'status': {'privacyStatus': privacy, 'selfDeclaredMadeForKids': False, 'containsSyntheticMedia': ai_pictures(p), 'embeddable': True, 'license': 'youtube'}}
+                'status': {'privacyStatus': 'private' if aim else privacy, **when, 'selfDeclaredMadeForKids': False, 'containsSyntheticMedia': ai_pictures(p), 'embeddable': True, 'license': 'youtube'}}
         if t.get('english'):                                                     # shown to viewers who use YouTube in English
             meta['localizations'] = {'en': t['english']}
         sess = st.get('session') if st.get('size') == size and time.time() - st.get('started', 0) < 6 * 86400 else ''; at = -1 if sess else 0; slow = 0
@@ -416,6 +451,8 @@ def youtube(p: Path, t, st, save, privacy='public'):
     if s.get('uploadStatus') in ('rejected', 'failed', 'deleted'):
         raise PostError(f'YouTube refused the video: {s.get("rejectionReason") or s.get("failureReason") or s["uploadStatus"]}')
     save(cover=_cover(p, vid))
+    if aim:
+        return {'privacy': 'public', 'publish_at': aim, 'note': '' if s.get('publishAt') or s.get('privacyStatus') == 'public' else 'YouTube did not keep the publishing time: open YouTube Studio and make the video public'}
     real = s.get('privacyStatus') or privacy
     return {'privacy': real, 'note': '' if real == privacy else f'YouTube shows it as "{real}": open YouTube Studio to see why'}
 
@@ -477,7 +514,40 @@ def _ig_find(ig, caption, since, auth):
             return m
 
 
-def instagram(p: Path, t, st, save, privacy='public'):
+IG_STEPS = ((1080, 5000, 21), (1080, 3000, 23), (720, 2000, 23), (540, 1000, 25))   # width, kbit/s, quality of the first, second ... try: Instagram makes its own copy anyway, and a lighter file is processed sooner
+PIECE = 4 << 20
+
+
+def _ig_send(box, part, size):
+    """the file in pieces, so that a slow line never runs into a time limit. After the last piece Instagram works on the video; when that takes long it answers
+    "Request processing failed" although the video is often ready a little later. So that answer is no failure yet: the state of the video decides."""
+    at, slow, told = 0, 0, 0; url = f'{NET["fb_up"]}/{box}'; auth = {'Authorization': 'OAuth ' + token('instagram')}
+    with open(part, 'rb') as f:
+        while at < size:
+            f.seek(at); b = f.read(PIECE); last = at + len(b) >= size
+            try:
+                call(url, b, {**auth, 'offset': str(at), 'file_size': str(size), 'Content-Length': str(len(b)), 'Content-Type': 'application/octet-stream'}, 'POST', 180); at += len(b); slow = 0
+            except PostError as e:
+                if e.auth or e.code in (401, 403):
+                    raise
+                if last and e.reason == 'ProcessingFailedError':
+                    log('Instagram needs longer for this video; waiting for it', 'instagram'); return
+                slow += 1
+                if slow > 4:
+                    raise
+                time.sleep(WAIT * 3 * slow)
+                try:                                                             # how much did it really get?
+                    got = int(call(url, headers=auth, timeout=60).get('offset', at))
+                    if last and at and not got:                                  # only the answer got lost: it is already at work
+                        return
+                    at = got
+                except (PostError, ValueError, TypeError):
+                    pass
+            if at - told > size / 8:
+                told = at; log(f'Instagram: {round(at / 1e6)} of {round(size / 1e6)} MB', 'instagram', pct=5 + int(60 * at / size))
+
+
+def instagram(p: Path, t, st, save, privacy='public', aim=0):
     ig = (vault.info('instagram') or {}).get('id'); auth = {'Authorization': 'Bearer ' + token('instagram')}; media = None; box = st.get('container')
     state = lambda c: call(f'{NET["fb"]}/{c}?fields=status_code,status', headers=auth)
     if box:                                                                      # an earlier try: ask Instagram how far it came
@@ -491,27 +561,25 @@ def instagram(p: Path, t, st, save, privacy='public'):
             media = _ig_find(ig, t['caption'], st.get('started', 0), auth)
             if not media and code == 'PUBLISHED':
                 raise PostError('Instagram says it is published, but it is not in the list yet', retry=True)
-        if not media and (code not in ('FINISHED', 'IN_PROGRESS') or not st.get('sent')):
+        if not media and (code not in ('FINISHED', 'IN_PROGRESS') or not st.get('sent') or code == 'IN_PROGRESS' and time.time() - st.get('started', 0) > 900):       # stuck: a new one, with a lighter file
             box = None
     if not media:
         if not box:
             part = p / 'instagram.part.mp4'
             try:                                                                 # Instagram asks for: no edit list, index at the front, sound up to 128 kbit/s
-                run(['ffmpeg', '-v', 'error', '-y', '-i', paths.final(p), '-map', '0:v', '-map', '0:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-use_editlist', '0', '-movflags', '+faststart', part])
+                wide, rate, crf = IG_STEPS[min(max(0, st.get('tries', 1) - 1), len(IG_STEPS) - 1)]
+                run(['ffmpeg', '-v', 'error', '-y', '-i', paths.final(p), '-map', '0:v', '-map', '0:a', '-vf', f'scale={wide}:-2', '-c:v', 'libx264', '-preset', 'fast', '-crf', str(crf), '-maxrate', f'{rate}k', '-bufsize', f'{2 * rate}k', '-pix_fmt', 'yuv420p', '-g', '60', '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-use_editlist', '0', '-movflags', '+faststart', part])
                 size = part.stat().st_size
                 if size > 300_000_000:
                     raise PostError('the file is larger than the 300 MB Instagram allows')
                 r = call(f'{NET["fb"]}/{ig}/media', {'media_type': 'REELS', 'upload_type': 'resumable', 'caption': t['caption'], 'thumb_offset': '1200', 'is_ai_generated': 'true'}, auth); box = r['id']
                 save(container=box, started=time.time(), sent=False, publishing=False)
-                with open(part, 'rb') as f:
-                    r = call(f'{NET["fb_up"]}/{box}', _Counted(f, size), {'Authorization': 'OAuth ' + token('instagram'), 'offset': '0', 'file_size': str(size), 'Content-Length': str(size), 'Content-Type': 'application/octet-stream'}, 'POST', 1800)
-                if r.get('success') is False or r.get('debug_info'):
-                    raise PostError('Instagram did not take the file: ' + str((r.get('debug_info') or {}).get('message') or r.get('message'))[:200], retry=True)
+                _ig_send(box, part, size)
                 save(sent=True)
             finally:
                 part.unlink(missing_ok=True)
         log('Instagram has the video, waiting for it to be processed', 'instagram', pct=70); s = {}
-        for k in range(75):
+        for k in range(40):
             s = state(box)
             if s.get('status_code') in ('FINISHED', 'ERROR', 'EXPIRED', 'PUBLISHED'):
                 break
@@ -543,11 +611,25 @@ def instagram(p: Path, t, st, save, privacy='public'):
 TRY_AGAIN = (600, 1800, 7200, 21600)                                              # seconds until the next automatic try
 
 
+def playlist(vid, s):
+    """the parts of a series in one playlist, so that one leads to the next. Needs the extra permission; without it nothing happens."""
+    from . import auto, series
+    if 'comments' not in ((vault.info('youtube') or {}).get('rights') or []):
+        return False
+    try:
+        h = {'Authorization': 'Bearer ' + token('youtube'), 'Content-Type': 'application/json; charset=UTF-8'}; body = lambda d: json.dumps(d, ensure_ascii=False).encode(); pid = series.playlist(s['id'])
+        if not pid:
+            pid = call(NET['yt'] + '/playlists?part=snippet,status', body({'snippet': {'title': clean(s['name'], 100)}, 'status': {'privacyStatus': auto.settings()['privacy']}}), h, 'POST')['id']; series.playlist(s['id'], pid)
+        call(NET['yt'] + '/playlistItems?part=snippet', body({'snippet': {'playlistId': pid, 'resourceId': {'kind': 'youtube#video', 'videoId': vid}}}), h, 'POST'); log(f'added to the playlist "{s["name"]}"', 'youtube'); return True
+    except (PostError, KeyError) as e:
+        log(f'not added to the playlist: {e}', 'youtube', 'warn'); return False
+
+
 def posted(p: Path):
     return read_json(p / 'posted.json', {})
 
 
-def publish(p: Path, only=None, privacy='public'):
+def publish(p: Path, only=None, privacy='public', at=0):
     want = [k for k in only or read_json(p / 'publish.json', {}).get('to') or vault.connected() if k in fits(p)]; bad = []; t = texts(p)
     if not paths.final(p).exists():
         raise RuntimeError('the video is not finished')
@@ -558,14 +640,19 @@ def publish(p: Path, only=None, privacy='public'):
 
         def save(**kw):
             st.update(kw); write_json(p / 'posted.json', {**posted(p), pf: st})
-        save(state='uploading', error='', next=0, tries=st.get('tries', 0) + 1); log(f'uploading to {NAMES[pf]}: {t["title"]}', pf, project=p.name, pct=5)
+        if st.get('state') == 'gone':                                            # taken off the site by the user, and now wanted again
+            st = {}
+        aim = at if pf == 'youtube' and privacy == 'public' and at > time.time() + 300 else 0
+        save(state='uploading', aim=aim, error='', next=0, tries=st.get('tries', 0) + 1); log(f'uploading to {NAMES[pf]}: {t["title"]}', pf, project=p.name, pct=5)
         try:
             if not vault.ready(pf):
                 raise PostError(f'{NAMES[pf]} is not connected', auth=True)
-            r = {'youtube': youtube, 'instagram': instagram}[pf](p, t, st, save, privacy)
+            r = {'youtube': youtube, 'instagram': instagram}[pf](p, t, st, save, privacy, aim)
             save(state='live', live=time.time(), **r); req = read_json(p / 'request.json', {})
-            write_json(HISTORY, history() + [{'project': p.name, 'platform': pf, 'id': st['id'], 'url': st['url'], 'title': t['title'], 'idea': req.get('idea', ''), 'format': req.get('format', ''), 'wide': paths.is_wide(p), 'at': time.time(), 'views': 0}])
-            log(f'{NAMES[pf]}: it is online, {st["url"]}' + (f' ({r["note"]})' if r['note'] else ''), pf, pct=100)
+            write_json(HISTORY, history() + [{'project': p.name, 'platform': pf, 'id': st['id'], 'url': st['url'], 'title': t['title'], 'idea': req.get('idea', ''), 'format': req.get('format', ''), 'wide': paths.is_wide(p), 'at': aim or time.time(), 'views': 0}])
+            if pf == 'youtube' and req.get('series'):
+                playlist(st['id'], req['series'])
+            log(f'{NAMES[pf]}: {"it goes public at its time" if aim else "it is online"}, {st["url"]}' + (f' ({r["note"]})' if r['note'] else ''), pf, pct=100)
         except Exception as e:
             pe = e if isinstance(e, PostError) else PostError(str(e)[:300])
             if pe.auth:

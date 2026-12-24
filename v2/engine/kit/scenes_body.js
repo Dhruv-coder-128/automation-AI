@@ -20,7 +20,7 @@
   // ------------------------------------------------------------ full body with a scanning beam
   KIT.scene('body_scan', { anatomy: true, use: 'whole glowing body with a scan beam: hook, "your body", big-picture moments, ending', params: 'mood: alert|calm|heal, organ (optional, lights up), kicker, value, unit, label' }, (K, p) => {
     const th = stage(K, { spread: [16, 26, 12] }), b = KIT.anatomy.body({ theme: th.c }), hot = b.resolve(p.organ), mood = p.mood || 'calm', col = mood === 'alert' ? BAD : mood === 'heal' ? GOOD : th.c, dir = K.index % 2 ? 1 : -1;
-    const floor = new THREE.Mesh(new THREE.RingGeometry(2.2, 2.28, 90), new THREE.MeshBasicMaterial({ color: th.c, transparent: true, opacity: .5, side: 2, blending: pale() ? THREE.NormalBlending : THREE.AdditiveBlending })); floor.rotation.x = -Math.PI / 2; floor.position.y = -9.1; K.scene.add(floor);
+    const floor = new THREE.Mesh(new THREE.RingGeometry(2.2, 2.28, 90), new THREE.MeshBasicMaterial({ color: th.c, transparent: true, opacity: .5, side: 2, blending: pale() ? THREE.NormalBlending : THREE.AdditiveBlending })); floor.rotation.x = -Math.PI / 2; floor.position.y = -9.1;
     const last = K.index === K.total - 1;
     return (t, k) => {
       life(b, t, hot, 'normal'); b.focus(hot || ['heart', 'brain'], .35); if (hot) b.state(hot, mood === 'heal' ? 'heal' : mood === 'alert' ? 'stress' : 'active', win(t, .3, .6), t); else { b.state('heart', mood === 'alert' ? 'stress' : mood === 'heal' ? 'heal' : 'active', .7, t); b.state('brain', mood === 'heal' ? 'heal' : 'active', .5, t); }

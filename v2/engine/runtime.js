@@ -89,7 +89,7 @@ window.VS = (() => {
     if (CLEAN) return { L: 'clean', px: 1, x0: 0, y0: shot.cy || 0, x1: 1080, veil: 'none', head: null, cap: { x: 540, y: 0, w: 820 }, W, H };
     const F = { L: 'full', px: 1, x0: 0, y0: 0, x1: 1080, veil: 'top', head: null, cap: { x: 540, y: 0, w: 820 }, W, H }; if (!s_lib(p) || L === 'full') return F;
     const s = .84, head = (x, y, k, align, w = 860, ink) => ({ x: align === 'center' ? 540 : x, y, s: k, align, w, ink }), al = KIT.ui.T.align === 'left' ? 'left' : 'center'; F.L = L;
-    if (L === 'low') { if (meta?.full || !words || ['bars', 'split', 'chart', 'versus', 'travel', 'organ_compare', 'scale', 'flow', 'steps', 'body_graph', 'body_clock', 'calendar', 'document', ...OWN_TEXT].includes(p.type)) return { ...F, L: 'full' }; return Object.assign(F, { y0: 215, veil: 'low', head: head(100, 960, .98, 'left') }); }
+    if (L === 'low') { if (meta?.full || !words || ['bars', 'split', 'chart', 'versus', 'duel', 'travel', 'organ_compare', 'scale', 'flow', 'steps', 'body_graph', 'body_clock', 'calendar', 'document', ...OWN_TEXT].includes(p.type)) return { ...F, L: 'full' }; return Object.assign(F, { y0: 215, veil: 'low', head: head(100, 960, .98, 'left') }); }
     if (L === 'card') return Object.assign(F, { px: .87, x0: 540 - 540 / .87, y0: -22, rect: strong ? [70, 402, 940, 876] : [70, 200, 940, 1078], r: 46, back: true, veil: 'none', head: head(82, 122, s, al) });
     if (L === 'tilt') return Object.assign(F, { px: .85, x0: 540 - 540 / .85, y0: -24, rect: strong ? [90, 424, 900, 840] : [90, 230, 900, 1034], r: 6, border: 18, rot: (index % 2 ? 1 : -1) * .042, back: 'blur', veil: 'none', head: head(82, 122, s, al) });
     if (L === 'cinema') return Object.assign(F, { y0: 60, rect: strong ? [0, 396, 1080, 876] : [0, 300, 1080, 972], bars: true, veil: 'none', head: head(90, 130, .8, al) });
@@ -99,6 +99,8 @@ window.VS = (() => {
     return F;
   }
   const s_lib = (p) => !!KIT.scenes[p.type];
+  /** draws the whole frame itself, on a dark ground and with its own text near the edge */
+  const isWhole = (p) => !!p && !KIT.sceneMeta[p.type]?.brand && !!(KIT.varMeta[`${p.type}.${p.v}`]?.whole || KIT.sceneMeta[p.type]?.whole);
   const onPicture = (c, F) => c.setTransform(F.px, 0, 0, F.px, -F.x0 * F.px, -F.y0 * F.px);
 
   // ---------------------------------------------------------------- how the camera and the edit behave
@@ -113,7 +115,7 @@ window.VS = (() => {
     if (m === 'slide') { const e = 1 - ease.out(clamp(t / .5)), v = s.index % 3; o.x = v === 0 ? d * e * W : 0; o.y = v === 1 ? d * e * H * .6 : 0; o.s = v === 2 ? 1 - e * .5 : 1; if (e <= 0) o.s = 1 + .05 * ease.inOut((t - .5) / Math.max(.1, dur - .5)); }
     if (dur > 4.8 && m !== 'punch' && !s.shot.hook) {                           // a long line is never one long look: the picture is cut closer (or wider) at a word, like a second camera
       const at = s.angles ??= (dur > 8.4 ? [.36, .68] : [.54]).map((q) => s.shot.words.map((w) => w[1]).filter((a) => a > 1.6 && a < dur - 1.3).sort((a, b) => Math.abs(a - q * dur) - Math.abs(b - q * dur))[0]).filter((a) => a !== undefined), n = at.filter((a) => t >= a).length + (s.index % 3 === 1 ? 1 : 0);
-      if (n % 2) { o.s *= 1.12; o.y += H * .008; }
+      if (n % 2) { const p = s.shot.scene || {}, text = isWhole(p) && ['title', 'value', 'label', 'kicker', 'tag', 'year', 'items'].some((k) => p[k]); o.s *= text ? 1.035 : 1.12; o.y += text ? 0 : H * .008; }
     }
     return o;
   }
@@ -146,7 +148,7 @@ window.VS = (() => {
     if (cur?.id === id) return cur;
     if (cur?.scene) { cur.scene.background?.dispose?.(); cur.scene.traverse((o) => { if (!o.geometry?.userData?.shared) o.geometry?.dispose?.(); if (cur.lib) for (const m of [].concat(o.material || [])) if (!m.userData.keep) { if (m.map && !m.map.userData?.shared) m.map.dispose(); m.dispose(); } }); }
     MATS.forEach((m) => m.dispose()); MATS.clear();
-    const shot = D.shots.find((s) => s.id === id), index = (dir = { ...(D.style.dir || {}), ...(D.shots.find((s) => s.id === id)?.dir || {}) }, D.shots.indexOf(shot)), type = (KIT.sceneMeta[shot.scene?.type]?.brand ? dir = {} : KIT.sceneMeta[shot.scene?.type]?.whole && (dir = { caption: dir.caption }), shot.scene?.type), lib = KIT.scenes[type] ? KIT.sceneMeta[type] : type === 'custom' && KIT.shots[id] ? { dim: '3d', shadows: true, own: true } : null, dim = lib ? KIT.varMeta[`${type}.${shot.scene?.v}`]?.dim || lib.dim || '3d' : D.style.dimension;
+    const shot = D.shots.find((s) => s.id === id), index = (dir = { ...(D.style.dir || {}), ...(D.shots.find((s) => s.id === id)?.dir || {}) }, D.shots.indexOf(shot)), type = (KIT.sceneMeta[shot.scene?.type]?.brand ? dir = {} : (KIT.sceneMeta[shot.scene?.type]?.whole || KIT.varMeta[`${shot.scene?.type}.${shot.scene?.v}`]?.whole) && (dir = { caption: dir.caption }), shot.scene?.type), lib = KIT.scenes[type] ? KIT.sceneMeta[type] : type === 'custom' && KIT.shots[id] ? { dim: '3d', shadows: true, own: true } : null, dim = lib ? KIT.varMeta[`${type}.${shot.scene?.v}`]?.dim || lib.dim || '3d' : D.style.dimension;
     KIT.look = shot.look || D.style.art || null; KIT.ui.apply(KIT.look);          // a chapter may have colours and letters of its own
     KIT.eye = EYES[D.shots.slice(0, index).filter((x) => TORSO.test(`${x.scene?.type}.${x.scene?.v || 'plain'}`)).length % EYES.length];
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 1080 / 1920, .1, 1200);
@@ -177,7 +179,7 @@ window.VS = (() => {
     if (dim === '3d' && !lib && !ctx.lit) KIT.world.lighting(shot.lighting || 'day');
     KIT.fr = fr; if (fr.head?.ink === 'panel' || WIDE && fr.panel) fr.head.color = lum1(panelColor({ index })) > .45 ? '#0b0b0d' : '#ffffff';
     cur = { id, shot, index, scene, camera, fr, ctx, update, failed, vfail, lib: lib && { ...lib, ...(alt ? vm : {}) }, uses3d: dim === '3d' };
-    if (!index && shot.hook) cur.hookFree = !['versus', 'document', 'quote', 'title', 'year', 'chart', 'bars', 'board', 'body_graph', 'body_clock', 'flow', 'organ_compare', 'money'].includes(shot.scene?.type) && !ctx.boxes.some((b) => b.y < (WIDE ? 420 : 560) && b.h > 60 && ['title', 'stat', 'card', 'plaque', 'dimension', 'bars', 'graph'].includes(b.kind));       // a scene with a headline of its own needs no second one
+    if (!index && shot.hook) cur.hookFree = vm?.whole ? type === 'photo' : !['versus', 'duel', 'document', 'quote', 'title', 'year', 'chart', 'bars', 'board', 'body_graph', 'body_clock', 'flow', 'organ_compare', 'money'].includes(shot.scene?.type) && !ctx.boxes.some((b) => b.y < (WIDE ? 420 : 560) && b.h > 60 && ['title', 'stat', 'card', 'plaque', 'dimension', 'bars', 'graph'].includes(b.kind));       // a scene with a headline of its own needs no second one
     return cur;
   }
 
@@ -203,7 +205,7 @@ window.VS = (() => {
     const shot = s.shot, list = chunks(shot); if (!list.length) return;
     let i = list.findIndex((c, k) => t < (list[k + 1]?.[0][1] ?? 1e9)); if (i < 0) i = list.length - 1;
     const c = list[i]; if (t < c[0][1] - .06) return;
-    const cp = KIT.look?.cap, dark = s.ctx.night && KIT.look?.light, st = s.lib || KIT.look ? { y: 1400, size: 78, weight: 800, font: 'Montserrat', color: '#ffffff', stroke: 'rgba(0,0,0,.82)', ...(cp || {}), hi: cp?.hi || KIT.ui.T.accent, ...(dark ? { color: '#ffffff', stroke: 'rgba(0,0,0,.82)', hi: KIT.ui.T.accent, pill: null } : {}) } : D.style.captions, g = top.getContext('2d'), own = s.lib ? dir.caption || 'pop' : 'pop', one = shot.caption_mode === '1-word' || own === 'one', C = s.fr.cap;
+    const cp = KIT.look?.cap, dark = (s.ctx.night || isWhole(s.shot.scene)) && KIT.look?.light, st = s.lib || KIT.look ? { y: 1400, size: 78, weight: 800, font: 'Montserrat', color: '#ffffff', stroke: 'rgba(0,0,0,.82)', ...(cp || {}), hi: cp?.hi || KIT.ui.T.accent, ...(dark ? { color: '#ffffff', stroke: 'rgba(0,0,0,.82)', hi: KIT.ui.T.accent, pill: null } : {}) } : D.style.captions, g = top.getContext('2d'), own = s.lib ? dir.caption || 'pop' : 'pop', one = shot.caption_mode === '1-word' || own === 'one', C = s.fr.cap;
     if (s.lib && own !== 'pop' && own !== 'one') return styled(s, t, c, st, g, own);
     const clean = (w) => (st.upper ? w.toUpperCase() : w).replace(/["“”]+/g, '').replace(/[.,;:।]+$/, '');
     const hi = (w) => shot.highlight.some((h) => h && w.toLowerCase().includes(h.toLowerCase())) || /\d/.test(w);
@@ -272,7 +274,7 @@ window.VS = (() => {
     const shot = s.shot; if (shot.caption_mode === 'none' || !shot.words.length) return;
     s.lines ??= (() => { const list = []; let c = []; shot.words.forEach((w) => { c.push(w); const len = c.reduce((a, x) => a + x[0].length + 1, 0); if (c.length >= 7 || len > 34 || /[.!?।]$/.test(w[0]) || (len > 18 && /[,;:]$/.test(w[0]))) { list.push(c); c = []; } }); if (c.length) { if (c.length === 1 && list.length && list.at(-1).length < 7) list.at(-1).push(...c); else list.push(c); } return list; })();
     let i = s.lines.findIndex((c, k) => t < (s.lines[k + 1]?.[0][1] ?? 1e9)); if (i < 0) i = s.lines.length - 1; const c = s.lines[i], C = s.fr.cap; if (t < c[0][1] - .06) return;
-    const cp = KIT.look?.cap, dark = s.ctx.night && KIT.look?.light, st = { weight: 800, font: 'Montserrat', color: '#ffffff', stroke: 'rgba(0,0,0,.82)', ...(cp || {}), hi: cp?.hi || KIT.ui.T.accent, ...(dark ? { color: '#ffffff', stroke: 'rgba(0,0,0,.82)', hi: KIT.ui.T.accent, pill: null } : {}) }, g = top.getContext('2d'), own = s.lib ? dir.caption : null; if (own && !['pop', 'one', 'stack'].includes(own)) return styled(s, t, c, st, g, own);
+    const cp = KIT.look?.cap, dark = (s.ctx.night || isWhole(s.shot.scene)) && KIT.look?.light, st = { weight: 800, font: 'Montserrat', color: '#ffffff', stroke: 'rgba(0,0,0,.82)', ...(cp || {}), hi: cp?.hi || KIT.ui.T.accent, ...(dark ? { color: '#ffffff', stroke: 'rgba(0,0,0,.82)', hi: KIT.ui.T.accent, pill: null } : {}) }, g = top.getContext('2d'), own = s.lib ? dir.caption : null; if (own && !['pop', 'one', 'stack'].includes(own)) return styled(s, t, c, st, g, own);
     const clean = (w) => (st.upper ? w.toUpperCase() : w).replace(/["“”]+/g, '').replace(/[.,;:।]+$/, ''), hi = (w) => shot.highlight.some((h) => h && w.toLowerCase().includes(h.toLowerCase())) || /\d/.test(w);
     g.save(); const text = c.map((w) => clean(w[0])).join(' '), f = fitText(g, text, C.w, 54, 1, st.weight || 800, st.font || 'Montserrat'), y = C.y - f.lh / 2, e = ease.out((t - c[0][1] + .06) / .14);
     g.font = f.font; g.textBaseline = 'top'; g.textAlign = 'left'; g.lineJoin = 'round'; g.globalAlpha = e; let x = C.x - g.measureText(f.lines[0] || '').width / 2, k = 0;
@@ -349,7 +351,7 @@ window.VS = (() => {
   const PANS = /^(board|news|crowd|move|newspaper|cause|globe|map_route|map_zone)$/;            // here the camera travels from one card to the next: only what it rests on has to be whole
   /** the camera comes closer, and a small window cuts: before its first frame a scene is played at four moments, and its view is widened or shifted just enough for every word to stay whole */
   function fit(s, play) {
-    s.fitted = true; const own = KIT.sceneMeta[s.shot.scene?.type]; if (own?.brand || own?.whole) return; const F = s.fr, D0 = s.shot.dur, need = [], pans = PANS.test(s.shot.scene?.type || ''); let q = 1;
+    s.fitted = true; const own = { ...KIT.sceneMeta[s.shot.scene?.type], ...KIT.varMeta[`${s.shot.scene?.type}.${s.shot.scene?.v}`] }; if (own?.brand || own?.whole) return; const F = s.fr, D0 = s.shot.dur, need = [], pans = PANS.test(s.shot.scene?.type || ''); let q = 1;
     for (const at of [.42, .6, .8, .985]) {
       const now = D0 * at, t = play(now), [m, R] = moveAt(s, now, t), A = room(s, m, R), here = written(s); if (!here.length) continue; play(Math.max(0, now - .1)); const then = new Map(written(s).map((x) => [x[0], x]));
       for (const x of here) { const b = then.get(x[0]); if (!b || Math.hypot(b[1] - x[1], b[2] - x[2]) > 28 || Math.hypot(b[3] - x[3], b[4] - x[4]) > 28) continue; if (seenPart(x, A) < (pans ? .6 : 0)) continue; const mx = .25 * (x[4] - x[2]), my = .5 * (x[4] - x[2]); need.push([[x[0], x[1] - mx, x[2] - my, x[3] + mx, x[4] + my], A]); }          // the card around the words belongs to them. Still flying in: not yet to be read

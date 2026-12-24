@@ -9,15 +9,17 @@ from .util import log, read_json, sha, write_json
 MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts']
 VOICES = {'Charon': 'Charon - deep man, clear', 'Algenib': 'Algenib - gravelly man, dramatic', 'Algieba': 'Algieba - smooth man', 'Fenrir': 'Fenrir - excited man', 'Orus': 'Orus - firm man', 'Puck': 'Puck - upbeat young man',
           'Sulafat': 'Sulafat - warm woman', 'Kore': 'Kore - firm woman', 'Aoede': 'Aoede - light woman', 'Leda': 'Leda - young woman'}
-AUTO = {'body': 'Charon', 'history': 'Algenib', 'map': 'Orus', 'case': 'Algenib', 'money': 'Algieba', 'scale': 'Charon', 'whatif': 'Fenrir', 'engineering': 'Orus', 'roblox': 'Puck', 'stickman': 'Puck'}
+AUTO = {'body': 'Charon', 'history': 'Algenib', 'map': 'Orus', 'case': 'Algenib', 'money': 'Algieba', 'scale': 'Charon', 'versus': 'Fenrir', 'quiz': 'Puck', 'whatif': 'Fenrir', 'engineering': 'Orus', 'roblox': 'Puck', 'stickman': 'Puck'}
 STYLE = {
     'body': 'A gripping science storyteller. Intimate and close to the microphone, curious suspense in the first line, a small shock in the voice on every reveal, calm authority on the facts.',
-    'history': 'A cinematic history storyteller. Low, warm and grave, slow-burning tension, weight on names and dates, a short silence before the twist, quiet emotion at the end.',
+    'history': 'A cinematic history storyteller. Low, warm and grave, quiet tension, weight on names and dates, a short silence before the twist, quiet emotion at the end.',
     'map': 'A sharp geopolitics explainer. Confident and curious, crisp on places and numbers, leaning in on the surprising part.',
     'case': 'A tense true-crime narrator. Low, controlled, almost whispering before a reveal, never theatrical.',
     'money': 'A smart friend who understands money. Conversational, direct, a little provocative, warm at the end.',
     'scale': 'A storyteller full of awe. Starts small and calm, grows in wonder as things get bigger.',
-    'whatif': 'A fast, thrilled storyteller imagining the impossible, energy rising until the last line.',
+    'versus': 'A sports commentator who knows his facts: playful, building up every round, a beat of silence before the winner.',
+    'quiz': 'A cheerful quiz host who dares the listener. Clear on every option with a tiny pause between them, teasing before the answer, delighted on the reason.',
+    'whatif': 'A thrilled storyteller imagining the impossible, energy rising until the last line.',
     'engineering': 'A fascinated engineer explaining a marvel to a friend, clear and energetic.',
     'roblox': 'A playful storyteller with cheeky energy and quick comic timing.', 'stickman': 'A dry, funny storyteller with perfect comic timing.',
 }
@@ -27,7 +29,7 @@ LANG = {'en': 'Natural conversational American English.', 'hi': 'Natural spoken 
 
 TONE = {       # how this one video is told; looks.py gives every film another one
     'close': 'Told like a secret late at night, leaning in.', 'fresh': 'Told like somebody who found this out an hour ago and cannot wait to share it.', 'dry': 'Calm, a little dry humour; the facts do the shocking.',
-    'campfire': 'Told like a campfire story: slow start, eyes wide, then faster and faster.', 'reporter': 'Told like a reporter standing on the spot, quick and precise.', 'wonder': 'Told with honest wonder, a smile in the voice, soft on the last words.'}
+    'campfire': 'Told like a campfire story: eyes wide, close to the listener.', 'reporter': 'Told like a reporter standing on the spot, clear and precise.', 'wonder': 'Told with honest wonder, a smile in the voice, soft on the last words.'}
 
 
 class DailyLimit(RuntimeError):
@@ -53,7 +55,7 @@ def resets():
 
 
 def style_note(fmt, lang, tone=''):
-    return f'{STYLE.get(fmt, STYLE["body"])} {TONE.get(tone, "")} {LANG.get(lang, LANG["en"])} Talking to one friend, never an announcer or an advert. Brisk short-video pace, varied rhythm, no long gaps between sentences.'
+    return f'{STYLE.get(fmt, STYLE["body"])} {TONE.get(tone, "")} {LANG.get(lang, LANG["en"])} Talking to one friend, never an announcer or an advert. One steady, natural speaking speed from the first word to the last: never rushing, never dragging; feeling comes from the melody, not from the speed. No long gaps between sentences.'
 
 
 def _request(model, text, voice, style, key, timeout):

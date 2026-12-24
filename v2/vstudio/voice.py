@@ -5,7 +5,7 @@ import asyncio, json, re, shutil, subprocess, time, unicodedata, wave
 from pathlib import Path
 from . import paths
 from .util import log, run, sha, read_json, write_json, backoff, media_duration
-from . import voice_gemini, voice_sync
+from . import quiz, voice_gemini, voice_sync
 
 BEST = 'auto:best'
 VOICES = {l: {BEST: 'Auto - best AI voice for this video', **{f'gemini:{k}': t for k, t in voice_gemini.VOICES.items()}} for l in ('en', 'hi', 'hinglish', 'gu')}
@@ -254,6 +254,66 @@ SPEED = {'en': 1.05, 'hi': 1.04, 'hinglish': 1.04}                              
 SYNC = 3                    # version of the scene cutting; older videos are cut again from their own recording
 
 
+TEMPO = {'en': 4.3, 'hi': 5.1, 'hinglish': 5.1, 'gu': 5.3}                   # syllables per second every film is told with: the middle of the first 34 recordings, which went from 4.2 to 5.8
+PER_WORD = {'en': 1.6, 'hi': 1.87, 'hinglish': 1.87, 'gu': 2.3}
+
+
+def syllables(text):
+    """how much there is to say. Words are no measure: a sentence of long words sounds rushed when it gets the time of short ones."""
+    n = 0
+    for w in re.findall(r'[\w\u0900-\u097F\u0A80-\u0AFF]+', text.lower()):
+        num = re.findall(r'\d+', w)
+        if num:
+            n += sum(2 + len(x) for x in num)
+        elif re.search(r'[\u0900-\u0AFF]', w):
+            k = len(re.findall(r'[\u0904-\u0914\u0915-\u0939\u0958-\u095F\u0A85-\u0A94\u0A95-\u0AB9]', w)) - len(re.findall(r'[\u094D\u0ACD]', w)); n += max(1, k - (k > 1 and bool(re.search(r'[\u0915-\u0939\u0A95-\u0AB9]$', w))))
+        else:
+            n += max(1, len(re.findall(r'[aeiouy]+', w)) - bool(re.search(r'[aeiouy].*[^l]e$', w)))
+    return n
+
+
+def tempo(lang, opts=None):
+    from . import options
+    return TEMPO.get(lang, 4.3) * options.SPEED.get((opts or {}).get('pace'), 1.0)
+
+
+def _even(full, pcm, sr, seg, cut, lines, texts, want):
+    """one speed from the first sentence to the last, and the same in every film: stretches of about eight seconds that were read too fast or too slowly are
+    brought near the wanted syllables per second, at the same pitch. A stretch is changed by 8 to 16 percent at most, and never much more than the one before it."""
+    groups, i = [], 0
+    for j in range(len(seg)):
+        long = sum(z - a for a, z in seg[i:j + 1])
+        if long >= 8 and ENDS.search(lines[j].strip()) or j == len(seg) - 1:
+            if j == len(seg) - 1 and long < 4 and groups:
+                groups[-1][1] = j
+            else:
+                groups.append([i, j])
+            i = j + 1
+    ks = []
+    for i, j in groups:
+        rate = sum(syllables(t) for t in texts[i:j + 1]) / max(.5, sum(z - a for a, z in seg[i:j + 1])); ks.append(min(1.16, max(.92, 1 + .8 * (want / rate - 1))))
+    ks = [round(k * .6 + (ks[max(0, n - 1)] + ks[min(len(ks) - 1, n + 1)]) * .2, 3) for n, k in enumerate(ks)]
+    if all(abs(k - 1) < .012 for k in ks):
+        return pcm, seg
+    T = len(pcm) / (2 * sr); cuts = [0.0, *[(seg[j][1] + seg[j + 1][0]) / 2 if seg[j + 1][0] > seg[j][1] else seg[j + 1][0] for _, j in groups[:-1]], T]; new, out, at = [], list(seg), 0.0
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(n):
+        raw = pcm[int(cuts[n] * sr) * 2:int(cuts[n + 1] * sr) * 2]
+        if abs(ks[n] - 1) < .005 or not raw:
+            return raw
+        a, b = full.with_suffix(f'.e{n}.wav'), full.with_suffix(f'.f{n}.wav'); _write(a, raw, sr)
+        run(['ffmpeg', '-v', 'error', '-y', '-i', a, '-af', f'atempo={ks[n]:.4f}', '-ar', str(sr), '-ac', '1', b]); r = _read(b)[0]; a.unlink(missing_ok=True); b.unlink(missing_ok=True); return r
+    with ThreadPoolExecutor(4) as ex:
+        new = list(ex.map(one, range(len(groups))))
+    for n, (i, j) in enumerate(groups):
+        k = (cuts[n + 1] - cuts[n]) / max(.01, len(new[n]) / (2 * sr)); move = lambda t, o=cuts[n], b=at, k=k: b + (t - o) / k
+        for x in range(i, j + 1):
+            out[x] = (max(0.0, move(seg[x][0])), move(seg[x][1])); cut[x]['words'] = [[t, move(a), move(b)] for t, a, b in cut[x]['words']]
+        at += len(new[n]) / (2 * sr)
+    log(f'voice evened out: {min(ks):.2f} to {max(ks):.2f} times the recorded speed', 'voice'); return b''.join(new), out
+
+
 def goal(req):
     """seconds the finished film should have. Shorts end at three minutes; an "8 minute" film ends safely after minute 8, because only from there YouTube shows adverts in the middle."""
     n = req.get('length') or LIMIT; return n + (14 if n >= 480 else 6) if req.get('wide') else min(LIMIT, n)
@@ -261,14 +321,14 @@ def goal(req):
 
 def fit(total, req, ends, pace=9, lang=None):
     """(speed, extra pause after each sentence) that bring the recording to the length the user chose. A topic video is as long as
-    asked: up to 12 percent faster, or a little more air between the sentences. It is never really slowed down: a slowed voice sounds
+    asked: up to 6 percent faster (one speed in every film matters more than the exact second), or a little more air between the sentences. It is never really slowed down: a slowed voice sounds
     like a machine (rated 5 instead of 8 of 10 by blind listeners). The user's own script keeps its own length."""
-    want = goal(req) - EDGES; most = (LONGEST if req.get('wide') else LIMIT) - EDGES
+    still = req.get('still', 0); want = goal(req) - EDGES - still; most = (LONGEST if req.get('wide') else LIMIT) - EDGES - still           # still: seconds without a voice, the countdowns of a quiz
     if req.get('script'):
         k = total / most; k = 1.0 if k > 1.12 else k                                  # a long script of the user's own is left alone when that is not enough
         return min(1.12, max(1.0, k, BRISK.get(lang, 0) / pace)), 0.0
     if total > want * 1.01:                                                # a slow voice may be hurried more only where the film would stop being a Short
-        return min(1.12 if req.get('wide') or total / 1.12 <= most else 1.24, max(total / most, min(1.12, total / want))), 0.0
+        return min(1.12 if req.get('wide') or total / 1.12 <= most else 1.24, max(total / most, min(1.06, total / want))), 0.0
     if total > want * .985:
         return 1.0, 0.0
     if total < want * .78:                                                 # the script was cut short on purpose: a natural voice matters more
@@ -377,7 +437,10 @@ def _patch(project, shots, texts, lines, voice, name, result, key, lang, fmt, ar
             heard, how, model = _gemini(T, L, full, name, lang, fmt, art); pcm, sr = _read(full)
             if how == 'heard':
                 heard, pcm = voice_sync.tighten(heard, pcm, sr); _write(full, pcm, sr)
-            seg, cut, rows, how = _segments(L, T, heard, how, pcm, sr); pcm, seg = _faster(full, pcm, sr, k, seg, cut)
+            seg, cut, rows, how = _segments(L, T, heard, how, pcm, sr)
+            if result.get('_even') and how == 'heard':
+                pcm, seg = _even(full, pcm, sr, seg, cut, L, T, tempo(lang, read_json(project / 'storyboard.json', {}).get('opts'))); _write(full, pcm, sr)
+            pcm, seg = _faster(full, pcm, sr, k, seg, cut)
         finally:
             full.unlink(missing_ok=True)
         for q, i in enumerate(ids):
@@ -411,7 +474,7 @@ def _synth_whole(project, storyboard, voice, result):
     adir = project / 'audio'; name = voice.split(':', 1)[1]; shots = storyboard['shots']
     texts, lines = [spoken(s) for s in shots], [s['line'] for s in shots]
     fmt, lang = storyboard.get('format') or 'body', storyboard.get('language', 'en')
-    art = storyboard.get('art') or {}; own = [art.get('narrator') if name == 'auto' else '', art.get('tone')] if art.get('narrator') or art.get('tone') else []
+    art = storyboard.get('art') or {}; own = [art.get('narrator') if name == 'auto' else '', art.get('tone')] if art.get('narrator') or art.get('tone') else []; opts = storyboard.get('opts') or {}; own += [opts['pace']] if opts.get('pace') else []
     key = sha('whole', *texts, voice, SPEED.get(lang, 1.0), fmt, *own)[:20]; there = all(s['id'] in result and (adir / result[s['id']]['wav']).exists() for s in shots); bad = any(isinstance(v, dict) and v.get('bad') for v in result.values())
     same = result.get('_take') == key and there and not plain(result) and not bad
     if same and result.get('_sync') == SYNC and result.get('_how') != 'estimated' and not doubled(result):
@@ -432,14 +495,16 @@ def _synth_whole(project, storyboard, voice, result):
     pcm, sr = _read(full)
     if how == 'heard':
         heard, pcm = voice_sync.tighten(heard, pcm, sr); _write(full, pcm, sr)
-    seg, cut, rows, how = _segments(lines, texts, heard, how, pcm, sr)
+    seg, cut, rows, how = _segments(lines, texts, heard, how, pcm, sr); even = result.get('_even') if same else how == 'heard'
+    if even and not same:
+        pcm, seg = _even(full, pcm, sr, seg, cut, lines, texts, tempo(lang, opts)); _write(full, pcm, sr)
     ends = [i for i, t in enumerate(lines[:-1]) if ENDS.search(t.strip())]; T = sum(z - a for a, z in seg)
-    k, gap = fit(T, read_json(project / 'request.json', {}), len(ends), sum(len(t.split()) for t in lines) / max(.1, T), lang)
+    k, gap = fit(T, {**read_json(project / 'request.json', {}), 'still': quiz.holds({'shots': shots})}, len(ends), sum(len(t.split()) for t in lines) / max(.1, T), lang)
     pcm, seg = _faster(full, pcm, sr, k, seg, cut)
     if abs(k - 1) > .005:
         log(f'voice made {abs(round((k - 1) * 100))}% {"faster" if k > 1 else "slower"} to fit the length', 'voice')
     out = {'_take': key, '_voice': voice, '_name': (art.get('narrator') or voice_gemini.AUTO.get(fmt, '')) if name == 'auto' else name, '_tone': art.get('tone'), '_model': model, '_sync': SYNC, '_once': how == 'heard', '_how': how, '_heard': round(voice_sync.sure(rows), 3),
-           '_speed': round(k * float((result.get('_speed') or 1) if same else 1), 4), '_natural': round(T + EDGES, 2)}
+           '_speed': round(k * float((result.get('_speed') or 1) if same else 1), 4), '_natural': round(T + EDGES, 2), **({'_even': True} if even else {})}
     for i, s in enumerate(shots):
         out[s['id']] = _clip(adir, key, s, texts[i], pcm, sr, *seg[i], cut[i]['words'], gap if i in ends else 0.0)
     full.unlink(missing_ok=True); ws = lines if len(rows) == sum(len(voice_sync.clean(t)) for t in lines) else texts; owner = [i for i, t in enumerate(ws) for _ in voice_sync.clean(t)]
@@ -528,6 +593,8 @@ def timeline(storyboard: dict, words: dict, fps: int = 30) -> dict:
         dur = max(1.3, lead + w['dur'] + w.get('gap', GAP)) + (0.9 if i == n - 1 else 0)
         if (s.get('scene') or {}).get('type') == 'outro':                       # the last card stays: the button is seen, and a film has room for YouTube's end screen
             from . import ends; dur = max(dur, ends.HOLD[bool(storyboard.get('wide'))])
+        if quiz.is_quiz(s):                                                     # three seconds to think, then the answer
+            dur = lead + w['dur'] + quiz.hold(s)
         frames = max(1, round(dur * fps))
         shots.append({'id': s['id'], 'start': round(frame / fps, 3), 'dur': round(frames / fps, 3), 'frames': frames, 'lead': lead, 'wav': w['wav'],
                       'words': [[t, round(a + lead, 3), round(b + lead, 3)] for t, a, b in w['words']]})

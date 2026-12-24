@@ -1,0 +1,125 @@
+"""What the viewers of this channel really do, read from YouTube's own statistics (free, read-only): how much of each video is watched, at which sentence
+people leave, what brings subscribers. Plain arithmetic, no AI: a lesson is only drawn when enough people have watched. The lessons go into the next
+stories and topics (brief, ideas) and onto the Channel page."""
+import datetime, time, urllib.parse
+from . import formats, paths, vault
+from .util import log, read_json, write_json
+
+FILE = paths.DATA / 'learn.json'
+ENABLE = 'https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com'
+EVERY, VIEWS, VIDEOS = 20 * 3600, 100, 3               # how often; how many views make a video count; how many such videos make a lesson
+NUMBERS = ('views', 'engagedViews', 'averageViewDuration', 'averageViewPercentage', 'subscribersGained', 'likes', 'comments')
+SIZES = ((40, 'under 40 seconds'), (75, '45 to 75 seconds'), (180, '90 seconds to 3 minutes'), (10 ** 6, 'long films'))
+
+
+def wanted():
+    from . import auto
+    return auto.settings()['learn']
+
+
+def _ask(**q):
+    from . import publish
+    r = publish.call(publish.NET['yta'] + '/reports?' + urllib.parse.urlencode({'ids': 'channel==MINE', 'endDate': datetime.date.today().isoformat(), **q}), headers={'Authorization': 'Bearer ' + publish.token('youtube')})
+    names = [c['name'] for c in r.get('columnHeaders', [])]; return [dict(zip(names, row)) for row in r.get('rows') or []]
+
+
+def refresh(force=False):
+    """asks YouTube for the numbers of the last fifty videos. Never raises: what is wrong stands in 'problem'."""
+    from . import publish
+    d = read_json(FILE, {})
+    if not vault.ready('youtube') or not wanted() or not force and time.time() - d.get('at', 0) < EVERY:
+        return d
+    d.update(at=time.time(), problem='', enable=False); H = [e for e in publish.history() if e.get('platform') == 'youtube' and e.get('id')][-50:]; V = d.get('videos', {})
+    try:
+        if H:
+            start = datetime.date.fromtimestamp(min(e.get('at') or time.time() for e in H) - 86400).isoformat(); q = {'startDate': start, 'dimensions': 'video', 'filters': 'video==' + ','.join(e['id'] for e in H), 'maxResults': 50, 'sort': '-views'}
+            try:
+                rows = _ask(metrics=','.join(NUMBERS), **q)
+            except publish.PostError as e:
+                if e.code != 400:
+                    raise
+                rows = _ask(metrics=','.join(n for n in NUMBERS if n != 'engagedViews'), **q)
+            by = {r['video']: r for r in rows}
+            for e in H:
+                p = paths.OUTPUT / str(e.get('project') or '-'); old = V.get(e['id'], {}); r = by.get(e['id'], {}); sb = read_json(p / 'storyboard.json', {}) if e.get('project') else {}
+                V[e['id']] = {**old, 'title': e.get('title', ''), 'format': e.get('format') or old.get('format', ''), 'seconds': (read_json(p / 'final.json', {}) or {}).get('duration') or old.get('seconds') or 0, 'first': (sb.get('shots') or [{}])[0].get('line') or old.get('first', ''), **{k: r.get(k, old.get(k, 0)) for k in NUMBERS}}
+            for e in sorted(H, key=lambda e: -V[e['id']]['views'])[:12]:
+                v = V[e['id']]
+                if v['views'] >= VIEWS and (time.time() - v.get('curve_at', 0) > 3 * 86400 or v['views'] > 1.5 * v.get('curve_views', 0)):
+                    c = _ask(startDate=start, metrics='audienceWatchRatio', dimensions='elapsedVideoTimeRatio', filters='video==' + e['id']); v.update(curve_at=time.time(), curve_views=v['views'])
+                    if len(c) > 20:
+                        v.update(watched(sorted((r['elapsedVideoTimeRatio'], r['audienceWatchRatio']) for r in c), v['seconds'], *story_of(paths.OUTPUT / str(e.get('project') or '-'))))
+        d['videos'] = V; d['lessons'] = lessons(list(V.values()))
+    except publish.PostError as e:
+        d['enable'] = e.reason == 'accessNotConfigured'; d['problem'] = 'The statistics are not switched on in your Google project yet.' if d['enable'] else str(e)
+    except (KeyError, ValueError, TypeError, OSError) as e:
+        d['problem'] = f'YouTube answered in an unexpected way ({type(e).__name__})'
+    write_json(FILE, d); log('statistics of the channel read' if not d['problem'] else d['problem'], 'learn'); return d
+
+
+def story_of(p):
+    """[(start, end, line, kind of scene)] of a video that is still on this PC."""
+    sb, tl = read_json(p / 'storyboard.json', {}), read_json(p / 'timeline.json', {}); at = {t['id']: t for t in tl.get('shots', [])}
+    return ([(at[s['id']]['start'], at[s['id']]['start'] + at[s['id']]['dur'], s['line'], (s.get('scene') or {}).get('type', '')) for s in sb.get('shots', []) if s['id'] in at],)
+
+
+def watched(curve, seconds, shots=()):
+    """curve: [(part of the video, how many are watching)] -> how many stay past the third second, and the places where most people go."""
+    if not seconds:
+        return {}
+    at = lambda t: min(curve, key=lambda c: abs(c[0] * seconds - t))[1]; end = seconds * .9; out = {'hold': round(at(3), 3), 'half': round(at(seconds / 2), 3), 'drops': []}; step = max(3.0, seconds / 40); falls = []; t = 3.0
+    while t + step <= end:
+        falls.append((round(at(t) - at(t + step), 3), t)); t += step
+    for fall, t in sorted(falls, reverse=True)[:2]:
+        if fall >= .04:
+            s = next((s for s in shots if s[0] <= t + step / 2 < s[1]), None); out['drops'].append({'at': round(t, 1), 'fall': fall, **({'line': s[2], 'scene': s[3]} if s else {})})
+    return out
+
+
+def lessons(V):
+    """sentences for people and for the story writer, each from at least three videos that were really watched."""
+    V = [v for v in V if v.get('views', 0) >= VIEWS]; out = []
+    if len(V) < VIDEOS:
+        return []
+    mean = lambda L: sum(v['averageViewPercentage'] * v['views'] for v in L) / max(1, sum(v['views'] for v in L)); whole = mean(V)
+    def groups(key, what):
+        G = {}
+        for v in V:
+            G.setdefault(key(v), []).append(v)
+        R = sorted(((mean(L), k, len(L)) for k, L in G.items() if k and len(L) >= 2), reverse=True)
+        if len(R) > 1 and R[0][0] >= 1.15 * R[-1][0]:
+            out.append({'kind': what, 'best': R[0][1], 'worst': R[-1][1], 'text': f'{R[0][1]}: {R[0][0]:.0f}% of the video is watched. {R[-1][1]}: {R[-1][0]:.0f}%.'})
+    groups(lambda v: formats.FORMATS.get(v['format'], {}).get('label', ''), 'format'); groups(lambda v: next(n for m, n in SIZES if v['seconds'] <= m) if v.get('seconds') else '', 'length')
+    H = sorted((v for v in V if v.get('hold') and v.get('first')), key=lambda v: -v['hold'])
+    if len(H) >= VIDEOS and H[0]['hold'] - H[-1]['hold'] >= .08:
+        out.append({'kind': 'opening', 'best': H[0]['first'], 'worst': H[-1]['first'], 'text': f'"{H[0]["first"]}" kept {min(100, H[0]["hold"] * 100):.0f}% past the third second, "{H[-1]["first"]}" only {min(100, H[-1]["hold"] * 100):.0f}%.'})
+    S = sorted((v for v in V if v.get('subscribersGained')), key=lambda v: -v['subscribersGained'] / v['views'])
+    if S and sum(v['subscribersGained'] for v in V) >= 5:
+        out.append({'kind': 'subscribers', 'best': S[0]['title'], 'text': f'"{S[0]["title"]}" brought the most subscribers for its views ({S[0]["subscribersGained"]} from {S[0]["views"]}).'})
+    D = sorted(({**x, 'title': v['title']} for v in V for x in v.get('drops', []) if x.get('line')), key=lambda x: -x['fall'])[:4]
+    if D:
+        out.append({'kind': 'exits', 'lines': [x['line'] for x in D], 'text': 'People left at: ' + '; '.join(f'"{x["line"]}" ({x["fall"] * 100:.0f}% of the viewers)' for x in D) + '.'})
+    out.append({'kind': 'all', 'text': f'On average {whole:.0f}% of a video is watched ({len(V)} videos with {VIEWS} views or more).'}); return out
+
+
+def brief(fmt=''):
+    """for the story writer. '' while too little is known."""
+    L = {x['kind']: x for x in read_json(FILE, {}).get('lessons') or []} if wanted() else {}; out = []
+    if x := L.get('opening'):
+        out.append(f'- Most viewers stayed after the opening "{x["best"]}"; most swiped away at "{x["worst"]}". Learn what the first one does (subject, tension, shortness), never copy it.')
+    if x := L.get('exits'):
+        out.append('- They left at sentences like: ' + '; '.join(f'"{t}"' for t in x['lines']) + '. Avoid what these have in common (slow, abstract, explaining what was already clear).')
+    return 'WHAT THE VIEWERS OF THIS CHANNEL DID (from its real statistics)\n' + '\n'.join(out) if out else ''
+
+
+def ideas():
+    """for the topic search."""
+    L = [x for x in read_json(FILE, {}).get('lessons') or [] if x['kind'] in ('format', 'subscribers', 'opening')] if wanted() else []
+    return 'MEASURED: ' + ' '.join(x['text'] for x in L) if L else ''
+
+
+def card():
+    """for the Channel page."""
+    d = read_json(FILE, {}); V = d.get('videos', {}); n = sum(v.get('views', 0) >= VIEWS for v in V.values())
+    return {'on': wanted(), 'at': d.get('at', 0), 'problem': d.get('problem', ''), 'enable': ENABLE if d.get('enable') else '', 'lessons': [x['text'] for x in d.get('lessons') or []], 'enough': n, 'need': VIDEOS, 'views': VIEWS,
+            'videos': [{k: v.get(k) for k in ('title', 'views', 'averageViewPercentage', 'hold', 'subscribersGained', 'drops')} for v in sorted(V.values(), key=lambda v: -v.get('views', 0))[:8]]}

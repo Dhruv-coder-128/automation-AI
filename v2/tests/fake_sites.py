@@ -8,7 +8,7 @@ now = lambda: time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime())
 class Sites:
     def __init__(self):
         self.videos, self.sessions, self.boxes, self.media, self.calls, self.trouble, self.thumbs = {}, {}, {}, {}, [], [], []
-        self.channel = True; self.pages = 1; self.scope = 'https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly'; self.granted = ['instagram_basic', 'instagram_content_publish', 'pages_show_list', 'pages_read_engagement']
+        self.stats, self.curves, self.comments, self.lists, self.asked = [], {}, [], {}, []; self.channel = True; self.pages = 1; self.scope = 'https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly'; self.granted = ['instagram_basic', 'instagram_content_publish', 'pages_show_list', 'pages_read_engagement']
         me = self
 
         class H(BaseHTTPRequestHandler):
@@ -50,6 +50,23 @@ class Sites:
             return gerr(401, 'authError')
         if path == '/yt/channels':
             return h.out(200, {'items': [{'id': 'UC1', 'snippet': {'title': 'Kahani Lab', 'customUrl': '@kahanilab'}, 'statistics': {'subscriberCount': '12', 'viewCount': '345', 'videoCount': '6'}, 'contentDetails': {'relatedPlaylists': {'uploads': 'UU1'}}}] if self.channel else []})
+        if path == '/yta/reports':
+            self.asked.append(q)
+            if self.hit('no analytics'):
+                return gerr(403, 'accessNotConfigured', 'YouTube Analytics API has not been used in project 1')
+            M = q['metrics'].split(',')
+            if 'engagedViews' in M and self.hit('old metric'):
+                return gerr(400, 'badRequest')
+            rows = [[v['id'], *(v.get(m, 0) for m in M)] for v in self.stats] if q['dimensions'] == 'video' else self.curves.get(q['filters'][7:], [])
+            return h.out(200, {'columnHeaders': [{'name': n} for n in (q['dimensions'], *M)], 'rows': rows})
+        if path == '/yt/commentThreads':
+            if 'force-ssl' not in self.scope:
+                return gerr(403, 'insufficientPermissions')
+            return h.out(200, {'items': [{'snippet': {'topLevelComment': {'id': i, 'snippet': {'textDisplay': t, 'authorDisplayName': '@secret-name', 'authorChannelId': {'value': a}}}}} for i, t, a in self.comments]})
+        if path == '/yt/playlists':
+            i = f'PL{len(self.lists) + 1}'; self.lists[i] = {**json.loads(raw), 'videos': []}; return h.out(200, {'id': i})
+        if path == '/yt/playlistItems' and h.command == 'POST':
+            s = json.loads(raw)['snippet']; self.lists[s['playlistId']]['videos'].append(s['resourceId']['videoId']); return h.out(200, {'id': 'x'})
         if path == '/ytup/videos':
             if self.hit('api off'):
                 return gerr(403, 'accessNotConfigured', 'YouTube Data API v3 has not been used in project 1')
@@ -104,17 +121,27 @@ class Sites:
                 return h.out(400, {'error': {'message': 'Application request limit reached', 'type': 'OAuthException', 'code': 4, 'fbtrace_id': 'x'}})
             box = f'box{len(self.boxes) + 1}'; self.boxes[box] = {**form, 'bytes': b'', 'polls': 0, 'code': 'IN_PROGRESS'}; return h.out(200, {'id': box, 'uri': 'https://rupload.facebook.com/x'})
         if m := re.fullmatch(r'/fbup/(\w+)', path):
-            assert auth.startswith('OAuth EAApage') and h.headers['offset'] == '0' and int(h.headers['file_size']) == len(raw)
+            assert auth.startswith('OAuth EAApage'); b = self.boxes[m[1]]
+            if h.command == 'GET':
+                return h.out(200, {'offset': len(b['bytes'])})
+            assert int(h.headers['offset']) == len(b['bytes']), 'wrong place'
             if self.hit('fb drop'):
                 return h.drop()
-            self.boxes[m[1]]['bytes'] = raw; return h.out(200, {'success': True, 'message': 'Upload successful.'})
+            b['bytes'] += raw; self.pieces = getattr(self, 'pieces', 0) + 1
+            if len(b['bytes']) < int(h.headers['file_size']):
+                return h.out(206, {'debug_info': {'retriable': True, 'type': 'PartialRequestError', 'message': 'Partial request'}})
+            if self.hit('ig slow'):
+                return h.out(400, {'debug_info': {'retriable': False, 'type': 'ProcessingFailedError', 'message': 'Request processing failed'}})
+            if self.hit('ig stuck'):
+                b['stuck'] = True; return h.out(400, {'debug_info': {'retriable': False, 'type': 'ProcessingFailedError', 'message': 'Request processing failed'}})
+            return h.out(200, {'success': True, 'message': 'Upload successful.'})
         if path.endswith('/media_publish'):
             b = self.boxes[form['creation_id']]; assert b['code'] == 'FINISHED', b['code']
             b['code'] = 'PUBLISHED'; mid = f'9{len(self.media) + 1:03d}'; self.media[mid] = {'permalink': f'https://www.instagram.com/reel/{mid}/', 'caption': b['caption'], 'timestamp': now() + '+0000'}
             return h.drop() if self.hit('ig lost answer') else h.out(200, {'id': mid})
         if m := re.fullmatch(r'/fb/(box\d+)', path):
             b = self.boxes[m[1]]; b['polls'] += 1
-            if b['code'] == 'IN_PROGRESS' and b['bytes'] and b['polls'] > 1:
+            if b['code'] == 'IN_PROGRESS' and b['bytes'] and b['polls'] > 1 and not b.get('stuck'):
                 b['code'] = 'ERROR' if self.hit('ig error') else 'FINISHED'
             return h.out(200, {'status_code': b['code'], 'status': b['code']})
         if m := re.fullmatch(r'/fb/(9\d+)', path):

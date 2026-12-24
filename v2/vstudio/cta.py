@@ -3,7 +3,7 @@ Everything is laid over the finished picture while the film is put together, so 
 design (looks.AXES['cta']), other words and its own colours; the moment is placed where the picture has the least writing."""
 import base64, json, random, subprocess, tempfile
 from pathlib import Path
-from . import looks, paths
+from . import looks, options, paths
 from .health import chrome_path
 from .util import log, read_json, run, sha
 
@@ -11,13 +11,17 @@ LEN, FPS, W, H = 3.6, 30, 800, 260          # seconds, and the field the moment 
 LIKE, SUB = 1.15, 1.85                      # when the two buttons are pressed
 WORDS = {       # what the channel offers, never a promise it cannot keep and never "sub for sub"
     'en': {'body': ['More body secrets', 'Know your own body', 'Your body, explained'], 'history': ['More true stories', 'History, told like a film', 'Real people, real stories'], 'map': ['The world on a map', 'More stories from the map', 'See the world differently'],
-           'money': ['Money, made simple', 'Where the money goes', 'More money stories'], 'case': ['More real cases', 'Next case: soon', 'Do you love a mystery?'], 'scale': ['More mind-bending scale', 'Think bigger', 'Space, made simple']},
-    'hinglish': {'body': ['Body ke aur raaz', 'Apni body ko samjho', 'Sharir ke andar ki kahani'], 'history': ['Aur sachchi kahaniyan', 'Itihaas, film ki tarah', 'Asli log, asli kahani'], 'map': ['Duniya, map par', 'Map ki aur kahaniyan', 'Duniya ko alag dekho'],
-                 'money': ['Paisa, simple bhasha mein', 'Paisa kahan jaata hai?', 'Paise ki aur kahaniyan'], 'case': ['Aur asli cases', 'Agla case bhi dekhna?', 'Mystery pasand hai?'], 'scale': ['Aur bade sawaal', 'Soch se bhi bada', 'Space, simple bhasha mein']},
-    'hi': {'body': ['शरीर के और राज़', 'अपने शरीर को समझो', 'शरीर के अंदर की कहानी'], 'history': ['और सच्ची कहानियाँ', 'इतिहास, फ़िल्म की तरह', 'असली लोग, असली कहानी'], 'map': ['दुनिया, नक्शे पर', 'नक्शे की और कहानियाँ', 'दुनिया को अलग देखो'],
-           'money': ['पैसा, आसान भाषा में', 'पैसा कहाँ जाता है?', 'पैसे की और कहानियाँ'], 'case': ['और असली केस', 'अगला केस भी देखना?', 'रहस्य पसंद है?'], 'scale': ['और बड़े सवाल', 'सोच से भी बड़ा', 'अंतरिक्ष, आसान भाषा में']},
+           'money': ['Money, made simple', 'Where the money goes', 'More money stories'], 'case': ['More real cases', 'Next case: soon', 'Do you love a mystery?'], 'scale': ['More mind-bending scale', 'Think bigger', 'Space, made simple'],
+           'versus': ['Who should fight next?', 'More battles like this', 'Pick your side'], 'quiz': ['Next quiz soon', 'Beat the next quiz', 'Was that too easy?']},
+    'hinglish': {'body': ['Body ke aur raaz', 'Apni body ko samjhiye', 'Sharir ke andar ki kahani'], 'history': ['Aur sachchi kahaniyan', 'Itihaas, film ki tarah', 'Asli log, asli kahani'], 'map': ['Duniya, map par', 'Map ki aur kahaniyan', 'Duniya ko alag dekhiye'],
+                 'money': ['Paisa, simple bhasha mein', 'Paisa kahan jaata hai?', 'Paise ki aur kahaniyan'], 'case': ['Aur asli cases', 'Agla case bhi dekhiye', 'Mystery pasand hai?'], 'scale': ['Aur bade sawaal', 'Soch se bhi bada', 'Space, simple bhasha mein'],
+           'versus': ['Agla muqabla kiska?', 'Aur aise muqable', 'Aap kiski taraf?'], 'quiz': ['Agla quiz jald', 'Kya aap agla quiz jeetenge?', 'Zyada aasaan tha?']},
+    'hi': {'body': ['शरीर के और राज़', 'अपने शरीर को समझिए', 'शरीर के अंदर की कहानी'], 'history': ['और सच्ची कहानियाँ', 'इतिहास, फ़िल्म की तरह', 'असली लोग, असली कहानी'], 'map': ['दुनिया, नक्शे पर', 'नक्शे की और कहानियाँ', 'दुनिया को अलग देखो'],
+           'money': ['पैसा, आसान भाषा में', 'पैसा कहाँ जाता है?', 'पैसे की और कहानियाँ'], 'case': ['और असली केस', 'अगला केस भी देखिए', 'रहस्य पसंद है?'], 'scale': ['और बड़े सवाल', 'सोच से भी बड़ा', 'अंतरिक्ष, आसान भाषा में'],
+           'versus': ['अगला मुक़ाबला किसका?', 'और ऐसे मुक़ाबले', 'आप किसकी तरफ़?'], 'quiz': ['अगला क्विज़ जल्द', 'क्या आप अगला क्विज़ जीतेंगे?', 'ज़्यादा आसान था?']},
     'gu': {'body': ['શરીરના વધુ રહસ્યો', 'તમારા શરીરને સમજો', 'શરીરની અંદરની વાત'], 'history': ['વધુ સાચી વાર્તાઓ', 'ઇતિહાસ, ફિલ્મની જેમ', 'સાચા લોકો, સાચી વાત'], 'map': ['દુનિયા, નકશા પર', 'નકશાની વધુ વાતો', 'દુનિયાને અલગ જુઓ'],
-           'money': ['પૈસા, સરળ ભાષામાં', 'પૈસા ક્યાં જાય છે?', 'પૈસાની વધુ વાતો'], 'case': ['વધુ સાચા કેસ', 'આગળનો કેસ જોવો છે?', 'રહસ્ય ગમે છે?'], 'scale': ['વધુ મોટા સવાલ', 'વિચારથી પણ મોટું', 'અવકાશ, સરળ ભાષામાં']}}
+           'money': ['પૈસા, સરળ ભાષામાં', 'પૈસા ક્યાં જાય છે?', 'પૈસાની વધુ વાતો'], 'case': ['વધુ સાચા કેસ', 'આગળનો કેસ જોવો છે?', 'રહસ્ય ગમે છે?'], 'scale': ['વધુ મોટા સવાલ', 'વિચારથી પણ મોટું', 'અવકાશ, સરળ ભાષામાં'],
+           'versus': ['આગળનો મુકાબલો કોનો?', 'આવા વધુ મુકાબલા', 'તમે કોની તરફ?'], 'quiz': ['આગળની ક્વિઝ જલ્દી', 'આગળની ક્વિઝ જીતશો?', 'બહુ સહેલું હતું?']}}
 
 
 def wanted():
@@ -33,7 +37,7 @@ def moments(sb, tl):
     """when to ask: never in the first seconds and never in the last ones, always at the start of a scene. A Short is asked once
     (twice from two minutes on), when the story is well under way; a long film three times."""
     d = tl['duration']; art = sb.get('art') or {}
-    if d < 20 or sb.get('engine') != 'scenes':
+    if d < 20 or sb.get('engine') != 'scenes' or not options.of(sb)['cta']:
         return []
     from . import ends
     cards = [(t['start'], t['start'] + t['dur']) for s, t in zip(sb['shots'], tl['shots']) if ends.is_card(s)]; d = next((t['start'] for s, t in zip(sb['shots'], tl['shots']) if s.get('scene', {}).get('type') == 'outro'), d)      # the last card asks by itself

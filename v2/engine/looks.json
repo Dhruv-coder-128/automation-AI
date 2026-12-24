@@ -68,7 +68,7 @@
   "label": "Black and white newsreel",
   "formats": [
    "history",
-   "case"
+   "case", "versus"
   ],
   "th": {
    "in": "#4a4a4c",
@@ -137,7 +137,7 @@
   "label": "Museum at night",
   "formats": [
    "history",
-   "case"
+   "case", "quiz"
   ],
   "th": {
    "in": "#1c564d",
@@ -207,7 +207,7 @@
    "money",
    "case",
    "scale",
-   "body"
+   "body", "versus", "quiz"
   ],
   "th": {
    "in": "#f4ead7",
@@ -283,7 +283,7 @@
    "history",
    "map",
    "money",
-   "scale"
+   "scale", "versus", "quiz"
   ],
   "th": {
    "in": "#30281a",
@@ -431,7 +431,7 @@
    "scale",
    "money",
    "case",
-   "body"
+   "body", "versus"
   ],
   "th": {
    "in": "#2f5140",
@@ -583,7 +583,7 @@
   "label": "Explorer map",
   "formats": [
    "map",
-   "history"
+   "history", "versus", "quiz"
   ],
   "th": {
    "in": "#ecd9ae",
@@ -654,7 +654,7 @@
    "scale",
    "history",
    "money",
-   "case"
+   "case", "versus", "quiz"
   ],
   "th": {
    "in": "#2b2f2b",
@@ -720,7 +720,7 @@
    "map",
    "scale",
    "money",
-   "history"
+   "history", "versus", "quiz"
   ],
   "th": {
    "in": "#c8692c",
@@ -794,7 +794,7 @@
    "money",
    "history",
    "map",
-   "scale"
+   "scale", "versus", "quiz"
   ],
   "th": {
    "in": "#0f3d31",
@@ -860,7 +860,7 @@
    "money",
    "scale",
    "map",
-   "body"
+   "body", "versus", "quiz"
   ],
   "th": {
    "in": "#ffe88c",
@@ -929,7 +929,7 @@
    "money",
    "scale",
    "case",
-   "map"
+   "map", "versus", "quiz"
   ],
   "th": {
    "in": "#2f3034",
@@ -1209,7 +1209,7 @@
   "label": "Deep sea",
   "formats": [
    "body",
-   "scale"
+   "scale", "quiz"
   ],
   "th": {
    "in": "#0f5145",

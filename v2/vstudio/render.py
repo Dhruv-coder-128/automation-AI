@@ -1,7 +1,8 @@
 """Drives engine/render.mjs: snapshots, per-shot cached renders, concat, audio master, sheet/thumb/metadata."""
 import json, re, subprocess, tempfile, time
+from collections import Counter
 from pathlib import Path
-from . import cta, looks, paths, styles
+from . import cta, looks, paths, quiz, styles
 from .health import chrome_path
 from .util import clock, log, run, sha, read_json, write_json, media_duration
 
@@ -16,6 +17,13 @@ def era(sb):
     for s in sb['shots']:
         years += [int(a or b) for a, b in YEAR.findall(str(s.get('line', '')))]; y = re.fullmatch(r'(1[0-9]\d\d|20[0-4]\d)', str((s.get('scene') or {}).get('year') or '').strip()); years += [int(y[1])] if y else []
     mid = sorted(years)[(len(years) - 1) // 2] if years else 0; return mid if mid < 1950 else 0
+
+
+def main_pictures(sb, media):
+    """photos of what the whole film is about. Only these may stand behind other sentences: a steering wheel shown once must not turn up behind every graphic."""
+    words = lambda s: {w for w in re.findall(r'[^\W\d_]{4,}', str(s or '').lower())} - {'this', 'that', 'with', 'from', 'what', 'history', 'story'}
+    q = {s['id']: words(s.get('media_query')) for s in sb['shots']}; about = words(sb.get('title')) | words(sb.get('idea')) | words(sb.get('yt_title')); n = Counter(w for x in q.values() for w in x)
+    return [k for k in media or {} if k.startswith('front') or any(w in about or n[w] > 2 for w in q.get(k, ()))]
 
 
 def page_data(project: Path, sb, tl, style, geo=None, media=None):
@@ -58,10 +66,10 @@ def page_data(project: Path, sb, tl, style, geo=None, media=None):
     from . import clips
     film = clips.frames(project, sb, tl, media or {})
     return {
-        'title': sb['title'], 'era': era(sb), 'brand': {'name': cta.channel()[0], 'end': images.get('__end', '')}, 'wide': bool(sb.get('wide')), 'fps': tl['fps'], 'seed': seed, 'cast': sb['cast'], 'geo': geo, 'images': images, 'focus': {k: v.get('focus') for k, v in (media or {}).items()},
+        'title': sb['title'], 'era': era(sb), 'brand': {'name': cta.channel()[0], 'end': images.get('__end', '')}, 'wide': bool(sb.get('wide')), 'fps': tl['fps'], 'seed': seed, 'cast': sb['cast'], 'geo': geo, 'images': images, 'main': main_pictures(sb, media), 'focus': {k: v.get('focus') for k, v in (media or {}).items()},
         'tone': {k: 'new' if re.search(r'cc[ -]?by|, by(-sa)? \d|cc0', v.get('credit', ''), re.I) else 'old' for k, v in (media or {}).items()}, 'scripts': scripts,
         'style': {k: style[k] for k in ('id', 'name', 'dimension', 'look', 'palette', 'captions')} | ({'format': sb.get('format'), 'art': L, 'dir': {k: art[k] for k in ('layout', 'medium', 'caption', 'motion', 'backdrop', 'panel') if art.get(k)}} if sb.get('engine') == 'scenes' else {}),
-        'shots': [{**s, **own(i, s), 'dur': times[s['id']]['dur'], 'words': times[s['id']]['words'], **({'out': n} if n in looks.COVER else {}), **({'clip': {**film[s['id']], 'url': f'{base}media/frames_{s["id"]}/'}} if s['id'] in film else {})} for i, (s, n) in enumerate(zip(sb['shots'], nxt))],
+        'shots': [{**s, **own(i, s), **({'caption_mode': 'none'} if not (sb.get('opts') or {}).get('captions', True) else {}), 'dur': times[s['id']]['dur'], 'words': times[s['id']]['words'], **({'out': n} if n in looks.COVER else {}), **({'clip': {**film[s['id']], 'url': f'{base}media/frames_{s["id"]}/'}} if s['id'] in film else {})} for i, (s, n) in enumerate(zip(sb['shots'], nxt))],
     }
 
 
@@ -231,10 +239,10 @@ def sfx_plan(sb, tl):
 def mix_audio(project: Path, sb, tl, style, voice=None, out=None):
     times = {t['id']: t for t in tl['shots']}
     voice = voice or [{'wav': str((project / 'audio' / times[s['id']]['wav']).resolve()), 'at': times[s['id']]['start'] + times[s['id']]['lead']} for s in sb['shots']]
-    sfx = sfx_plan(sb, tl) + cta.sounds(sb, tl)
-    wav = out or project / 'audio' / 'mix.wav'; art = sb.get('art') or {}; mood = sb.get('music') or style['audio']['music']; seed = art.get('seed') or int(sha(sb['title'])[:6], 16)
+    sfx = sfx_plan(sb, tl) + cta.sounds(sb, tl) + quiz.sounds(sb, tl)
+    wav = out or project / 'audio' / 'mix.wav'; art = sb.get('art') or {}; o = (sb.get('opts') or {}).get('music'); mood = o if o and o != 'off' else sb.get('music') or style['audio']['music']; seed = art.get('seed') or int(sha(sb['title'])[:6], 16)
     starts = [times[sb['shots'][c['shot']]['id']]['start'] for c in sb.get('chapters') or [] if c['shot'] < len(sb['shots'])]
-    spec = {'parts': [0, *[x for x in starts if x > 20]], 'kit': seed % 4, 'duration': tl['duration'], 'voice': voice, 'sfx': sfx, 'music': mood, 'tune': int(sha(sb['title'])[:6], 16), 'music_gain': style['audio']['music_gain'],
+    spec = {'parts': [0, *[x for x in starts if x > 20]], 'kit': seed % 4, 'duration': tl['duration'], 'voice': voice, 'sfx': sfx, 'music': mood, 'tune': int(sha(sb['title'])[:6], 16), 'music_gain': 0 if o == 'off' else style['audio']['music_gain'],
             'sfx_gain': style['audio']['sfx_gain'], 'seed': seed, 'out': str(wav.resolve())}
     run([paths.venv_python(), Path(__file__).with_name('audio_mix.py')], input=json.dumps(spec), timeout=600)
     return wav

@@ -119,6 +119,11 @@ def learned():
     return f'WHAT THIS CHANNEL\'S VIEWERS WATCHED\nMost: {"; ".join(map(name, rows[:5]))}\nLeast: {"; ".join(map(name, rows[-3:]))}\nAbout half of the ideas should share what made the first ones work (kind of subject, kind of question, not the same topic); the others try something new.\n'
 
 
+def measured():
+    from . import learn
+    x = learn.ideas(); return x + '\n' if x else ''
+
+
 def _fmt_table():
     return '\n'.join(f'- {k}: {v["label"]} ({v["blurb"]}); topics: {v["topics"]}; example: "{random.choice(v["ideas"])}"' for k, v in formats.FORMATS.items())
 
@@ -133,7 +138,7 @@ Google Trends US: {g("google_us")}
 Wikipedia most read (EN): {", ".join(sig.get("wikipedia_en", [])[:25])}
 Wikipedia most read (HI): {", ".join(sig.get("wikipedia_hi", [])[:20])}
 
-{learned()}
+{learned()}{measured()}
 AVAILABLE FORMATS (each is a proven viral shape):
 {_fmt_table()}
 
@@ -163,7 +168,10 @@ def ideas(fmt, more=False):
     if more:
         gone = [i['idea'] for i in L[:SHOW]] + list(d.get('bank', {}).get(fmt, [])); seen = (seen + [i for i in L[:SHOW]])[-600:]; L = L[SHOW:]
         d.update(ideas=[i for i in d.get('ideas', []) if i['idea'] not in gone], seen=[*seen, *({'idea': x} for x in d.get('bank', {}).get(fmt, []))][-600:], bank={**d.get('bank', {}), fmt: []}); write_json(STOCK, d); seen = d['seen']
-    out = L[:SHOW]
+    from . import viewers
+    if more:
+        viewers.dismiss([i['idea'] for i in viewers.ideas(fmt)[:3]])
+    asked = [{k: i[k] for k in ('idea', 'subject', 'format', 'why', 'asked') if i.get(k)} for i in viewers.ideas(fmt)[:3]]; L = asked + [i for i in L if not any(similar(i['idea'], a['idea']) for a in asked)]; out = L[:SHOW]
     if len(out) < SHOW:                                                          # nothing new from the AI yet: hand-written topics nobody has seen or made
         old = {i['idea'] for i in seen}; bank = [x for x in formats.FORMATS[fmt]['ideas'] if x not in old and not taken(x, used, T)]; first = [x for x in d.get('bank', {}).get(fmt, []) if x in bank]
         add = (first + random.sample([x for x in bank if x not in first], len(bank) - len(first)))[:SHOW - len(out)]; out = out + [{'idea': x, 'format': fmt} for x in add]
@@ -174,7 +182,7 @@ def ideas(fmt, more=False):
 
 def fill(fmt=None):
     """asks for new topics: for every kind at once, or many for one kind when its store is empty again the same day."""
-    d = read_json(STOCK, {}); today = datetime.date.today().isoformat(); all_ = d.get('filled') != today or not fmt; only = formats.PRO if all_ else [fmt]; n = 48 if all_ else 24; asks = d['asks'][1] if (d.get('asks') or [''])[0] == today else 0
+    d = read_json(STOCK, {}); today = datetime.date.today().isoformat(); all_ = d.get('filled') != today or not fmt; only = formats.PRO if all_ else [fmt]; n = 60 if all_ else 24; asks = d['asks'][1] if (d.get('asks') or [''])[0] == today else 0
     if asks >= 8:                                                                # the free questions of a day are needed for the videos
         raise ValueError('That is enough searching for today. More new topics come tomorrow; you can type your own any time.')
     d['asks'] = [today, asks + 1]; write_json(STOCK, d)
@@ -230,7 +238,8 @@ def load(auto_refresh=False):
 
 def take(count, used=None, only=()):
     """unused ideas for the daily batch, one per format where possible. Asks for new ones when today's list has too few left."""
-    used = [*(used or []), *_used()]; only = tuple(only)
+    from . import viewers
+    used = [*(used or []), *_used()]; only = tuple(only); asked = fresh([{**i, 'style': formats.FORMATS[i['format']]['style']} for i in viewers.ideas() if not only or i['format'] in only], used)[:1]      # one wish of a viewer a day
     pick = lambda d: fresh(sorted((i for i in (d or {}).get('ideas', []) if (i['format'] in only if only else i['format'] in formats.PRO)), key=lambda i: i.get('why') == 'evergreen'), used)
     pool = pick(load(auto_refresh=True))
     if len(pool) < count and llm.provider_name() != 'offline':
@@ -238,7 +247,7 @@ def take(count, used=None, only=()):
     if len(pool) < count:                                                          # the AI is not reachable: the idea bank, but never a repeat
         bank = [{'idea': x, 'format': k, 'style': formats.FORMATS[k]['style'], 'why': 'evergreen'} for k in (only or formats.PRO) for x in formats.FORMATS[k]['ideas']]; random.shuffle(bank)
         pool = fresh([*pool, *bank], used)
-    seen, picked = set(), []
+    pool = asked + [i for i in pool if not any(similar(i['idea'], a['idea']) for a in asked)]; seen, picked = set(), []
     for i in pool:
         if i['format'] not in seen:
             picked.append(i); seen.add(i['format'])

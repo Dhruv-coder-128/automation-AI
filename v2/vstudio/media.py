@@ -372,7 +372,11 @@ def choices(j, ids, number):
     j = j.get('picks', j) if isinstance(j, dict) else j
     if isinstance(j, list):
         j = {str(r.get('id') or r.get('shot')): next((v for k, v in r.items() if k not in ('id', 'shot')), []) for r in j if isinstance(r, dict)}
-    out = {str(k): [n for n in map(number, v if isinstance(v, list) else [v]) if n] for k, v in j.items() if str(k) in ids}
+    def flat(v):                                                                # [3], "3", "#3", {"choices": [3]}, [{"file": 3}]
+        if isinstance(v, dict):
+            v = next((x for x in v.values() if isinstance(x, (list, int))), list(v.values()))
+        return [n for x in v for n in flat(x)] if isinstance(v, (list, tuple)) else [n] if (n := number(v) or number(re.sub(r'^\D{0,6}(\d+)\D{0,2}$', r'\1', str(v)))) else []
+    out = {str(k): flat(v) for k, v in j.items() if str(k) in ids}
     if len(out) < len(ids) * .7 or len(ids) > 4 and not any(out.values()):
         raise ValueError(f'answer every shot id, [] if nothing fits: {", ".join(i for i in ids if i not in out)}')
     return out
@@ -447,7 +451,7 @@ def fetch_batch(project: Path, sb: dict):
         return manifest
     subjects = list(dict.fromkeys(s['media_query'] for s in todo)); pool, names, leads = {}, {}, {}
     try:
-        names, leads = article_files(subjects, todo); per = max(6, 50 // max(1, len(subjects))); info = file_info(list(dict.fromkeys(names[x][i] for i in range(per) for x in subjects if i < len(names.get(x, []))))[:100])      # best files of every subject first
+        names, leads = article_files(subjects, todo); per = max(6, 50 // max(1, len(subjects))); info = file_info(list(dict.fromkeys(names[x][i] for i in range(per) for x in subjects if i < len(names.get(x, []))))[:160 if len(subjects) > 24 else 100])      # best files of every subject first
         pool = {x: [info[f] for f in names.get(x, [])[:per] if f in info] for x in subjects}
     except Exception as e:
         log(f'Wikipedia is unavailable ({str(e)[:90]})', 'assets', 'warn')
@@ -488,6 +492,9 @@ def fetch_batch(project: Path, sb: dict):
             mine = [n for n in picks.get(s['id'], []) if 1 <= n <= len(cands)]; x = s['media_query']
             if face(s):                                                              # a face is only used under its own name
                 mine = [n for n in mine if names_person(cands[n - 1], x, lead=cands[n - 1]['title'] == leads.get(x))] + [i + 1 for i, c in enumerate(cands) if c['subject'] == x and names_person(c, x)][:2]
+            elif not mine:                                                           # the AI chose nothing: the main picture of the article and files that carry the name; they are looked at below like all others
+                key = [w for w in re.findall(r'[^\W\d_]{4,}', x.lower())]; own = [i + 1 for i, c in enumerate(cands) if c['subject'] == x]
+                mine = sorted((n for n in own if cands[n - 1]['title'] == leads.get(x) or any(w in cands[n - 1]['title'].lower() for w in key)), key=lambda n: cands[n - 1]['title'] != leads.get(x))[:3]
             for n in mine:
                 with _HLOCK:
                     front = s['id'].startswith('front'); mark = ('front', cands[n - 1]['url']) if front else cands[n - 1]['url']      # a thumbnail may show the best picture of the film

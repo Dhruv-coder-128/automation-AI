@@ -240,10 +240,55 @@ class VoiceChain(unittest.TestCase):
             speed, gap = voice.fit(total, req, ends, **k); return (total + gap * ends) / speed + voice.EDGES
         for want in (30, 60, 90, 120, 180):
             goal = min(want, voice.LIMIT)
-            for part in (.985, 1.0, 1.1):
+            for part in (.985, 1.0, 1.05):
                 self.assertAlmostEqual(length((goal - voice.EDGES) * part, {'length': want}, ends=want // 5), goal, delta=goal * .02 + .1, msg=f'{want} s, recording {part}')
         self.assertLess(length(190, {'length': 180}), 180); self.assertEqual(voice.fit(40, {'length': 120}, 9), (1.0, 0.0))                # cut short on purpose: no slow motion
         self.assertEqual(voice.fit(110, {'length': 120}, 0)[1], 0.0); self.assertGreaterEqual(voice.fit(95, {'length': 120}, 0)[0], .98)
+
+    def test_every_film_is_told_at_one_speed(self):
+        """a recording that starts slowly and ends in a hurry comes out even, and the words stay where they are heard."""
+        import numpy as np
+        from vstudio import voice
+        sr = 24000; secs = [6, 6, 5.5, 4, 3.6, 3.6]; lines = ['Yeh kahani ek chhote se gaon ki hai jahan sab kuch badal gaya.'] * 6; at, seg, cut, pcm = 0.0, [], [], b''
+        for s in secs:
+            seg.append((at + .05, at + s - .05)); cut.append({'words': [['Yeh', at + .1, at + .4], ['gaya.', at + s - .5, at + s - .1]]}); at += s
+        pcm = (np.sin(np.arange(int(at * sr)) * .05) * 9000).astype('<i2').tobytes(); rate = lambda S: [voice.syllables(t) / (z - a) for t, (a, z) in zip(lines, S)]
+        with tempfile.TemporaryDirectory() as d:
+            new, out = voice._even(Path(d) / 't.wav', pcm, sr, seg, cut, lines, lines, voice.TEMPO['hinglish'])
+        a, b = rate(seg), rate(out); self.assertLess(max(b) / min(b), max(a) / min(a) - .1); self.assertAlmostEqual(len(new) / 2 / sr, out[-1][1] + .05, delta=.2)
+        for (x, y), c in zip(out, cut):
+            self.assertTrue(x - .01 <= c['words'][0][1] < c['words'][1][2] <= y + .01)
+        self.assertTrue(all(p[1] <= q[0] + .01 for p, q in zip(out, out[1:]))); self.assertEqual(voice.syllables('1912'), 6); self.assertGreater(voice.tempo('hinglish', {'pace': 'fast'}), voice.tempo('hinglish', {'pace': 'calm'}))
+
+    def test_photo_choices_in_any_shape(self):
+        from vstudio import media
+        num = lambda n: int(n) if str(n).strip().isdigit() else 0; ids = ['s01', 's02', 's03', 's04', 's05']
+        self.assertEqual(media.choices({'picks': {'s01': [3], 's02': '#4', 's03': {'choices': [5, 6]}, 's04': [{'file': 7}], 's05': []}}, ids, num), {'s01': [3], 's02': [4], 's03': [5, 6], 's04': [7], 's05': []})
+        with self.assertRaises(ValueError):
+            media.choices({'picks': dict.fromkeys(ids, [])}, ids, num)
+
+    def test_always_aap(self):
+        from vstudio import options, story
+        sb = lambda **k: {'language': 'hinglish', 'title': 'Tumhara dil', 'shots': [{'line': 'Kya tum jaante ho?', 'speech': 'क्या तुम जानते हो?', 'scene': {'type': 'title', 'title': 'Tera dil'}, 'highlight': ['tum']}], **k}
+        with mock.patch.object(llm, 'complete_json', side_effect=RuntimeError('offline')):
+            a = story.polite(sb()); self.assertEqual((a['title'], a['shots'][0]['scene']['title'], a['shots'][0]['highlight']), ('Aapka dil', 'Aapka dil', [])); self.assertFalse(story.RUDE.search(json.dumps(a, ensure_ascii=False)))
+            b = story.polite(sb(own=True)); self.assertEqual(b['shots'][0]['line'], 'Kya tum jaante ho?')                          # the user's own words are never changed
+        self.assertFalse(any(story.RUDE.search(t) for t in ('Titanic ka tumour', 'Teri-Tara nahi, aap', 'તે ઘરે ગયો', 'तेरह साल', 'He saw a statue') if t[0] != 'T' or 'tumour' in t))
+        self.assertEqual(options.clean({'pace': 'fast', 'question': False, 'music': 'off', 'captions': True, 'visuals': 'x', 'cta': 0}), {'pace': 'fast', 'question': False, 'music': 'off'}); self.assertIn('NO QUESTIONS', story.manners({'language': 'en', 'opts': {'question': False}}))
+
+    def test_only_pictures_of_the_subject_stand_behind_other_sentences(self):
+        from vstudio import render
+        sb = {'title': 'The Tacoma bridge', 'shots': [{'id': 'a', 'media_query': 'Tacoma Narrows Bridge'}, {'id': 'b', 'media_query': 'Steering wheel'}, {'id': 'c', 'media_query': 'Cocker Spaniel'}]}
+        self.assertEqual(render.main_pictures(sb, {'a': {}, 'b': {}, 'c': {}, 'front1': {}}), ['a', 'front1'])
+
+    def test_worn_scenes_never_come_back(self):
+        """peg people, coins, domino, iceberg, speedometer and orbit rings are not chosen for any new video."""
+        from vstudio import looks, story
+        for f in story.SCENES:
+            self.assertFalse(set(story.library(f)) & set(looks.GONE), f)
+        for t, off in looks.RETIRED.items():
+            if off != '*':
+                self.assertTrue(looks.alive(t), t); self.assertFalse(set(looks.alive(t)) & set(off.split()), t); self.assertFalse(set(looks.options({'type': t, 'items': [{'label': 'a'}] * 3, 'title': 'a b'})) & set(off.split()), t)
 
     def test_an_own_script_keeps_its_length(self):
         from vstudio import voice
@@ -507,7 +552,7 @@ class ChannelInside(unittest.TestCase):
         from vstudio import cta, looks
         from vstudio.director import LANGS
         for lang in LANGS:
-            self.assertEqual({f: len(w) for f, w in cta.WORDS[lang].items()}, dict.fromkeys(('body', 'history', 'map', 'money', 'case', 'scale'), 3))
+            self.assertEqual({f: len(w) for f, w in cta.WORDS[lang].items()}, dict.fromkeys(__import__('vstudio.formats', fromlist=['x']).PRO, 3))
         for kind in looks.AXES['cta']:
             self.assertIn(f' {kind}(t){{', cta.PAGE)
         d = cta.design(self.film(45)[0]); self.assertEqual(d['kind'], 'keys'); self.assertRegex(d['acc'], '^#[0-9a-f]{6}$'); pages = cta._pages(self.film(490, wide=True)[0], 3, Path('.'), 'Katha', None); self.assertEqual(len({p['html'] for p in pages}), 3)
@@ -694,7 +739,7 @@ class Stories(unittest.TestCase):
             return out
         for fmt in story.SCENES:
             for n, wide in ((9, False), (24, False), (45, False), (108, True)):
-                r = random.Random(n); lazy = story.SCENES[fmt][:4]; sb = {'engine': 'scenes', 'format': fmt, 'language': 'en', 'title': 'T', 'music': 'tense', 'wide': wide, 'shots': [{'id': f's{i:03}', 'line': 'x', 'transition': 'cut', 'media_query': 'Red Fort', 'scene': story.clean_scene(scene(r.choice(lazy), r), fmt, 'Red Fort')[0]} for i in range(n)]}
+                r = random.Random(n); lazy = [*story.SCENES[fmt][:3], *['photo'] * 3]; sb = {'engine': 'scenes', 'format': fmt, 'language': 'en', 'title': 'T', 'music': 'tense', 'wide': wide, 'shots': [{'id': f's{i:03}', 'line': 'x', 'transition': 'cut', 'media_query': 'Red Fort', 'scene': story.clean_scene(scene(r.choice(lazy), r), fmt, 'Red Fort')[0]} for i in range(n)]}
                 for s in sb['shots']:                                             # as schema.normalize leaves a line without a wish of the creator
                     s['visual'] = s['line']
                 with mock.patch.object(story, 'redraw', free), mock.patch.object(llm, 'provider_name', return_value='x'):
@@ -757,7 +802,7 @@ class Stories(unittest.TestCase):
 
     def test_scenes_for_every_story(self):
         from vstudio import looks, story
-        ok = lambda sc, **k: story.clean_scene(sc, 'history', **k); self.assertEqual(ok({'type': 'place', 'what': 'harbour town'})[0], {'type': 'place', 'what': 'port', 'v': 'port'}); self.assertTrue(ok({'type': 'move', 'what': 'horse'})[1])
+        ok = lambda sc, **k: story.clean_scene(sc, 'history', **k); self.assertEqual(bool(ok({'type': 'place', 'what': 'harbour town'})[1]), True); self.assertTrue(ok({'type': 'move', 'what': 'horse'})[1])
         self.assertTrue(ok({'type': 'ratio', 'value': '70', 'of': '10'})[1]); self.assertFalse(ok({'type': 'ratio', 'value': '7', 'of': 10})[1]); self.assertEqual(ok({'type': 'choice', 'top_label': 'a', 'bottom_label': 'b', 'mark': 'Top'})[0]['mark'], 'top')
         for t in looks.WORLDS:
             use = story.catalogue()[t][1]; self.assertEqual(set(use.split('(required): ')[1].split(',')[0].split('|')), set(looks.variants()[t]), t)               # what the planner is offered is what can be drawn
@@ -767,7 +812,7 @@ class Stories(unittest.TestCase):
     def test_no_video_is_like_the_one_before(self):
         """forty videos in a row of every kind: look, technique, layout, letters, camera, music, narrator and thumbnail all change every time."""
         from vstudio import looks
-        keys = ('look', 'medium', 'caption', 'motion', 'narrator', 'tone', 'thumb')
+        keys = ('look', 'caption', 'motion', 'narrator', 'tone', 'thumb')
         for wide in (False, True):
             for fmt in looks.NARRATORS:
                 rows = []
@@ -794,7 +839,7 @@ class Stories(unittest.TestCase):
     def test_looks_use_what_the_engine_has(self):
         from vstudio import formats, looks, story
         cat = story.catalogue()
-        self.assertEqual([t for t in looks.variants() if t not in cat], ['intro', 'outro', 'clip'])  # clips are chosen by clips.py; the channel's own cards are not offered to the writer
+        self.assertEqual([t for t in looks.variants() if t not in cat], ['intro', 'outro', 'clip', 'quiz'])  # quiz questions come from quiz.py, clips are chosen by clips.py; the channel's own cards are not offered to the writer
         for k, L in looks.looks().items():
             self.assertEqual([t for t in L['trans'] if t not in schema.TRANSITIONS], [], k); self.assertEqual([m for m in L['music'] if m not in schema.MOODS], [], k); self.assertEqual([f for f in L['formats'] if f not in formats.PRO], [], k)
         for f in formats.PRO:
@@ -1070,8 +1115,8 @@ class LongTake(unittest.TestCase):
 class Vehicles(unittest.TestCase):
     def test_a_truck_is_not_a_shopping_bag(self):
         from vstudio import story
-        sc, bad = story.clean_scene({'type': 'object', 'v': 'float', 'object': 'bag', 'title': 'Heavy-duty trucks', 'kicker': 'Trade'}, 'history'); self.assertEqual((sc['type'], sc['what'], sc['v'], bad), ('move', 'truck', 'truck', []))
-        self.assertEqual(story.clean_scene({'type': 'object', 'object': 'bag', 'title': 'Shopping bill'}, 'money')[0]['type'], 'object')
+        sc, bad = story.clean_scene({'type': 'object', 'v': 'float', 'object': 'bag', 'title': 'Heavy-duty trucks', 'kicker': 'Trade'}, 'history'); self.assertTrue(bad)      # toy models are no longer offered at all
+        self.assertEqual(story.fallback({'line': 'Heavy trucks roll', 'scene': {'type': 'photo', 'title': 'Trucks'}, 'media_query': 'Truck'}, 'money')['type'], 'title')
 
 
 class LastLook(unittest.TestCase):
@@ -1226,7 +1271,7 @@ class StudioSound(unittest.TestCase):
 class LongFilms(unittest.TestCase):
     def test_an_upright_film_always_stays_a_short(self):
         from vstudio import voice
-        k = voice.fit(209.4, {'length': 180}, 40)[0]; self.assertLess(209.4 / k + voice.EDGES, 178.5); self.assertEqual(voice.fit(68, {'length': 60}, 9)[0], 1.12); self.assertEqual(voice.fit(700, {'length': 480, 'wide': True}, 40)[0], 1.12)
+        k = voice.fit(209.4, {'length': 180}, 40)[0]; self.assertLess(209.4 / k + voice.EDGES, 178.5); self.assertEqual(voice.fit(68, {'length': 60}, 9)[0], 1.06); self.assertEqual(voice.fit(700, {'length': 480, 'wide': True}, 40)[0], 1.06)
 
     def test_a_used_up_voice_is_not_asked_again(self):
         import io, urllib.error
@@ -1344,6 +1389,19 @@ class RealClips(unittest.TestCase):
             self.assertEqual(clips.fetch(d, sb), ['s04'])
         s = next(s for s in sb['shots'] if s['id'] == 's04'); self.assertEqual((s['scene']['type'], s['scene']['title']), ('clip', 'Old train')); man = json.loads((d / 'media' / 'manifest.json').read_text(encoding='utf-8')); self.assertIn('CC BY', man['s04']['credit']); self.assertNotIn('s07', man)
         tl = {'shots': [{'id': s['id'], 'dur': 2.0} for s in sb['shots']]}; got = clips.frames(d, sb, tl, man); self.assertGreaterEqual(got['s04']['n'], 48); clips.tidy(d); self.assertFalse((d / 'media' / 'frames_s04').exists()); self.assertTrue((d / 'media' / 's04.mp4').exists())
+
+    def test_playlists_of_wikimedia_are_not_films_and_a_long_film_serves_three_times(self):
+        from vstudio import clips
+        page = lambda secs: {'query': {'pages': {'1': {'title': 'File:Bridge falls.ogv', 'videoinfo': [{'url': 'https://u/Bridge.ogv', 'duration': secs, 'width': 640, 'height': 480, 'extmetadata': {'LicenseShortName': {'value': 'Public domain'}},
+            'derivatives': [{'src': 'https://u/a.480p.vp9.m3u8', 'height': 480}, {'src': 'https://u/a.360p.vp9.webm', 'height': 360}, {'src': 'https://u/a.144p.mjpeg.mov', 'height': 144}]}]}}}}
+        with mock.patch.object(clips, '_ask', lambda *a, **k: page(149.9)):
+            c = clips._commons(['File:Bridge falls.ogv'])[0]
+        self.assertTrue(c['url'].endswith('.webm')); sb = self.film(); seen = []; W = [{'id': i, 'label': 'x', 'source': 'commons', 'article': 'B', 'things': 'b', 'find': 'bridge'} for i in ('s02', 's04', 's06', 's08')]; d = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, d, True)
+        def strip(c, out):
+            seen.append(c['turn']); raise RuntimeError('enough')
+        with mock.patch.object(clips, 'wishes', lambda *a: W), mock.patch.object(clips, 'commons', lambda L: {w['id']: [dict(c)] for w in L}), mock.patch.object(clips, '_strip', strip):
+            self.assertEqual(clips.fetch(d, sb), [])
+        self.assertEqual(sorted(seen), [0, 1, 2])
 
     def test_only_moving_pieces_without_a_cut_are_taken(self):
         from vstudio import clips

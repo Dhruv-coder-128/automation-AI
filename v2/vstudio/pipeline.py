@@ -1,7 +1,7 @@
 """Stages. Every stage is idempotent and resumable: it reads project files, writes project files."""
 import datetime, json, random, re, shutil, time, unicodedata
 from pathlib import Path
-from . import clips, jobs, voice_gemini, paths, styles, story, script, looks, thumbs, director, schema, voice, coder, media, critic, render, llm, formats, trending
+from . import clips, jobs, voice_gemini, paths, styles, story, script, looks, thumbs, series, shorts, director, schema, voice, coder, media, critic, render, llm, formats, trending, options
 from .util import log, read_json, write_json
 
 LENGTHS = (30, 45, 60, 90, 120, 180)             # three minutes is the limit for YouTube Shorts and Instagram Reels
@@ -51,10 +51,10 @@ def new(req: dict, auto=None) -> Path:
     if text and fmt not in story.SCENES or text and req.get('format') == 'auto':
         fmt = 'auto'
     pro = pro or bool(text); voices = voice.VOICES[lang]
-    length = int(req.get('length') or 30); wide = pro and (bool(req.get('wide')) or length > 180); length = min(900 if text else 600, max(60 if text else 300, length)) if wide else min(180, max(15, length))
+    length = int(req.get('length') or 30); wide = pro and fmt not in formats.SHORT_ONLY and (bool(req.get('wide')) or length > 180); length = min(900 if text else 600, max(60 if text else 300, length)) if wide else min(180, max(15, length))
     r = {'idea': idea, 'style': style['id'], 'language': lang, 'voice': req.get('voice') if req.get('voice') in voices else voice.default_voice(lang),
          'length': length, 'mode': 'auto' if req.get('mode') == 'auto' else 'guided',
-         'format': fmt, 'engine': 'scenes' if pro else 'custom', 'allow_template': bool(req.get('allow_template')), 'created': datetime.datetime.now().isoformat(timespec='seconds'), **({'wide': True} if wide else {}), **({'script': text} if text else {}), **({'auto': auto} if auto else {}), **({'clips': True} if req.get('clips') and pro else {})}
+         'format': fmt, 'engine': 'scenes' if pro else 'custom', 'allow_template': bool(req.get('allow_template')), 'created': datetime.datetime.now().isoformat(timespec='seconds'), **({'wide': True} if wide else {}), **({'script': text} if text else {}), **({'auto': auto} if auto else {}), **({'clips': True} if req.get('clips') and pro else {}), **({'opts': o} if (o := options.clean(req['opts'] if isinstance(req.get('opts'), dict) else read_json(paths.DATA / 'auto.json', {}).get('opts') if auto else None)) and pro else {}), **({'series': req['series']} if isinstance(req.get('series'), dict) and not text else {})}
     pid = f'{datetime.date.today():%Y-%m-%d}-{slugify(idea)}-{random.randrange(1 << 24):06x}'
     p = paths.OUTPUT / pid; p.mkdir(parents=True)
     write_json(p / 'request.json', r)
@@ -299,7 +299,7 @@ def build_video(p: Path, only=None, started=None, check=True):
     info = render.measure(paths.final(p))
     if started:
         info['seconds'] = round(time.time() - started)
-    write_json(p / 'final.json', info); render.trim_cache(p, files); clips.tidy(p)
+    write_json(p / 'final.json', info); render.trim_cache(p, files); clips.tidy(p); series.finished(p.name)
     shutil.rmtree(p / 'audio' / 'tmp', ignore_errors=True); (p / 'audio' / 'mix.wav').unlink(missing_ok=True)
     if not info['ok']:
         log(f'the finished file failed its check: {info}', 'done', 'warn')
@@ -343,36 +343,75 @@ def build(p: Path, auto=None):
     return 'done'
 
 
-def daily(count=3, language='en', length=60, style_ids=None, only=(), day=None, long=0, long_length=480, clips_=False):
-    """N fresh videos from today's live trends: one format per video where possible, never a repeated idea. `long` of them are 16:9 films.
-    day: set by auto mode, so the studio knows which videos belong to it. A video that fails is replaced by another topic."""
-    made = []; tried = []; n = 0; kinds = ['long'] * min(long, count) + ['short'] * (count - min(long, count)); trouble = later = 0      # the long one first, while the free voice of the day is still fresh
+def daily(count=3, language='en', length=60, style_ids=None, only=(), day=None, long=0, long_length=480, clips_=False, cuts=0):
+    """N fresh videos from today's live trends: one format per video where possible, never a repeated idea. `long` of them are 16:9 films, `cuts` of the
+    Shorts come out of that film, and a series that is switched on gets its next part. day: set by auto mode, so the studio knows which videos belong to it.
+    A video that fails is replaced by another topic."""
+    made = []; tried = []; n = 0; kinds = ['long'] * min(long, count) + ['short'] * (count - min(long, count)); trouble = later = 0; part = series.active()      # the long one first, while the free voice of the day is still fresh
+
+    def work(p):
+        """-> made, later (it waits for the voice) or failed."""
+        nonlocal later
+        for attempt in (0, 1):
+            try:
+                build(p, auto=True); made.append(p.name); return 'made'
+            except voice_gemini.Later as e:                   # auto mode goes on with exactly this video when the voice is back
+                log(f"{e}; the rest is made {'when it is back at ' + time.strftime('%H:%M', time.localtime(e.until)) if e.until else 'in a few minutes'}", 'daily', 'warn')
+                if not day:
+                    jobs.add('build', ['build', p.name, '--auto'], p.name); later += 1      # story and pictures are ready; the video finishes itself when the voice is back
+                return 'later'
+            except Exception as e:
+                ready = (p / 'timeline.json').exists()          # story and voice are there: what is done stays done, so the same video is tried once more before it is given up
+                log(f'{"trying again" if ready and not attempt else "this video failed"}: {e}', 'daily', 'warn' if ready and not attempt else 'error')
+                if not ready or attempt:
+                    return 'failed'
+                time.sleep(20)
+
     while kinds and n < count + 2:
+        if kinds[0] == 'short' and part:                      # first the next part of the series people wait for; one that was left unfinished before a new one
+            s, part = part, None
+            try:
+                p = series.unfinished(s) or series.start(s['id'], auto=day, mode='auto', clips=clips_)
+            except ValueError as e:
+                log(str(e), 'daily', 'warn'); continue
+            log(f'video {len(made) + 1}/{count}: next part of the series "{s["name"]}"', 'daily', project=p.name); got = work(p); n += 1
+            if got == 'later' and day:
+                return made
+            if got != 'failed':
+                kinds.pop(0)
+            continue
         picks = trending.take(len(kinds), tried, only)
         if not picks:
             log('no new topic could be found right now', 'daily', 'warn'); break
         for pick in picks[:count + 2 - n]:
+            if pick['format'] in formats.SHORT_ONLY and kinds[0] == 'long':      # a quiz is a Short: the film waits for the next topic
+                if 'short' not in kinds and len(picks) > 1 and pick is not picks[-1]:
+                    continue
+                kinds.sort(reverse=True); kinds[0] = 'short'
             wide = kinds[0] == 'long'; tried.append(pick['idea']); style = style_ids[n % len(style_ids)] if style_ids and not wide else pick['style']; n += 1
             p = new({'idea': pick['idea'], 'style': style, 'format': pick['format'], 'language': language, 'length': long_length if wide else length, 'mode': 'auto', 'wide': wide, 'clips': clips_}, auto=day)
             log(f'video {len(made) + 1}/{count}{" (long film)" if wide else ""}: [{formats.FORMATS[pick["format"]]["label"]}] {pick["idea"]} ({style})', 'daily', project=p.name)
-            for attempt in (0, 1):
+            got = work(p)
+            if got == 'later' and day:
+                return made
+            if got != 'failed':
+                kinds.pop(0)
+            else:
+                trouble += wide
+                if trouble == 2:                              # two long films failed: the day still gets its number of videos
+                    trouble = 0; kinds = ['short'] * len(kinds)
+            if got == 'made' and wide and min(cuts, kinds.count('short')) > 0:
                 try:
-                    build(p, auto=True); made.append(p.name); kinds.pop(0); break
-                except voice_gemini.Later as e:               # auto mode goes on with exactly this video when the voice is back
-                    log(f"{e}; the rest is made {'when it is back at ' + time.strftime('%H:%M', time.localtime(e.until)) if e.until else 'in a few minutes'}", 'daily', 'warn')
-                    if day:
-                        return made
-                    jobs.add('build', ['build', p.name, '--auto'], p.name); later += 1; kinds.pop(0); break      # story and pictures are ready; the video finishes itself when the voice is back
+                    out = shorts.cut(p, min(cuts, kinds.count('short')), auto=day)
                 except Exception as e:
-                    ready = (p / 'timeline.json').exists()      # story and voice are there: what is done stays done, so the same video is tried once more before it is given up
-                    log(f'{"trying again" if ready and not attempt else "this video failed"}: {e}', 'daily', 'warn' if ready and not attempt else 'error')
-                    if ready and not attempt:
-                        time.sleep(20); continue
-                    trouble += wide
-                    if trouble == 2:                          # two long films failed: the day still gets its number of videos
-                        trouble = 0; kinds = ['short'] * len(kinds)
-                    break
-            if not kinds:
+                    log(f'no Shorts from this film ({str(e)[:140]}); they get topics of their own', 'daily', 'warn'); out = []
+                for q in out:
+                    log(f'video {len(made) + 1}/{count}: a Short from the film', 'daily', project=q.name); got = work(q)
+                    if got == 'later' and day:
+                        return made
+                    if got != 'failed':
+                        kinds.remove('short')
+            if not kinds or part and kinds[0] == 'short':
                 break
     log(f'daily batch finished: {len(made)}/{count} videos in {paths.OUTPUT}', 'daily', pct=100)
     if not made and not later:

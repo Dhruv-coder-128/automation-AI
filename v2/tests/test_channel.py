@@ -24,7 +24,7 @@ class Base(unittest.TestCase):
 
     def setUp(self):
         self.sites = Sites(); self.addCleanup(self.sites.close); d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup); self.d = Path(d.name); T = self.sites.url
-        net = {'g_auth': T + '/g/auth', 'g_token': T + '/g/token', 'yt': T + '/yt', 'yt_up': T + '/ytup', 'fb_auth': T + '/fb/dialog', 'fb': T + '/fb', 'fb_up': T + '/fbup'}
+        net = {'yta': T + '/yta', 'g_auth': T + '/g/auth', 'g_token': T + '/g/token', 'yt': T + '/yt', 'yt_up': T + '/ytup', 'fb_auth': T + '/fb/dialog', 'fb': T + '/fb', 'fb_up': T + '/fbup'}
         for obj, name, v in ((paths, 'DATA', self.d / 'data'), (paths, 'OUTPUT', self.d / 'out'), (vault, 'FILE', self.d / 'data' / 'accounts.json'), (publish, 'HISTORY', self.d / 'data' / 'posted.json'), (publish, 'NET', net), (publish, '_T', T), (publish, 'WAIT', .001), (publish, 'CHUNK', 1 << 18),
                              (auto, 'SETTINGS', self.d / 'data' / 'auto.json'), (auto, 'DAYS', self.d / 'data' / 'auto_days.json'), (publish, 'log', lambda *a, **k: None), (publish, '_tok', {}), (publish, '_pending', {})):
             m = mock.patch.object(obj, name, v); m.start(); self.addCleanup(m.stop)
@@ -99,11 +99,32 @@ class Uploads(Base):
         self.assertLess(int(next(s for s in r if s['codec_type'] == 'audio')['bit_rate']), 140000); self.assertNotIn(b'elst', b['bytes']); self.assertLess(b['bytes'].index(b'moov'), b['bytes'].index(b'mdat')); self.assertFalse(list(self.p.glob('*.part.mp4')))
 
     def test_bad_connection(self):
-        self.sites.trouble = ['drop', '503', 'no cover', 'fb drop']
+        self.sites.trouble = ['drop', '503', 'no cover'] + ['fb drop'] * 5
         with self.assertRaisesRegex(RuntimeError, 'Instagram'):
             publish.publish(self.p)
         self.assertEqual(self.sites.videos['vid1']['bytes'], self.mp4.read_bytes()); self.assertEqual(self.state('youtube')['state'], 'live'); self.assertGreater(self.state('instagram')['next'], time.time())
         publish.publish(self.p); self.assertEqual((len(self.sites.videos), len(self.sites.media)), (1, 1))
+
+    def test_instagram_that_needs_longer(self):
+        self.sites.trouble = ['ig slow']
+        with mock.patch.object(publish, 'PIECE', 2000):
+            publish.publish(self.p, ['instagram'])                                # sent in pieces; "Request processing failed" at the end is no failure
+        self.assertEqual(self.state('instagram')['state'], 'live'); self.assertGreater(self.sites.pieces, 2)
+        q = self.project('2026-12-23-b-bbbbbb'); self.sites.trouble = ['ig stuck']
+        with self.assertRaisesRegex(RuntimeError, 'still processing'):
+            publish.publish(q, ['instagram'])
+        d = publish.posted(q); d['instagram']['started'] -= 1000; write_json(q / 'posted.json', d); n = len(self.sites.boxes); publish.publish(q, ['instagram'])
+        self.assertEqual((publish.posted(q)['instagram']['state'], len(self.sites.boxes), len(self.sites.media)), ('live', n + 1, 2))        # stuck for good: a fresh one, posted once
+
+    def test_what_was_deleted_on_youtube_is_not_shown_as_online(self):
+        publish.publish(self.p); auto.decide(self.p, 'approved', 'now'); q = self.project('2026-12-23-b-bbbbbb'); publish.publish(q, ['youtube']); self.sites.videos.pop('vid1'); publish.refresh_numbers()
+        self.assertEqual([self.state(k)['state'] for k in ('youtube', 'instagram')], ['gone', 'live']); self.assertEqual(publish.posted(q)['youtube']['state'], 'live'); self.assertEqual([bool(e.get('gone')) for e in publish.history()], [True, False, False])
+        self.assertEqual(auto.missing(self.p), []); auto.decide(self.p, 'approved', 'now', to=['youtube']); self.assertEqual(auto.missing(self.p), ['youtube'])        # never again by itself, only after a new yes
+        publish.publish(self.p, ['youtube']); self.assertEqual(self.state('youtube')['state'], 'live')
+
+    def test_youtube_gets_the_publishing_time(self):
+        at = int(time.time()) + 7200; publish.publish(self.p, ['youtube'], 'public', at); s = self.sites.videos['vid1']['status']; self.assertEqual(s['privacyStatus'], 'private'); self.assertTrue(s['publishAt'].endswith('Z'))
+        self.assertEqual((self.state('youtube')['publish_at'], self.state('youtube')['state']), (at, 'live'))
 
     def test_lost_answers_never_post_twice(self):
         self.sites.trouble = ['lost answer', 'ig lost answer']; publish.publish(self.p)
@@ -225,7 +246,7 @@ class AutoMode(Base):
 
     def test_a_day_with_ask(self):
         self.google(); auto.save({'mode': 'ask', 'count': 3, 'language': 'gu', 'length': 60, 'formats': ['history', 'nonsense']}); self.assertEqual(self.at('07:59'), [])
-        k, a = self.at('08:00')[0]; self.assertEqual(k, 'daily'); self.assertEqual(a, ['daily', '--count', '3', '--long', '1', '--long-length', '480', '--language', 'gu', '--length', '60', '--day', self.DAY, '--format', 'history'])
+        k, a = self.at('08:00')[0]; self.assertEqual(k, 'daily'); self.assertEqual(a, ['daily', '--count', '3', '--long', '1', '--long-length', '480', '--language', 'gu', '--length', '60', '--day', self.DAY, '--cuts', '1', '--format', 'history'])
         self.batch(2); self.assertEqual(self.at('08:10'), [])                                   # the round is over with 2 of 3: wait half an hour, then only the missing one
         self.assertEqual(self.at('08:45')[0][1][:3], ['daily', '--count', '1']); self.batch(1, 2); got = self.at('09:00'); self.assertEqual([x[0] for x in got], ['page'])
         self.assertEqual({auto.choice(p)['state'] for p in auto.mine(self.DAY)}, {'waiting'}); self.assertEqual(self.at('23:00'), [])        # nothing is ever uploaded without a yes
@@ -251,17 +272,24 @@ class AutoMode(Base):
             self.assertEqual([bool(r.get('wide')) for r in made], [False] * 3)
 
     def test_full_auto_posts_at_the_times(self):
-        self.google(); self.meta(); auto.save({'mode': 'full'}); self.at('08:00'); a, b, c = self.batch(3); self.assertEqual(self.at('09:00'), [])
+        self.google(); self.meta(); auto.save({'ahead': False, 'mode': 'full'}); self.at('08:00'); a, b, c = self.batch(3); self.assertEqual(self.at('09:00'), [])
         self.assertEqual({auto.choice(p)['state'] for p in (a, b, c)}, {'approved'}); first = self.at('12:30'); self.assertEqual(first[0][1], ['publish', a.name, '--privacy', 'public', '--to', 'youtube', '--to', 'instagram'])
         self.done(a); self.assertEqual(self.at('17:29'), []); self.assertEqual(self.at('17:30')[0][1][1], b.name); self.done(b)
         self.assertEqual(self.at('20:00', '2026-12-25')[0][0], 'daily'); self.assertEqual([x for x in self.at('20:01', '2026-12-25') if x[0] == 'publish'], [])         # late start: catches up, but not in one burst
         self.done(c); self.assertEqual([x for x in self.at('20:40', '2026-12-25') if x[0] == 'publish'], [])
 
+    def test_youtube_gets_videos_ahead_of_time(self):
+        self.google(); self.meta(); auto.save({'mode': 'full'}); self.at('08:00'); a, b, c = self.batch(3); T = lambda x: int(datetime.datetime.fromisoformat(f'{self.DAY}T{x}').timestamp())
+        for p, x in ((a, '12:30'), (b, '17:30'), (c, '20:30')):
+            self.assertEqual(self.at('09:00')[0][1], ['publish', p.name, '--privacy', 'public', '--to', 'youtube', '--at', str(T(x))]); write_json(p / 'posted.json', {'youtube': {'state': 'live', 'url': 'u', 'live': T('09:00'), 'publish_at': T(x), 'tries': 1}})
+        self.assertEqual(self.at('12:00'), []); self.assertEqual(self.at('12:31')[0][1], ['publish', a.name, '--privacy', 'public', '--to', 'instagram']); d = self.project('2026-12-24-w-dddddd')
+        self.assertEqual(auto.plan_times(auto.settings(), datetime.datetime.fromisoformat(self.DAY + 'T12:40'), [{'at': 0}])[0], datetime.datetime.fromisoformat('2026-12-25T12:30').timestamp())        # those times are taken
+
     def done(self, p, *k):
         write_json(p / 'posted.json', {x: {'state': 'live', 'url': 'u', 'live': time.time(), 'tries': 1} for x in (k or ('youtube', 'instagram'))})
 
     def test_next_posting_time_is_really_the_next_one(self):
-        self.google(); p = self.project(); auto.save({'mode': 'off'})
+        self.google(); p = self.project(); auto.save({'ahead': False, 'mode': 'off'})
         with mock.patch.object(auto.time, 'time', datetime.datetime.fromisoformat(self.DAY + 'T18:00').timestamp):
             auto.decide(p, 'approved', 'slot')
         now = datetime.datetime.fromisoformat(self.DAY + 'T18:01'); self.assertEqual(self.at('18:01'), []); self.assertEqual(auto.plan_times(auto.settings(), now, [auto.choice(p)] * 2), [datetime.datetime.fromisoformat(x).timestamp() for x in (self.DAY + 'T20:30', '2026-12-25T12:30')])
@@ -271,7 +299,7 @@ class AutoMode(Base):
         self.google(); auto.save({'mode': 'full', 'count': 1}); self.at('08:00'); p, = self.batch(1); write_json(p / 'qa.json', {'critical': {'s01': ['empty']}}); self.at('09:00'); self.assertEqual(auto.choice(p)['state'], 'waiting')
 
     def test_leaving_full_auto_stops_its_uploads(self):
-        self.google(); auto.save({'mode': 'full', 'count': 1}); self.at('08:00'); p, = self.batch(1); self.at('09:00'); auto.save({'mode': 'ask'}); self.at('18:30'); self.assertEqual((auto.choice(p)['state'], [x[0] for x in self.added]), ('waiting', ['page']))
+        self.google(); auto.save({'ahead': False, 'mode': 'full', 'count': 1}); self.at('08:00'); p, = self.batch(1); self.at('09:00'); auto.save({'mode': 'ask'}); self.at('18:30'); self.assertEqual((auto.choice(p)['state'], [x[0] for x in self.added]), ('waiting', ['page']))
 
     def test_unfinished_and_unheard_videos(self):
         auto.save({'mode': 'ask', 'count': 1}); self.at('08:00'); p, = self.batch(1); (p / 'final.json').unlink(); self.assertEqual(self.at('09:00')[0], ('build', ['build', p.name, '--auto']))

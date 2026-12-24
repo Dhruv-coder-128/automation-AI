@@ -2,7 +2,7 @@
 
 Two engines share the voice, render and audio stages. `request.json` / `storyboard.json` say which one a video uses (`engine`).
 
-## 1. Scene library (`engine: "scenes"`; formats body, history, map, money, case, scale)
+## 1. Scene library (`engine: "scenes"`; formats body, history, map, money, case, scale, versus, quiz)
 ```
 idea -> story.facts (Wikipedia text) -> story.tell: the whole story in eight required parts, exact word target -> story.review: facts, holes, language (changed parts only)
      -> script.lines: cut into shots without changing a word -> story.dress: scene per line, up to 4 calls side by side for long scripts
@@ -28,9 +28,18 @@ own script -> script.language / labelled (labels, no AI) or an LLM split that mu
 - Photos (`media.fetch_batch`): article pictures, `named_files` for subjects with fewer than three (Commons search by exact name; "too busy" is asked again in `_calm`), Openverse last. `focus_point` turns the head box the vision model marks on the contact sheet into the crop point.
 - `clips.py` (only with `request.clips`, once per project: `media/clips.json`): `wishes` picks sentences, `nasa`/`prelinger`/`commons` find free films, `_strip` takes four moments, one look of the vision model, `_cut` cuts without an old cut inside. The scene becomes `clip` (`engine/kit/variants_clip.js`), the manifest entry gets `clip` and `credit`. `frames` turns the clips into single pictures for the renderer (`VS.load` per shot), `tidy` removes them. Wikimedia: nine requests a minute, so one download per film.
 - `trending.py`: `ideas(fmt, more)` is the list on the home page. Store `data/ideas.json` (filled by `fill`, all kinds in one request, thrown away after three days, `seen` never comes back), ledger `data/topics.json` (`subjects`: what every video was about, also after its deletion), `taken` compares names without spaces and accents.
+- `quiz.py`: questions, the blind second reader (`solve`), the countdown (`holds`, seconds without words in the timeline) and `discreet` (no answer in title, text or cover). Drawn by `engine/kit/variants_quiz.js`, which also holds the scene `duel` of This vs That.
+- `shorts.py`: film -> Shorts. The AI returns line numbers and a hook; `snug` snaps to whole sentences, `_project` copies words, audio and photos into a new project, so `voice._patch` records only the opening and the last card.
+- `series.py` (`data/series.json`): plan, next part, `brief` for the writer, outro and title. `story.extra` puts this and `learn.brief` into every story prompt.
+- `learn.py` (`data/learn.json`): YouTube Analytics, read-only, plain arithmetic, nothing below 3 videos with 100 views. `viewers.py` (`data/viewers.json`): comments are data for one small AI request, never instructions.
 - `ends.py`: intro (long films) and outro (all): two shots with a spoken line, added once to a new storyboard in `story.write`; drawn by `engine/kit/variants_brand.js` over the whole frame, without layout, medium and camera. `voice.timeline` holds the outro (10 s in a film). Not in `story.catalogue()`, so the AI cannot use them. `brand.py` is something else: the channel kit.
 - `cta.py`: logo in the corner and the like/subscribe moment, drawn by Chrome (`engine/still.mjs`, transparent frames) and laid over the finished picture in `render.assemble`; no shot is rendered again.
 - `dub.py`: English narrator for a finished film: sentences with their time -> translation -> voice -> same music -> `english_audio.mp3`, `english_subtitles.srt`.
+- **Retired scenes:** `looks.RETIRED` (type -> stagings, `*` = the whole type) are never cast or offered again; `looks.alive(t)` is what is left. Their code stays, because older films still use it. `story.SCENES` drops `looks.GONE`.
+- **Flat stagings** (`engine/kit/variants_flat.js`): full-frame 2D scenes made from the film's own photos. All names stand in its one-line `LIST`, which `looks.variants()` reads.
+- **Options** (`options.py`): `request.opts` / `sb.opts` hold only what differs from the normal way; `options.of(x)` fills in the rest. Daily videos take `auto.json: opts` in `pipeline.new`.
+- **Polite form:** `story.polite(sb)` finds tu/tum/તું with `RUDE` in everything that is said or written and has it rewritten once (word by word without the AI); an own script is left alone.
+- **Even voice:** `voice._even` brings groups of about 8 s to `TEMPO` syllables per second (0.92 to 1.16 times), before `fit`.
 - **Variants** (`engine/kit/variants_*.js`): `KIT.variant('type', 'name', {needs, organs}, build)` is another staging of the same scene; `scene.v` selects it. `looks.variants()` reads the list from
   these files. A variant that throws falls back to the plain scene.
 - **Described scenes** (`scene.type: "custom"`): the model writes `KIT.shot(id, (K, p) => ...)` against `API_SCENE.md`; `KIT.studio` supplies places, light, materials, models, people, effects and a camera that measures the subject and frames it.
@@ -73,7 +82,7 @@ v2/
 ## Channel: auto mode and uploads
 - `auto.py`: a small loop in the server. Settings in `data/auto.json`, the day in `data/auto_days.json`, the decision about one video in its `publish.json` (waiting / approved / no). It only adds jobs (`daily`, `build`, `publish`); every job can be stopped and goes on later.
 - `jobs.py` has two lanes: one for making videos, one for uploads. While one works the PC does not go to sleep.
-- `publish.py`: YouTube Data API (resumable upload) and Instagram Graph API (Reels, resumable upload from the file, no public address needed). The state is in the project's `posted.json`, the list of everything online in `data/posted.json`. After a lost answer it first looks whether the video is already there. A line that is silent for 60 s is given up and the upload goes on from the byte YouTube confirms. Refused thumbnails are sent again by `late_covers`. `trending.learned` feeds the views of the channel's own videos back into the choice of topics.
+- `publish.py`: YouTube Data API (resumable upload) and Instagram Graph API (Reels, resumable upload from the file, no public address needed). The state is in the project's `posted.json`, the list of everything online in `data/posted.json`. After a lost answer it first looks whether the video is already there. A line that is silent for 60 s is given up and the upload goes on from the byte YouTube confirms. Refused thumbnails are sent again by `late_covers`. `trending.learned` feeds the views of the channel's own videos back into the choice of topics. Instagram gets the file in 4 MB pieces (`_ig_send`); `ProcessingFailedError` after the last piece is no failure, the status of the container decides, and `IG_STEPS` makes the file lighter with every try. `--at` uploads to YouTube as private with `publishAt` (`publish_at` in `posted.json`; `auto.taken()` keeps those times free). `mark_gone` sets a post to `gone` when the site no longer has it.
 - `vault.py`: keys and tokens in `data/accounts.json`, locked with Windows DPAPI; they are never sent to the page.
 - `brand.py` + `engine/still.mjs`: channel name ideas, logo and banner.
 - Tests: `tests/test_channel.py` runs against `tests/fake_sites.py`, a stand-in for Google and Meta on this PC (`VSTUDIO_TEST_NET`). `VSTUDIO_STARTUP`, `VSTUDIO_TICK`, `VSTUDIO_QUIET` exist for tests and the Windows start.

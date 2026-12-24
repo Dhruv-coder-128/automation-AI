@@ -46,6 +46,8 @@
   };
   const whole = (K, draw) => { const c = card(K); return (t, k) => { c.g.save(); c.g.setTransform(1, 0, 0, 1, 0, 0); ground(c); draw(c, t, k); c.g.restore(); }; };
 
+  KIT.brandKit = { card, whole, words, ground, MOTIF, up, back, font, mix, on, parts };            // for the quiz, which is drawn the same way
+
   // ------------------------------------------------------------ the title card: logo, name of the channel, title of the film
   const intro = (motif, open, how, side) => (K, p) => whole(K, (c, t, k) => {
     const { W, H } = c, wide = c.wide, x = W / 2, r = wide ? 150 : 190, z = 1 + .035 * k; c.g.translate(x, H / 2); c.g.scale(z, z); c.g.translate(-x, -H / 2);

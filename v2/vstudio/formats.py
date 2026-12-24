@@ -73,14 +73,29 @@ FORMATS = {
         'hooks': ['In 1971 a man vanished from a plane with 200,000 dollars.', 'The ship was found perfectly fine. Every person was gone.', 'One clue in this case still has no answer.'],
         'beats': 'Case file open: date, place, the one fact that makes no sense. Build the evidence one object per shot on a turntable with labels. Twist: the clue that breaks the main theory. End on the unanswered question.',
         'ideas': ['The ghost ship Mary Celeste', 'D. B. Cooper vanished with 200,000 dollars', 'The Dyatlov Pass incident', 'The vanishing of the Roanoke colony', 'The Voynich manuscript nobody can read', 'Amelia Earhart\'s last flight']},
+    'versus': {
+        'label': 'This vs That', 'emoji': '⚔️', 'style': 'graph',
+        'blurb': 'Two sides, one race of numbers', 'topics': 'then and now, two countries, two machines, two animals, old money and new money, legends of engineering',
+        'hooks': ['The Titanic was a giant. Next to this ship it looks like a boat.', 'One rupee in 1947 bought this. Today it buys this.', 'One of these two would win, and it is not the one you think.'],
+        'beats': 'Name both sides in the first line and make the viewer pick one. Round after round one measurable thing, the lead changes. Twist: the round nobody expects. Payoff: who wins, and why it matters.',
+        'ideas': ['Titanic vs the biggest cruise ship of today', 'What 1 rupee could buy in 1947 and what it buys today', 'Cheetah vs falcon: who is really faster', 'Vande Bharat vs the Japanese bullet train', 'Great Pyramid vs Burj Khalifa', 'INS Vikrant 1961 vs INS Vikrant today', 'Everest vs the Mariana Trench', 'The first mobile phone vs the one in your pocket', 'Blue whale vs the biggest dinosaur', 'The Apollo computer vs a calculator']},
+    'quiz': {
+        'label': 'Quiz', 'emoji': '❓', 'style': 'graph',
+        'blurb': '3 seconds to answer', 'topics': 'India, the world map, the human body, animals, space, inventions, history, food, money',
+        'hooks': ['Three questions, three seconds each. The last one starts arguments.', 'You learned this in school. Let us see what is left.', 'Everybody gets the second one wrong.'],
+        'beats': 'Dare the viewer. Question, three answers, three seconds, the answer with a surprising reason. Harder every time. The last question stays open for the comments.',
+        'ideas': ['How well do you really know India', 'World map quiz: countries and borders', 'Quiz about your own body', 'Animal records quiz', 'Space quiz for curious people', 'Which country invented it', 'Quiz about Indian history everybody should pass', 'Food quiz: where does it really come from', 'Quiz about money and banknotes', 'Ocean quiz: what lies below', 'Everyday science quiz', 'Quiz about famous monuments']},
 }
 
 
-PRO = ('body', 'history', 'map', 'money', 'case', 'scale')          # made from the built-in scene library (story.py): fast and always polished
+PRO = ('body', 'history', 'map', 'money', 'case', 'scale', 'versus', 'quiz')          # made from the built-in scene library (story.py): fast and always polished
+
+
+SHORT_ONLY = ('quiz',)                                              # never a 16:9 film
 
 
 def listing():
-    return [{'id': k, 'label': v['label'], 'emoji': v['emoji'], 'style': v['style'], 'blurb': v['blurb'], 'pro': k in PRO} for k, v in FORMATS.items()]
+    return [{'id': k, 'label': v['label'], 'emoji': v['emoji'], 'style': v['style'], 'blurb': v['blurb'], 'pro': k in PRO, 'short': k in SHORT_ONLY} for k, v in FORMATS.items()]
 
 
 def guide(fmt):

@@ -4,7 +4,7 @@ A script pasted by the user skips the first half and is used word for word."""
 import json, random, re
 from collections import Counter
 from functools import lru_cache
-from . import ends, llm, paths, schema, formats, styles, looks, script, voice
+from . import ends, options, llm, paths, quiz, schema, formats, styles, looks, script, voice
 from .director import LANGS
 from .schema import MOODS
 from .util import log, read_json
@@ -15,11 +15,16 @@ SCENES = {
     'map': ['globe', 'map_zone', 'map_route', 'bars', 'chart', 'photo', 'document', 'versus', 'year', 'money', 'flow', 'split', 'object'],
     'money': ['object', 'flow', 'money', 'split', 'bars', 'chart', 'versus', 'photo', 'portrait', 'year', 'map_zone', 'globe'],
     'case': ['photo', 'object', 'board', 'document', 'map_route', 'globe', 'year', 'portrait', 'versus', 'quote'],
-    'scale': ['depth', 'scale', 'object', 'globe', 'bars', 'photo', 'chart', 'year', 'versus', 'map_zone'],
+    'scale': ['depth', 'scale', 'object', 'globe', 'bars', 'photo', 'chart', 'year', 'versus', 'map_zone', 'duel'],
+    'versus': ['duel', 'versus', 'photo', 'object', 'scale', 'bars', 'chart', 'year', 'portrait', 'money', 'map_zone', 'globe'],
+    'quiz': ['photo', 'object', 'globe', 'map_zone', 'portrait', 'year', 'bars', 'scale', 'duel', 'versus', 'depth', 'money'],
 }
+SCENES['map'].append('duel'); SCENES['money'].append('duel')
 ANY = ['words', 'ratio', 'list', 'cause', 'choice', 'hidden', 'meter', 'chat', 'news', 'place', 'nature', 'crowd', 'move']         # engine/kit/scenes_show.js: these fit every kind of story
 for _k, _v in SCENES.items():
-    _v += [x for x in (['object'] if _k in ('body', 'history') else []) + ANY if x not in _v]
+    _v += [x for x in (['object'] if _k in ('body', 'history') else []) + (['photo', 'portrait', 'chart', 'bars', 'versus', 'document', 'year'] if _k == 'body' else []) + ANY if x not in _v]
+for _v in SCENES.values():
+    _v[:] = [x for x in _v if x not in looks.GONE]
 WHAT_ELSE = {'town': 'city', 'street': 'city', 'skyline': 'city', 'castle': 'fort', 'palace': 'fort', 'harbour': 'port', 'harbor': 'port', 'bazaar': 'market', 'shop': 'market', 'field': 'farm', 'laboratory': 'lab', 'classroom': 'school', 'clinic': 'hospital', 'station': 'railway',
              'fence': 'border', 'wall': 'border', 'tunnel': 'mine', 'ocean': 'sea', 'wave': 'sea', 'waves': 'sea', 'flood': 'river', 'tsunami': 'sea', 'rain': 'storm', 'cyclone': 'storm', 'lightning': 'storm', 'ice': 'snow', 'winter': 'snow', 'mountains': 'mountain', 'stars': 'night', 'moon': 'night',
              'jungle': 'forest', 'trees': 'forest', 'earthquake': 'quake', 'protest': 'march', 'parade': 'march', 'line': 'queue', 'escape': 'panic', 'running': 'panic', 'celebration': 'cheer', 'audience': 'cheer', 'workers': 'work', 'construction': 'work', 'office': 'meeting', 'army': 'soldiers', 'war': 'soldiers',
@@ -33,14 +38,23 @@ CRAFT = {        # what the story is made of
     'money': 'One shocking number, then why. Follow the money step by step; a real person or company makes it human. End with a rule the viewer can use.',
     'case': 'The one fact that makes no sense, then the night it happened, then clue after clue, each one killing the obvious theory. Say what investigators concluded and what is still open.',
     'scale': 'Start with something the viewer has touched, then keep going bigger, deeper or further until it feels impossible, each step compared with the one before. End by returning to the viewer.',
+    'versus': 'Two sides the viewer can picture, compared in rounds: size, speed, price, power, people, time. Every round is one measurable thing with BOTH true numbers in the same unit, said out loud. The lead changes at least once. Between the numbers the people and the reason behind them. The last round decides, and the winner is not simply the bigger one.',
+    'quiz': 'The dare, and after every question its answer with the reason nobody expects.',
+}
+REAL = {         # how much of a video is real footage: the user's choice
+    'mixed': 'About half of the shots are "photo" (or "portrait", "organ", a map): the real thing, place, machine, animal or person of that very line, every time another one.',
+    'real': 'The creator wants a film of REAL pictures: at least two of three shots are "photo" or "portrait" of the real thing, place, machine, animal or person of that very line, every time another one.',
+    'drawn': 'The creator wants mostly animated graphics: at most one shot in four is a "photo"; use the whole rest of the library.',
 }
 PICTURES = {     # what it is shown with
-    'body': 'Follow the story through the real organs: they and the other body scenes carry about two thirds of the shots, the everyday side of the story gets the rest. Every time marker goes in "kicker".',
-    'history': 'Real photos and paintings carry it: "photo" and "portrait" on about 40 percent of the shots; between them the places, crowds, journeys, maps, documents and causes.',
+    'body': 'Follow the story through the real organs: they and the other body scenes carry about half of the shots; real photos show the everyday side (the food, the sleeper, the runner, the doctor who found it out). Every time marker goes in "kicker".',
+    'history': 'Real photos and paintings carry it: "photo" and "portrait" on about 40 percent of the shots; between them maps, documents, years and causes.',
     'map': 'Zoom from the globe to the map, lift the countries, show the route or border; every number gets its own picture.',
-    'money': 'Show what the money does, never only a coin or a bank again: "flow" when it changes hands, "cause" when one thing leads to the next, "crowd", "place" and "move" for the people, places and goods behind it, "ratio" for shares; a real person or company as a photo.',
-    'case': 'Show a clue as an "object" when it is a thing; photos of the real place and people; the map where it happened.',
+    'money': 'Real photos of the people, places, goods and companies behind the money carry it; "flow" when it changes hands, "cause" when one thing leads to the next, "ratio" for shares, "money" for the one big sum.',
+    'case': 'Photos of the real place, people and clues carry it; the map where it happened, the document that proves it.',
     'scale': 'For depth or height, "depth" (submarine, rocket or drill with a live counter) carries the film: use it 2 times, each time going further.',
+    'versus': '"duel" is the scene for every round in which two numbers are spoken; between the rounds real photos of both sides, and the people and reasons behind them.',
+    'quiz': 'These lines are the dare at the start and the answers of a quiz; show the answer itself: a real photo of the thing, person or place, the country on the map, or one strong number.',
 }
 SHAPES = {       # how it is told: the shape used longest ago is taken, so two videos never have the same skeleton
     'any': {
@@ -61,6 +75,13 @@ SHAPES = {       # how it is told: the shape used longest ago is taken, so two v
         'two people': 'Two people, the same day, one single difference between them. Compare what happens inside both, hour by hour, until they are far apart.',
         'the myth': 'Start with what everybody believes about this. It is nearly right, and then the body does something else. End with what is really going on.',
         'point of no return': 'Up to a certain moment the body can repair everything. Move towards that line, cross it, and show what changes for good and what can still come back.'},
+    'versus': {
+        'round by round': 'A boxing match: name the round, both numbers, the winner of the round, the score. The underdog wins a round nobody expected.',
+        'the underdog': 'Everybody bets on the famous one. Show round by round why the other one is still in it, until the last number turns the whole thing over.',
+        'then and now': 'The same thing in two times. Walk through both as if with one foot in each: what it cost, how long it took, what it felt like. End with what was better then.',
+        'guess first': 'Before every number the viewer has to guess. The first guess is easy, the second one wrong for nearly everybody, the last one hard to believe.',
+        'one day in both': 'One morning to evening in both worlds at the same moment, hour by hour; every hour one number apart.',
+        'the hidden round': 'Size, speed and price are quickly decided. Then the one question nobody asks, and it decides who really wins.'},
 }
 TEXT = {'kicker': 26, 'title': 60, 'label': 44, 'sub': 60, 'value': 14, 'unit': 14, 'year': 6, 'from_year': 6, 'years': 24, 'highlight': 40, 'top_label': 24, 'bottom_label': 24, 'top_value': 18, 'bottom_value': 18, 'from_label': 14, 'to_label': 14, 'prefix': 3, 'of': 8}
 WORD = ('organ', 'state', 'from', 'to', 'what', 'particle', 'level', 'cell', 'change', 'object', 'mood', 'top_state', 'bottom_state', 'shape', 'trend', 'by', 'medium')
@@ -76,7 +97,7 @@ def is_pro(fmt):
 def catalogue():
     """scene name -> (use, params), read from the engine so the prompt can never drift from the code."""
     out = {}
-    for f in ('scenes_body.js', 'scenes_doc.js', 'scenes_money.js', 'scenes_show.js'):
+    for f in ('scenes_body.js', 'scenes_doc.js', 'scenes_money.js', 'scenes_show.js', 'variants_quiz.js'):
         for m in re.finditer(r"KIT\.scene\('(\w+)', \{[^\n]*?use: (['\"])(.*?)\2, params: (['\"])(.*?)\4", (paths.ENGINE / 'kit' / f).read_text(encoding='utf-8')):
             out[m[1]] = (m[3], m[5])
     return out
@@ -187,6 +208,8 @@ def clean_scene(sc, fmt, media_query='', own=False, custom=False):
     t = str(sc.get('type') or '').strip()
     if t in ends.TYPES:                                 # not offered to the AI; it comes from ends.py and only its words can be edited
         return {'type': t, **{k: schema.clean(sc[k], 90) for k in ('title', 'next') if sc.get(k)}, **({'v': sc['v']} if sc.get('v') in looks.variants()[t] else {})}, []
+    if t == 'quiz':
+        return quiz.scene(sc, looks.variants()[t])
     if t == 'clip':                                      # real film, chosen by clips.py
         return {'type': t, **{k: schema.clean(sc[k], 40) for k in ('title', 'tag') if sc.get(k)}, **({'v': sc['v']} if sc.get('v') in looks.variants()[t] else {})}, []
     if t not in allowed:
@@ -201,10 +224,10 @@ def clean_scene(sc, fmt, media_query='', own=False, custom=False):
         if isinstance(sc.get(k), str) and sc[k].strip():
             out[k] = schema.clean(sc[k], 24).lower()
     for k in ('mark', 'action'):
-        if str(sc.get(k)).lower() in ('yes', 'no', 'fill', 'drain') or t == 'choice' and str(sc.get(k)).lower() in ('top', 'bottom'):
+        if str(sc.get(k)).lower() in ('yes', 'no', 'fill', 'drain') or t in ('choice', 'duel') and str(sc.get(k)).lower() in ('top', 'bottom'):
             out[k] = str(sc[k]).lower()
     for k in ('top_object', 'bottom_object'):
-        if t == 'versus' and prop(sc.get(k)):
+        if t == 'versus' and 'object' in allowed and prop(sc.get(k)):
             out[k] = prop(sc[k])
     if t == 'object':
         out['object'] = prop(sc.get('object')); named = re.findall(r'[a-z]+', ' '.join(str(sc.get(k) or '') for k in ('object', 'title', 'label')).lower())
@@ -262,8 +285,12 @@ def clean_scene(sc, fmt, media_query='', own=False, custom=False):
         if out.get(k) and out[k] not in STATES:
             out[k] = 'active'
     need = {'organ': ('organ',), 'travel': ('from', 'to'), 'organ_compare': ('organ',), 'map_zone': ('countries',), 'globe': ('points',), 'bars': ('items',), 'scale': ('items',), 'depth': ('items',), 'flow': ('items',), 'split': ('items',), 'map_route': ('points',), 'board': ('names',), 'document': ('title',), 'quote': ('title',), 'portrait': ('title',), 'body_clock': ('title',),
-            'words': ('title',), 'chat': ('title',), 'news': ('title',), 'list': ('items',), 'cause': ('items',), 'choice': ('top_label', 'bottom_label'), 'hidden': ('top_label', 'bottom_label')}.get(t, ())
+            'words': ('title',), 'chat': ('title',), 'news': ('title',), 'list': ('items',), 'cause': ('items',), 'choice': ('top_label', 'bottom_label'), 'duel': ('top_label', 'bottom_label'), 'hidden': ('top_label', 'bottom_label')}.get(t, ())
     bad += [f'scene {t} needs "{k}"' for k in need if not out.get(k)]
+    if t == 'duel':
+        a, b = (re.search(r'\d', out.get(k, '')) for k in ('top_value', 'bottom_value'))
+        if not (a and b):
+            out.pop('top_value', None); out.pop('bottom_value', None)
     if t == 'chart' and len(set(out.get('values') or [])) < 2:
         bad.append('chart needs 4 or more values that really change; for one fixed number use money, object or bars')
     if t in ('bars', 'scale', 'depth', 'flow', 'split', 'list', 'cause') and len(out.get('items') or []) < 2 or t == 'map_route' and len(out.get('points') or []) < 2:
@@ -290,10 +317,6 @@ def fallback(shot, fmt):
     y = str(sc.get('year') or sc.get('value') or '').strip()
     if re.fullmatch(r'1\d{3}|20\d\d', y):
         return {'type': 'year', 'year': y, 'label': keep.get('label') or keep.get('title', ''), 'kicker': keep.get('kicker', '')}
-    if fmt in ('money', 'map', 'case') and sc.get('type') != 'object':
-        o = prop(shot.get('media_query'), shot.get('line'), sc.get('title'), sc.get('label'))
-        if o:
-            return {**keep, 'type': 'object', 'object': o}
     if sc.get('type') == 'portrait' or keep.get('value') is None:
         keep['title'] = keep.get('title') or keep.get('label') or keep.pop('kicker', '') or ' '.join((shot.get('highlight') or shot['line'].split())[:2]).capitalize()      # never the first half of a sentence
         return {**keep, 'type': 'year' if re.fullmatch(r'\d{3,4}', str(sc.get('year', ''))) else 'title', **({'year': sc['year']} if sc.get('year') else {}), 'title': keep['title']}
@@ -367,6 +390,9 @@ def complete(sb):
     """lines that were typed in by hand get what the others have: the text for the voice and a scene that shows them. The typed words are never touched.
     Always succeeds: without the AI the voice reads the line as it is written and a plain scene stays."""
     fmt, lang, shots = sb['format'], sb['language'], sb['shots']; todo = [s for s in shots if s.get('fresh')]; nat = native(lang)
+    for s in todo:
+        if quiz.is_quiz(s):
+            quiz.reread(s)
     if not todo:
         return sb
     log(f'{len(todo)} new or changed {"line" if len(todo) == 1 else "lines"}: writing the voice text and choosing the scene', 'plan', pct=10)
@@ -505,24 +531,25 @@ TOP = 60                        # shots per short
 TOP_LONG = 190                  # shots per 16:9 film
 
 
-def pace(lang, fmt):
-    """words per second of the narrator: the usual value, corrected by what the last videos of this kind really took."""
-    base = LANGS.get(lang, LANGS['en'])[1] * PACE.get(fmt, 1); got = []
-    for f in sorted(paths.OUTPUT.glob('*/final.json'), key=lambda f: f.stat().st_mtime, reverse=True)[:24]:
-        sb, w = read_json(f.with_name('storyboard.json'), {}), read_json(f.with_name('words.json'), {})
-        if sb.get('format') == fmt and sb.get('language') == lang and sb.get('look') and str(w.get('_voice', '')).startswith('gemini') and read_json(f, {}).get('duration'):
-            got.append(sum(len(s['line'].split()) for s in sb['shots']) / (w.get('_natural') or read_json(f)['duration']))      # as it was spoken, before it was fitted to the length
-    got = sorted([*got[:5], *([base] if len(got) < 3 else [])]); mid = (got[(len(got) - 1) // 2] + got[len(got) // 2]) / 2; return min(base * 1.25, max(base * .8, mid))
+def pace(lang, fmt=None, opts=None):
+    """words per second of the narrator: every recording is brought to the same syllables per second (voice._even)."""
+    return voice.tempo(lang, opts) / voice.PER_WORD.get(lang, 1.7)
 
 
 def target(req, fmt):
     """(fewest, most) words for the wanted length. Three minutes is the limit for Shorts, so 180 s aims a little lower."""
     if req.get('wide'):
-        n = (voice.goal(req) - ends.seconds(req)) * pace(req['language'], fmt); return round(n * 1.0), round(n * 1.1)          # rather a little too much: a voice can be hurried, but never stretched
-    secs = min(req['length'], 171); n = (secs - ends.seconds(req)) * pace(req['language'], fmt); return round(n * .97), round(n * (1.08 if secs < 171 else 1.05))
+        n = (voice.goal(req) - ends.seconds(req)) * pace(req['language'], fmt, req.get('opts')); return round(n * 1.0), round(n * 1.1)          # rather a little too much: a voice can be hurried, but never stretched
+    secs = min(req['length'], 171); n = (secs - ends.seconds(req)) * pace(req['language'], fmt, req.get('opts')); return round(n * .97), round(n * (1.08 if secs < 171 else 1.05))
 
 
 # ---------------------------------------------------------------- 1. the story
+def extra(req, fmt):
+    """what this one video has to know besides its topic: its place in a series, and what the viewers of the channel did so far."""
+    from . import learn, series
+    return ''.join(x + '\n' for x in (series.brief(req), learn.brief(fmt)) if x)
+
+
 def native(lang):
     return {'gu': ('Gujarati', 'Gujarati', r'[\u0A80-\u0AFF]'), 'hi': ('Hindi', 'Devanagari', r'[\u0900-\u097F]'), 'hinglish': ('Hindi', 'Devanagari', r'[\u0900-\u097F]')}.get(lang)
 
@@ -536,6 +563,63 @@ DECENT = 'No swear words, slurs or insults anywhere, not even as a quote or in a
 THUMB = '"thumb": {"words": ["three different texts for the cover, 2 to 4 words each, in the narration language and letters: a true, concrete shock or open question that makes a stranger tap, never the title again; at least one of them names the main person, thing or place, so that everybody sees at once what the video is about"], "number": "the one most astonishing number of the story with its unit, at most 9 characters, or empty", "pictures": ["three exact titles of English Wikipedia articles whose photos tell a stranger at one glance what this video is about, the most striking first: the person, place, ship, animal, building or event itself, or its visible result (1906 San Francisco earthquake, Collapsed building, Seismometer); never something the topic is only compared with, never a district or a document"]}'
 
 
+POLITE = {'hinglish': 'Speak to the listener with respect, always "aap": aap, aapka, aapki, aapke, aapko, aapne, with the polite verb (dekhiye, sochiye, aap jaante hain). NEVER tu, tera, tujhe, tum, tumhara, tumhe and never "socho", "dekho", "karo"; also nobody inside the story says them.',
+          'hi': 'Speak to the listener with respect, always "आप": आप, आपका, आपकी, आपके, आपको, आपने, with the polite verb (देखिए, सोचिए, आप जानते हैं). NEVER तू, तेरा, तुझे, तुम, तुम्हारा, तुम्हें and never "सोचो", "देखो", "करो"; also nobody inside the story says them.',
+          'gu': 'Speak to the listener with respect, always "તમે": તમે, તમારું, તમારી, તમને, with the polite verb (જુઓ, વિચારો, તમે જાણો છો). NEVER તું, તારું, તારી, તને; also nobody inside the story says them.'}
+_W = lambda *w: r'(?<![\w\u0900-\u097F\u0A80-\u0AFF])(?:' + '|'.join(w) + r')(?![\w\u0900-\u097F\u0A80-\u0AFF])'
+RUDE = re.compile(_W('tu', 'tum', 'tumne', 'tune', 'tera', 'teri', 'tere', 'tujhe', 'tujhko', 'tujhse', 'tumhar[aie]', 'tumhe', 'tumhein?', 'tumko', 'tumse', 'socho', 'dekho', 'batao', 'samjho', 'तू', 'तूने', 'तुम', 'तुमने', 'तुमको', 'तुमसे', 'तेर[ाीे]', 'तुझे', 'तुझको', 'तुझसे', 'तुम्हार[ाीे]', 'तुम्हें', 'सोचो', 'देखो', 'बताओ', 'समझो',
+                  'તું', 'તેં', 'તને', 'તાર[ાી]', 'તારું', 'તારાં', 'તારે'), re.I)
+SWAP = [(a, b) for a, b in (('tumne|tune', 'aapne'), ('tum|tu', 'aap'), ('tera|tumhara', 'aapka'), ('teri|tumhari', 'aapki'), ('tere|tumhare', 'aapke'), ('tujhe|tujhko|tumhe|tumhein?|tumko', 'aapko'), ('tujhse|tumse', 'aapse'), ('socho', 'sochiye'), ('dekho', 'dekhiye'), ('batao', 'bataiye'), ('samjho', 'samjhiye'),
+        ('तुमने|तूने', 'आपने'), ('तुम|तू', 'आप'), ('तेरा|तुम्हारा', 'आपका'), ('तेरी|तुम्हारी', 'आपकी'), ('तेरे|तुम्हारे', 'आपके'), ('तुझे|तुझको|तुम्हें|तुमको', 'आपको'), ('तुझसे|तुमसे', 'आपसे'), ('सोचो', 'सोचिए'), ('देखो', 'देखिए'), ('बताओ', 'बताइए'), ('समझो', 'समझिए'),
+        ('તું', 'તમે'), ('તેં', 'તમે'), ('તને', 'તમને'), ('તારા', 'તમારા'), ('તારી', 'તમારી'), ('તારું', 'તમારું'), ('તારાં', 'તમારાં'), ('તારે', 'તમારે'))]
+
+
+def polite(sb):
+    """nobody is ever called tu or tum: whatever slipped through in the story, the voice text, the pictures or the titles is said again with aap. The user's own script stays as it is."""
+    if sb.get('language') == 'en':
+        return sb
+    found = {}; own = bool(sb.get('own'))
+
+    def walk(x, at):
+        for k, v in list(x.items() if isinstance(x, dict) else enumerate(x)):
+            if own and k in ('line', 'speech', 'shots') or k in ('media_query', 'id', 'type', 'own', 'subject', 'sources', 'tags', 'hashtags', 'highlight', 'opts'):
+                continue
+            if isinstance(v, str):
+                if RUDE.search(v):
+                    found['/'.join(map(str, (*at, k)))] = (x, k, v)
+            elif isinstance(v, (dict, list)):
+                walk(v, (*at, k))
+    walk(sb, ())
+    if not found:
+        return sb
+    ask = f'''These texts of a {LANGS[sb['language']][0]} video say tu or tum. Say each one again with the respectful form: the pronoun AND its verb (tum jaante ho -> aap jaante hain; socho -> sochiye). Change nothing else: same meaning, same facts, same letters and script, about the same number of words. If the word is not a pronoun there, return the text unchanged.
+{json.dumps({k: v[2] for k, v in found.items()}, ensure_ascii=False, indent=1)}
+Return ONLY JSON with the same keys and the new texts.'''
+
+    def check(r):
+        out = {k: schema.clean(r.get(k), 600) for k in found}; bad = [k for k, v in out.items() if not v or RUDE.search(v) or not .6 < len(v) / max(1, len(found[k][2])) < 1.7]
+        if bad:
+            raise ValueError('still not polite, missing or much longer: ' + ', '.join(bad[:6]))
+        return out
+    try:
+        new = llm.complete_json(ask, check, fast=True, stage='plan', repairs=1)
+    except Exception as e:
+        log(f'the polite form was put in word by word ({str(e)[:80]})', 'plan', 'warn'); new = {}
+    for k, (x, i, v) in found.items():
+        t = new.get(k) or v
+        for a, b in SWAP if k not in new else ():
+            t = re.sub(_W(a), lambda m, b=b: b.capitalize() if m[0][0].isupper() else b, t, flags=re.I)
+        x[i] = t
+    for s in sb['shots']:
+        s['highlight'] = [h for h in s.get('highlight') or [] if h.lower() in s['line'].lower()]
+    log(f'{len(found)} texts now say aap', 'plan'); return sb
+
+
+def manners(req):
+    """rules of the channel that hold for every sentence of every video."""
+    return '\n'.join('- ' + x for x in (POLITE.get(req['language']), options.brief(req)) if x)
+
+
 def story_prompt(req, fmt, avoid, ref, shape, lo, hi):
     lang = LANGS[req['language']][0]; secs = req['length']; f = formats.FORMATS[fmt]; name, how = shape
     grow = {0: 'one or two sentences per part', 1: 'two to four sentences per part', 2: 'three to eight sentences per part, "rise" is the longest (three or more separate steps), and a fresh question or surprise every 20 to 25 seconds so nobody leaves. Change gear just as often: two or three quick short sentences, then one slow moment full of detail, then a question straight to the listener or a comparison with something they touched today. Never close a small question before the next one is open; the big one from the hook stays open until the climax'}[0 if secs <= 45 else 1 if secs <= 100 else 2]
@@ -544,7 +628,7 @@ def story_prompt(req, fmt, avoid, ref, shape, lo, hi):
 TOPIC: {req['idea']}
 KIND: {f['label']}. {CRAFT[fmt]}
 THIS VIDEO IS TOLD AS "{name}": {how}
-NARRATION LANGUAGE: {lang}.{" Everyday spoken words of a top Indian YouTuber (lekin, dil, dimaag, paisa), never bookish words, never translated English." if native(req['language']) else ''}
+{extra(req, fmt)}NARRATION LANGUAGE: {lang}.{" Everyday spoken words of a top Indian YouTuber (lekin, dil, dimaag, paisa), never bookish words, never translated English." if native(req['language']) else ''}
 LENGTH: {secs} seconds, that is {lo} to {hi} words in total. Count them: a shorter text is an unfinished story and is rejected. {grow.capitalize()}.
 {('REFERENCE (from Wikipedia; trust it for names, dates and numbers; ignore it if it is about something else):' + chr(10) + ref) if ref else ''}
 THE PARTS (all eight, in this order; a listener must never notice them)
@@ -562,6 +646,7 @@ STYLE
 - One specific, surprising detail (a number, an object, a sound, a name) in at least every second sentence. No filler, no moralising, no "here is the twist".
 {GOOD[req['language']]}
 - {DECENT}
+{manners(req)}
 - Only true, checkable facts, the right date next to the right number. Unsure of a number or a quote? Leave it out. No health advice, only what happens.
 {('Already made, choose another angle: ' + '; '.join(avoid[:12])) if avoid else ''}
 Variation seed {random.randrange(10**6)}.
@@ -682,7 +767,7 @@ def outline_prompt(req, fmt, avoid, ref, shape, n, words, ways=()):
 TOPIC: {req['idea']}
 KIND: {f['label']}. {CRAFT[fmt]}
 THIS FILM IS TOLD AS "{name}": {how}
-NARRATION LANGUAGE: {lang}
+{extra(req, fmt)}NARRATION LANGUAGE: {lang}
 {('REFERENCE (from Wikipedia; trust it for names, dates and numbers; ignore it if it is about something else):' + chr(10) + ref) if ref else ''}
 RULES
 - One idea of your own runs through the whole film ("thesis"): a point of view or a connection nobody makes, not "the history of X". Every chapter proves a piece of it.
@@ -692,6 +777,7 @@ RULES
 - Around the middle of the film comes its strongest surprise so far, one that makes the viewer doubt what chapter 1 promised.
 - "tells": 4 to 6 concrete beats in the right order, with the real names, dates, numbers and what people did and said. Only true, checkable facts; leave out what you are not sure about.
 - {DECENT}
+{manners(req)}
 {('Already made, choose another angle: ' + '; '.join(avoid[:12])) if avoid else ''}
 Variation seed {random.randrange(10**6)}.
 
@@ -720,6 +806,7 @@ STYLE
 - A viewer decides every 20 seconds whether to stay. So a small question is always open, and the pace changes: a few quick short sentences, then one slow moment full of detail, once or twice a question straight to the viewer or a comparison with something from their own day.
 {GOOD[req['language']]}
 - {DECENT}
+{manners(req)}
 - Only true, checkable facts. Unsure of a number or a quote? Leave it out.{' No health advice, only what happens.' if fmt == 'body' else ''}
 Return ONLY JSON {{"text": "the narration of chapter {i + 1}"}}'''
 
@@ -785,14 +872,14 @@ def tell(req, fmt, avoid=(), ref='', rows=()):
 
 
 # ---------------------------------------------------------------- 2. the pictures
-def shares(kinds, n, groups, wide):
+def shares(kinds, n, groups, wide, real=.6):
     """how often one group of lines may use each scene type, so that the whole video never needs an animation twice."""
-    return {k: max(1, -(-looks.quota(k, n, wide) // groups)) for k in kinds}
+    return {k: max(1, -(-looks.quota(k, n, wide, real) // groups)) for k in kinds}
 
 
 def scene_prompt(rows, every, meta, lang, fmt, own, notes, mem=None, groups=1):
     cat = catalogue(); kinds = library(fmt, own); nat = native(lang); a, z = rows[0][0], rows[-1][0]
-    most = shares(kinds, len(every), groups, bool(meta.get('wide'))); lib = '\n'.join(card(k, cat, looks.variants()[k] and list(looks.variants()[k]) if k in looks.WORLDS else most[k]) for k in kinds if k in cat)
+    most = shares(kinds, len(every), groups, bool(meta.get('wide')), looks.real(meta)); lib = '\n'.join(card(k, cat, looks.variants()[k] and list(looks.variants()[k]) if k in looks.WORLDS else most[k]) for k in kinds if k in cat)
     sp = f'\n  "speech": "the same sentence for the voice engine",' if nat else ''
     sp_rule = f'''
 - "speech" is read aloud by a voice actor: exactly the same words in the same order as the line, nothing added or left out. {nat[0]} words in {nat[1]} script; English words Indians say in English (body, stomach, company, phone) in English letters; numbers written out as {nat[0]} words; keep ? and !.''' if nat else ''
@@ -810,9 +897,9 @@ YOUR JOB: lines {a} to {z}, one shot each, none skipped.
 SCENE LIBRARY: every shot picks ONE scene and fills its params (all optional unless marked).
 {lib}
 RULES
-- First say in "about" what this line is about (2 to 6 words). The scene must show exactly that person, thing, place or number, not something else from the story. {PICTURES[fmt] if not own else 'Prefer real photos and portraits for real people and places, maps for places, objects for things, organs for the body.'}
-- Never the same scene type twice in a row (organ and photo may, with a different subject). "at most" counts for your lines; go through the whole library and use at least {min(len(rows) * 2 // 3, 11)} different types: a viewer who has seen a kind of picture before looks away. {'The first shot is the most striking picture' + (', and NOT of the type ' + ' or '.join(opened) + ': the last videos began like that' if opened and not own else '') + '. ' if a == 1 else ''}{'The last shot is a strong picture too, not a text scene. ' if z == len(every) else ''}Scenes that are only text or paper (words, year, quote, document, news, chat, list, versus) are at most one in four and never next to each other. At least one in three shows a place, people, a journey or a force of nature, really or as a little world.{' The last videos of this channel leaned on ' + ', '.join(mem['worn']) + '. This one must feel different: use ' + ', '.join(rare) + ' wherever the line really allows it.' if rare and not own else ''}
-- On-screen text (kicker, title, label, sub) in the language and the same letters as the narration lines above, 1 to 4 words, adding to the voice instead of repeating it. Numbers as digits. "value" only for a number spoken in that very line. Use a title or a value, never both; many shots need neither. Never invent data: "chart", "bars" and "split" only when the line itself speaks about a rise, a fall or shares, with numbers that are true. "news" and "chat" never carry the name of a real newspaper, channel or person.
+- First say in "about" what this line is about (2 to 6 words). The scene must show exactly that person, thing, place or number, not something else from the story. {PICTURES[fmt] if not own else 'Prefer real photos and portraits for real people and places, maps for places, organs for the body.'}
+- Never the same scene type twice in a row (organ, photo and portrait may, with a different subject). "at most" counts for your lines; go through the whole library and use at least {min(len(rows) * 2 // 3, 11)} different types: a viewer who has seen a kind of picture before looks away. {'The first shot is the most striking picture' + (', and NOT of the type ' + ' or '.join(opened) + ': the last videos began like that' if opened and not own else '') + '. ' if a == 1 else ''}{'The last shot is a strong picture too, not a text scene. ' if z == len(every) else ''}Scenes that are only text or paper (words, year, quote, document, news, chat, list) are at most one in four and never next to each other. {REAL[options.of(meta)['visuals']]}{' The last videos of this channel leaned on ' + ', '.join(mem['worn']) + '. This one must feel different: use ' + ', '.join(rare) + ' wherever the line really allows it.' if rare and not own else ''}
+- On-screen text (kicker, title, label, sub) in the language and the same letters as the narration lines above, 1 to 4 words, adding to the voice instead of repeating it. Numbers as digits. "value" only for a number spoken in that very line. Use a title or a value, never both; many shots need neither. Never invent data: "chart", "bars" and "ratio" only when the line itself speaks about a rise, a fall or shares, with numbers that are true. "news" and "chat" never carry the name of a real newspaper, channel or person.
 - "media_query": the exact title of the English Wikipedia article about the thing to show (Bahadur Shah Zafar / Red Fort / Siege of Delhi), required for {', '.join(sorted(NEEDS_MEDIA & set(kinds))) or 'none'}; otherwise "". Name the concrete thing of THIS story (RMS Titanic / SS Californian / Crow's nest), never a loose word (Horizon / Haze / Ocean). Different shots should ask for different articles where the story allows it.
 - "sfx": "" on most shots; boom, impact, riser, heartbeat or ding only on the hook, the turn and the ending. "transition": mostly "cut"; "zoom" at the turning points of the story.{sp_rule}{note_rule}
 
@@ -852,7 +939,7 @@ def read_scenes(raw, rows, total, lang, fmt, own, strict=True, opened=(), most=N
                 s['speech'] = sp
         out.append(s)
     types = [s['scene']['type'] for s in out]
-    twins = [i for i in range(1, len(types)) if types[i] == types[i - 1] and not (types[i] in ('organ', 'photo', 'custom') and (types[i] == 'custom' or [out[i]['scene'].get('organ'), out[i]['media_query']] != [out[i - 1]['scene'].get('organ'), out[i - 1]['media_query']]))]
+    twins = [i for i in range(1, len(types)) if types[i] == types[i - 1] and not (types[i] in ('organ', 'photo', 'portrait', 'custom') and (types[i] == 'custom' or [out[i]['scene'].get('organ'), out[i]['media_query']] != [out[i - 1]['scene'].get('organ'), out[i - 1]['media_query']]))]
     if rows[0][0] == 1 and not rows[0][2] and types[0] in opened and len(library(fmt, own)) - len(opened) > 2:
         bad.append(f'line 1: the last videos also began with a {types[0]} scene; open with another type')
     if len(twins) > 1:
@@ -860,7 +947,7 @@ def read_scenes(raw, rows, total, lang, fmt, own, strict=True, opened=(), most=N
     for t, k in Counter(types).items():
         if most and t in most and k > most[t] + 1 and not own:
             bad.append(f'{k} "{t}" scenes, at most {most[t]}: show some of these lines in another way')
-    paper = lambda c: c['type'] in ('year', 'quote', 'document', 'title', 'words', 'news', 'chat', 'list') or c['type'] == 'versus' and not c.get('top_object')
+    paper = lambda c: c['type'] in ('year', 'quote', 'document', 'title', 'words', 'news', 'chat', 'list')
     if fmt != 'body' and rows[-1][0] == total and not rows[-1][2] and paper(out[-1]['scene']):
         bad.append(f'line {total}: the last shot must be a strong picture, not a {types[-1]} scene')
     if bad and strict:
@@ -871,10 +958,10 @@ def read_scenes(raw, rows, total, lang, fmt, own, strict=True, opened=(), most=N
 def dress(texts, meta, req, fmt, own=False, notes=None, mem=None):
     """narration lines -> finished storyboard. Long scripts are split over a few calls that run side by side."""
     from concurrent.futures import ThreadPoolExecutor
-    lang = req['language']; every = [(i + 1, t, (notes or {}).get(i, '')) for i, t in enumerate(texts)]; n = len(every); top = TOP_LONG if req.get('wide') else TOP; mem = mem or {}; meta = {**meta, 'wide': bool(req.get('wide'))}
+    lang = req['language']; every = [(i + 1, t, (notes or {}).get(i, '')) for i, t in enumerate(texts)]; n = len(every); top = TOP_LONG if req.get('wide') else TOP; mem = mem or {}; meta = {**meta, 'wide': bool(req.get('wide')), 'opts': req.get('opts') or {}}
     if n > top:
         raise ValueError(f'the script is too long: {n} shots, at most {top}')
-    parts = max(1, round(n / (15 if req.get('wide') else 13))); size = -(-n // parts); groups = [every[i:i + size] for i in range(0, n, size)]; most = shares(library(fmt, own), n, len(groups), bool(req.get('wide')))
+    parts = max(1, round(n / (15 if req.get('wide') else 13))); size = -(-n // parts); groups = [every[i:i + size] for i in range(0, n, size)]; most = shares(library(fmt, own), n, len(groups), bool(req.get('wide')), looks.real(req))
 
     def one(rows):
         tries = [0]
@@ -886,16 +973,34 @@ def dress(texts, meta, req, fmt, own=False, notes=None, mem=None):
     with ThreadPoolExecutor(4) as ex:
         shots = [s for g in ex.map(one, groups) for s in g]
     sb = schema.normalize({**meta, 'shots': shots, 'format': fmt, 'engine': 'scenes'}, formats.FORMATS[fmt]['style'], lang, '2-3-word')
+    if meta['opts']:
+        sb['opts'] = dict(meta['opts'])
     if own:
         sb['own'] = True
     if [s['line'] for s in sb['shots']] != [schema.clean(t, 300) for t in texts]:
         raise ValueError('a narration line was changed on the way')              # must never happen: the words belong to the story
+    spoken_numbers(sb)
     return vary(sb)
+
+
+def spoken_numbers(sb):
+    """two numbers racing each other must both be numbers of the story: what nobody says is not shown."""
+    said = re.sub(r'(?<=\d)[,\s](?=\d)', '', ' '.join(s['line'] for s in sb['shots']))
+    for s in sb['shots']:
+        sc = s['scene']
+        if sc.get('type') == 'duel' and any(sc.get(k) and not all(re.search(rf'(?<![\d.]){re.escape(n)}(?![\d])', said) for n in re.findall(r'\d+(?:\.\d+)?', sc[k].replace(',', ''))) for k in ('top_value', 'bottom_value')):
+            v = [float((re.findall(r'\d+(?:\.\d+)?', sc[k].replace(',', '')) or [0])[0]) for k in ('top_value', 'bottom_value')]; same = re.sub(r'[\d.,\s]', '', sc['top_value']) == re.sub(r'[\d.,\s]', '', sc['bottom_value'])
+            sc.pop('top_value'); sc.pop('bottom_value')
+            if same and v[0] != v[1]:
+                sc['mark'] = 'top' if v[0] > v[1] else 'bottom'
+    return sb
 
 
 def write(req, avoid=(), ref=None, exclude=None):
     """request -> storyboard. A topic becomes a story first; the user's own script is used word for word."""
     rows = looks.history(exclude)
+    if req['format'] == 'quiz' and not req.get('script'):
+        return finish(quiz.write(req, rows, looks.memory('quiz', rows)), req, rows)
     if req.get('script'):
         fmt, meta, texts, notes = own_script(req); own = True
     else:
@@ -908,7 +1013,20 @@ def write(req, avoid=(), ref=None, exclude=None):
         else:
             meta, text = tell(req, fmt, avoid, ref, rows); texts = script.lines(text, 5, 14)
     sb = dress(texts, meta, req, fmt, own, notes, looks.memory(fmt, rows)); sb['thumb'] = cover_words(sb.get('thumb'), texts)
-    return looks.assign(ends.add(sb), rows)
+    return finish(sb, req, rows)
+
+
+def finish(sb, req, rows):
+    if req.get('opts'):
+        sb['opts'] = dict(req['opts'])
+    if sb.get('opts', {}).get('question') is False:
+        sb['ask'] = ''
+    return looks.assign(polite(ends.add(numbered(sb, req), req=req)), rows)
+
+
+def numbered(sb, req):
+    from . import series
+    sb['yt_title'] = series.title(sb['yt_title'], req, sb['language']); return series.bait(sb, req)
 
 
 def cover_words(raw, texts):
@@ -930,8 +1048,8 @@ TEXT
 >>>
 {shown(req['language'])}
 Return ONLY JSON:
-{{"format": "{'|'.join(SCENES)}", "subject": "English Wikipedia article title it is about, or empty", "title": "short title in the language of the text", {TITLE}, "description": "2 sentences", {FOUND}, "music": "{'|'.join(MOODS)}", {THUMB}{', "shots": [{"line": "spoken words", "note": "wanted picture"}]' if need else ''}}}
-- format: body = health and organs; history = past events and people; map = countries and places; money = business and finance; case = crime and mysteries; scale = sizes, space, nature and everything else.{"""
+{{"format": "{'|'.join(k for k in SCENES if k != 'quiz')}", "subject": "English Wikipedia article title it is about, or empty", "title": "short title in the language of the text", {TITLE}, "description": "2 sentences", {FOUND}, "music": "{'|'.join(MOODS)}", {THUMB}{', "shots": [{"line": "spoken words", "note": "wanted picture"}]' if need else ''}}}
+- format: body = health and organs; history = past events and people; map = countries and places; money = business and finance; case = crime and mysteries; versus = two things compared all the way through; scale = sizes, space, nature and everything else.{"""
 - shots: go through the text from top to bottom, one entry per scene. "line" = the words the narrator speaks, COPIED CHARACTER BY CHARACTER from the text: never correct, translate, shorten or complete them; leave out labels, scene numbers and time codes; "" when that scene has no narration. "note" = everything the creator says about the picture, camera, mood and text on screen of that scene, in his words; "" when nothing. Orders about the whole video (style, length, "make a video") belong to no scene.""" if need else ''}'''
 
     def check(d):
@@ -970,7 +1088,7 @@ Return ONLY JSON:
 
 def narrate(shots, req, fmt, meta):
     """scene descriptions without narration: one spoken line per scene, together one story."""
-    lang = LANGS[req['language']][0]; each = max(6, round(min(req.get('length') or 45, 171) * pace(req['language'], fmt) / len(shots)))
+    lang = LANGS[req['language']][0]; each = max(6, round(min(req.get('length') or 45, 171) * pace(req['language'], fmt, req.get('opts')) / len(shots)))
     ask = f'''These are the scenes of a vertical short video, in order. Write the narration in {lang}: one entry per scene, together ONE flowing story with a hook in the first line and a payoff in the last. About {each} words per scene, natural spoken sentences, only true facts.
 SCENES
 {chr(10).join(f'{i + 1}. {s["note"]}' for i, s in enumerate(shots))}

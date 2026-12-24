@@ -1,10 +1,10 @@
 """Local web server (127.0.0.1 only). Run: python -m vstudio.server"""
 import json, mimetypes, os, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault
+from . import doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, series, shorts
 from .util import read_json, write_json
 
-IDEAS = threading.Lock()
+IDEAS, PARTS = threading.Lock(), threading.Lock()
 
 PORT = int(os.environ.get('VSTUDIO_PORT') or 8770)
 SERVE = ('.mp4', '.mp3', '.srt', '.jpg', '.png', '.json', '.md', '.js')
@@ -30,7 +30,7 @@ def project_info(p, full=False):
             'busy': jobs.busy(p.name), 'wait': {'job': w['id'], 'until': w['resume'], 'why': w['error']} if (w := jobs.waiting(p.name)) else None, 'posted': {k: v.get('url', '') for k, v in publish.posted(p).items() if v.get('state') == 'live'}}
     if full:
         md = p / 'metadata.md'
-        info.update(post=auto.card(p) if info['state'] == 'done' else None, sound=voice.about(p), check=doctor.about(p), thumbs=thumbs.info(p), dub=dub.about(p), file=paths.final(p).name, look=(looks.looks().get((sb or {}).get('look')) or {}).get('label', ''), request=req, storyboard=sb, qa=read_json(p / 'qa.json'), final=read_json(p / 'final.json'), media=read_json(p / 'media' / 'manifest.json', {}),
+        info.update(post=auto.card(p) if info['state'] == 'done' else None, sound=voice.about(p), check=doctor.about(p), quiz=quiz.answer(sb or {}), cuts=None if shorts.possible(p) else len(shorts.made(p)), thumbs=thumbs.info(p), dub=dub.about(p), file=paths.final(p).name, look=(looks.looks().get((sb or {}).get('look')) or {}).get('label', ''), request=req, storyboard=sb, qa=read_json(p / 'qa.json'), final=read_json(p / 'final.json'), media=read_json(p / 'media' / 'manifest.json', {}),
                     metadata=md.read_text(encoding='utf-8') if md.exists() else '', custom=[f.stem[5:] for f in (p / 'scene').glob('shot_*.js')] if (p / 'scene').exists() else [])
     return info
 
@@ -197,10 +197,12 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/options':
                 st = [styles.load(s) for s in styles.ids()]
                 return self.send(200, {'styles': [{k: s[k] for k in ('id', 'name', 'tagline', 'dimension', 'thumb')} | {'palette': s['palette']} for s in st],
-                                       'voices': voice.VOICES, 'languages': {k: v[0] for k, v in director.LANGS.items()}, 'formats': formats.listing(), 'provider': llm.provider_name(), 'eta': pipeline.eta()})
+                                       'voices': voice.VOICES, 'languages': {k: v[0] for k, v in director.LANGS.items()}, 'formats': formats.listing(), 'looks': looks.listing(), 'moods': schema.MOODS, 'provider': llm.provider_name(), 'eta': pipeline.eta()})
             if path == '/api/ideas':
                 q = urllib.parse.parse_qs(self.path.partition('?')[2])
                 return self.send(200, trending.ideas((q.get('format') or ['body'])[0]))
+            if path == '/api/series':
+                return self.send(200, series.listing())
             if path == '/api/trending':
                 return self.send(200, trending.load() or {'date': None, 'ideas': [], 'signals': {}})
             if path == '/api/health':
@@ -320,12 +322,21 @@ class H(BaseHTTPRequestHandler):
                 if not jobs.hold():
                     return self.send(409, {'error': 'a video is being made'})
                 self.send(200, {'ok': True}); threading.Thread(target=self.server.shutdown, daemon=True).start(); return
-            if path.startswith('/api/channel/'):
+            if path.startswith('/api/channel/') and path != '/api/channel/refresh':
                 out = self.channel(path, d)
                 return self.send(200, out) if out is not None else self.send(404, {'error': 'not found'})
             if path == '/api/projects':
                 p = pipeline.new(d)
                 return self.send(200, {'project': p.name, 'job': jobs.add('build', ['build', p.name], p.name)})
+            if path == '/api/series':                                      # plan a new one with the AI
+                with PARTS:
+                    return self.send(200, series.plan(d.get('wish'), d.get('format'), d.get('language') if d.get('language') in director.LANGS else 'hinglish', int(d.get('length') or 60), d.get('parts')))
+            if m := re.fullmatch(r'/api/series/([0-9a-f]{8})', path):
+                return self.send(200, {'series': series.change(m[1], **{k: d[k] for k in ('on', 'name', 'parts', 'delete') if k in d})})
+            if m := re.fullmatch(r'/api/series/([0-9a-f]{8})/next', path):
+                p = series.start(m[1], mode='auto' if d.get('mode') == 'auto' else 'guided', clips=bool(d.get('clips')), voice=d.get('voice'), opts=d.get('opts') if isinstance(d.get('opts'), dict) else {}); return self.send(200, {'project': p.name, 'job': jobs.add('build', ['build', p.name], p.name)})
+            if path == '/api/channel/refresh':                                # look now instead of a few times a day
+                learn.refresh(True); viewers.refresh(True); return self.send(200, {'learn': learn.card(), 'viewers': viewers.card()})
             if path == '/api/script_info':
                 return self.send(200, pipeline.script_info(str(d.get('script') or ''), d.get('format')))
             if path == '/api/voice_sample':
@@ -358,7 +369,7 @@ class H(BaseHTTPRequestHandler):
                 jobs.go_now(m[1]); return self.send(200, {'ok': True})
             if m := re.fullmatch(r'/api/jobs/([0-9a-f]{10})/cancel', path):
                 return self.send(200, {'ok': jobs.cancel(m[1])})
-            if m := re.fullmatch(r'/api/projects/([^/]+)/(storyboard|run|line|shot|scene|look|thumb|dub|check)', path):
+            if m := re.fullmatch(r'/api/projects/([^/]+)/(storyboard|run|line|shot|scene|look|thumb|dub|check|shorts)', path):
                 p = pipeline.project_dir(m[1]); action = m[2]
                 if not p.is_dir():
                     return self.send(404, {'error': 'no such project'})
@@ -389,6 +400,10 @@ class H(BaseHTTPRequestHandler):
                     if not paths.final(p).exists() or not read_json(p / 'timeline.json') or (read_json(p / 'storyboard.json') or {}).get('engine') != 'scenes':
                         raise ValueError('make the video first')
                     return self.send(200, {'job': jobs.add('check', ['check', p.name], p.name)})
+                if action == 'shorts':                                   # two or three new projects out of this film
+                    if why := shorts.possible(p):
+                        raise ValueError(why)
+                    return self.send(200, {'job': jobs.add('shorts', ['shorts', p.name, '--count', str(min(3, max(1, int(d.get('count') or 2))))], p.name)})
                 if action == 'dub':                                      # the same film with an English narrator, as a sound file for YouTube Studio
                     return self.send(200, {'job': jobs.add('dub', ['dub', p.name], p.name)})
                 if action == 'shot':

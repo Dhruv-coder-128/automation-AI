@@ -3,7 +3,7 @@ the viewer), and every film ends with the card of the channel. Both are ordinary
 checks and the script page treat them like all others; the pictures are engine/kit/variants_brand.js. Only new storyboards get them:
 a video that was made without them is never changed."""
 import random, re
-from . import cta, looks, script
+from . import cta, looks, script, options
 from .util import log
 
 TYPES = ('intro', 'outro')
@@ -35,7 +35,8 @@ ASKS = re.compile(r'subscrib|सब्सक्राइब|સબ્સ્ક�
 
 
 def is_card(s):
-    return (s.get('scene') or {}).get('type') in TYPES
+    """scenes that are drawn over the whole frame and never exchanged for another: the channel's cards and the questions of a quiz."""
+    return (s.get('scene') or {}).get('type') in (*TYPES, 'quiz')
 
 
 def wanted():
@@ -45,7 +46,7 @@ def wanted():
 
 def seconds(req):
     """how much of the wanted length the cards will take."""
-    return SECONDS[bool(req.get('wide'))] if wanted()[0] and not req.get('script') else 0
+    return (SECONDS[bool(req.get('wide'))] if wanted()[0] and options.of(req)['ends'] and not req.get('script') else 0) + (4.5 if (req.get('series') or {}).get('teaser') else 0)      # the question of the next part
 
 
 def _shot(kind, pair, name, lang, params, rng):
@@ -54,10 +55,10 @@ def _shot(kind, pair, name, lang, params, rng):
             'sfx': [{'name': 'whoosh', 'at': 0.0}], 'transition': 'cut', 'media_query': '', 'scene': {'type': kind, **params}, **({'speech': say} if say != line else {})}
 
 
-def add(sb, rng=None):
+def add(sb, rng=None, req=None):
     """puts the cards into a new storyboard (before looks.assign, which chooses their stagings)."""
     on, name = wanted(); shots = sb['shots']
-    if not on or sb.get('engine') != 'scenes' or any(is_card(s) for s in shots):
+    if not on or not options.of(sb)['ends'] or sb.get('engine') != 'scenes' or any((s.get('scene') or {}).get('type') in TYPES for s in shots):
         return sb
     lang = sb.get('language') if sb.get('language') in INTRO else 'en'; rng = rng or random.Random(); wide = bool(sb.get('wide')); text = ' '.join(s['line'] for s in shots)
     if wide and len(shots) > 30 and name.lower() not in text.lower():
@@ -73,8 +74,9 @@ def add(sb, rng=None):
             for c in sb.get('chapters') or []:
                 c['shot'] += c['shot'] >= at
     if not ASKS.search(' '.join(s['line'] for s in shots[-4:])):
+        from . import series
         fmt = sb.get('format') if sb.get('format') in cta.WORDS['en'] else 'history'
-        shots.append(_shot('outro', rng.choice((LONG if wide else SHORT)[lang]), name, lang, {'title': rng.choice(cta.WORDS[lang][fmt]), **({'next': NEXT[lang]} if wide else {})}, rng))
+        shots.append(_shot('outro', series.outro(req or {}, lang, rng) or rng.choice((LONG if wide else SHORT)[lang]), name, lang, {'title': rng.choice(cta.WORDS[lang][fmt]), **({'next': NEXT[lang]} if wide else {})}, rng))
     for i, s in enumerate(shots):
         s['id'] = f's{i + 1:02d}'
     return sb
