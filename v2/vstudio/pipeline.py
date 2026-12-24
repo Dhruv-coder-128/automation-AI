@@ -47,6 +47,8 @@ def new(req: dict, auto=None) -> Path:
     fmt = req.get('format') if req.get('format') in formats.FORMATS else formats.format_for_style(style['id'])
     if req.get('format') in formats.FORMATS and not req.get('style'):
         style = styles.load(formats.FORMATS[fmt]['style'])
+    if not text and not req.get('allow_template') and (req.get('style') or not story.is_pro(fmt)) and not (story.is_pro(fmt) and style['id'] == formats.FORMATS[fmt]['style']):      # the kinds in which the AI built 3D figures are gone
+        fmt = formats.NOW.get(fmt, 'history'); style = styles.load(formats.FORMATS[fmt]['style'])
     pro = story.is_pro(fmt) and style['id'] == formats.FORMATS[fmt]['style'] and not req.get('allow_template')      # scene library; any other style = AI-coded scenes
     if text and fmt not in story.SCENES or text and req.get('format') == 'auto':
         fmt = 'auto'
@@ -102,8 +104,18 @@ def plan(p: Path, force=False):
 def complete(p: Path):
     """lines typed in by hand since the last build (see story.complete)."""
     sb = read_json(p / 'storyboard.json', {})
+    if any(not (p / 'scene' / f'shot_{i}.js').exists() for i in story.toys(sb)):
+        real_pictures(p, sb)
     if sb.get('engine') == 'scenes' and any(s.get('fresh') for s in sb['shots']):
         story.complete(sb); looks.assign(sb, looks.history(p)); write_json(p / 'storyboard.json', sb)
+
+
+def real_pictures(p: Path, sb):
+    """3D toy scenes of an older film -> real photos, clips and maps (the button on its page). The next build fills them in."""
+    ids = story.real(sb); (p / 'media' / 'clips.json').unlink(missing_ok=True)
+    for i in ids:
+        (p / 'scene' / f'shot_{i}.js').unlink(missing_ok=True)
+    write_json(p / 'storyboard.json', sb); return ids
 
 
 def vary_old(p: Path, same_look=False):
@@ -145,7 +157,7 @@ def assets(p: Path):
         if cover or any(s.get('media_query') for s in sb['shots']):
             log('finding and checking real photos', 'assets', pct=28)
             have = media.fetch_batch(p, {**sb, 'shots': sb['shots'] + cover})
-            for sid, src in story.repair_media(sb, {k for k in have if not k.startswith('front')}, None if llm.provider_name() == 'offline' else story.redraw).items():      # same subject, another crop
+            for sid, src in story.repair_media(sb, {k: v for k, v in have.items() if not k.startswith('front')}, None if llm.provider_name() == 'offline' else story.redraw).items():      # same subject, another crop
                 m = have[src]; shutil.copy(p / m['file'], p / 'media' / f'{sid}.jpg'); have[sid] = {**m, 'file': f'media/{sid}.jpg', 'query': next(s['media_query'] for s in sb['shots'] if s['id'] == sid)}
             write_json(p / 'media' / 'manifest.json', have); looks.assign(sb, looks.history(p)); write_json(p / 'storyboard.json', sb)
         if read_json(p / 'request.json', {}).get('clips') and not (p / 'media' / 'clips.json').exists():       # real film, only when the creator switched it on; looked for once
@@ -167,25 +179,6 @@ def code(p: Path, only=None, extra=''):
     log('scene coder is building the shots', 'code', pct=36)
     coder.write(p, sb, tl, set(read_json(p / 'media' / 'manifest.json', {})), only=only, extra=extra)
     log('scene code done', 'code', pct=55)
-
-
-def custom_shots(p: Path):
-    """pictures the user asked for that no library scene can show: the AI builds them, looks at the result once and repairs what is wrong."""
-    sb = _need(p, 'storyboard.json', 'plan'); ids = [s['id'] for s in sb['shots'] if (s.get('scene') or {}).get('type') == 'custom' and not (p / 'scene' / f'shot_{s["id"]}.js').exists()]
-    if not ids or llm.provider_name() == 'offline':
-        return
-    tl = _need(p, 'timeline.json', 'voice'); images = set(read_json(p / 'media' / 'manifest.json', {}))
-    log(f'building {len(ids)} scenes exactly as you described them', 'code', pct=36)
-    done = coder.write(p, sb, tl, images, only=set(ids))
-    if done:
-        try:
-            snaps = snap(p, done); bad = critic.programmatic(snaps)[0]
-            for k, v in critic.vision(p, {**sb, 'shots': [s for s in sb['shots'] if s['id'] in done]}, snaps)[1].items():
-                bad.setdefault(k, []).extend(v)
-            if bad:
-                log(f'improving {", ".join(sorted(bad))}', 'code'); coder.patch(p, sb, tl, images, bad)
-        except Exception as e:
-            log(f'check of the built scenes skipped ({str(e)[:90]})', 'code', 'warn')
 
 
 def data_for(p: Path):
@@ -333,7 +326,7 @@ def build(p: Path, auto=None):
         for j in both:
             j.result()
     if read_json(p / 'storyboard.json').get('engine') == 'scenes':
-        custom_shots(p); build_video(p, started=started)
+        build_video(p, started=started)
         return 'done'
     code(p)
     had_qa = (p / 'qa.json').exists()

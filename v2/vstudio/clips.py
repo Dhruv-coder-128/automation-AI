@@ -93,12 +93,12 @@ def prelinger(w):
     return out
 
 
-def wishes(sb, most):
+def wishes(sb, most, man=None):
     """which sentences a real film could show, and how to find it."""
-    ok = [s for i, s in enumerate(sb['shots']) if i and s.get('scene') and not ends.is_card(s) and s['scene'].get('type') not in ('custom', 'clip', 'quote', 'portrait')]
+    ok = [s for i, s in enumerate(sb['shots']) if i and s.get('scene') and not ends.is_card(s) and s['scene'].get('type') not in ('custom', 'clip', 'quote', 'portrait') and not (s['scene'].get('type') == 'photo' and s['id'] in (man or {}))]            # a photo that was checked is truer than a film of something similar
     if not ok:
         return []
-    ask = f'''Documentary "{sb["title"]}". For which of these sentences could a short piece of REAL film from a free archive (Wikimedia Commons, NASA, American public domain films of 1920 to 1970) truthfully show what is said? Think of machines, places, animals, nature, weather, factories, traffic, crowds, rockets, historic newsreels, medical imaging. Not for feelings, numbers, private moments or events nobody filmed.
+    ask = f'''Documentary "{sb["title"]}". For which of these sentences could a short piece of REAL film from a free archive (Wikimedia Commons, NASA, American public domain films of 1920 to 1970) truthfully show what is said? Think of machines, places, animals, nature, weather, factories, traffic, crowds, rockets, historic newsreels, medical imaging. Not for feelings, numbers, private moments or events nobody filmed. A film of another country, climate or event is never right for a story that happened in one particular place.
 SENTENCES
 {chr(10).join(f'{s["id"]}: {s["line"]}' for s in ok)}
 Choose at most {most}, the best first, never two neighbours. For each: "article" = exact English Wikipedia article of the thing to be seen; "things" = the plural as in the Commons category "Videos of ..." (for example "steam locomotives", "Mumbai"); "find" = 1 to 3 English search words; "source" = nasa for space and rockets, prelinger for everyday life, factories, banks, cars and housing of old America when any such film fits the sentence, otherwise commons; "label" = 1 to 4 words for the screen that name what is seen, in the language and letters of the sentences.
@@ -151,9 +151,9 @@ def _cut(c, t, out: Path):
 
 def fetch(project: Path, sb):
     """finds, checks and cuts the clips and changes the scenes of their shots. Returns the ids. Never stops a film."""
-    n = len(sb['shots']); most = min(10, max(3, round(n * .12))) if sb.get('wide') else min(4, max(2, round(n * .25))); man = read_json(project / 'media' / 'manifest.json', {}); done = []
+    n = len(sb['shots']); most = min(12, max(3, round(n * .14))) if sb.get('wide') else min(4, max(2, round(n * .25))); man = read_json(project / 'media' / 'manifest.json', {}); done = []
     try:
-        log('looking for real video clips in free archives', 'assets', pct=30); W = wishes(sb, most)
+        most = max(1, most - sum((s.get('scene') or {}).get('type') == 'clip' for s in sb['shots'])); log('looking for real video clips in free archives', 'assets', pct=30); W = wishes(sb, most, man)
         if not W:
             log('no sentence of this story needs a real clip', 'assets'); return []
 
@@ -200,14 +200,14 @@ def fetch(project: Path, sb):
                 run(['ffmpeg', '-v', 'error', '-y', *[x for k in part for x in ('-i', d / f'{k}.jpg')], '-filter_complex', ''.join(f'[{i}]{font % (k + 1) if Path("C:/Windows/Fonts/arialbd.ttf").exists() else "null"}[r{i}];' for i, k in enumerate(part)) + ''.join(f'[r{i}]' for i in range(len(part))) + (f'vstack={len(part)}' if len(part) > 1 else 'null'), '-frames:v', '1', '-q:v', '3', f]); sheets.append(f)
             lines = {s['id']: s['line'] for s in sb['shots']}
             q = (f'Picture check for the documentary "{sb["title"]}". Every numbered row of the sheets shows four moments (1 to 4, left to right) of one archive film:\n' + '\n'.join(f'row {k + 1} = for {rows[k][0]["id"]}, sentence: "{lines[rows[k][0]["id"]]}", wanted: {rows[k][0]["find"]}. File: "{rows[k][1]["title"][:80]}" ({rows[k][1]["about"]})' for k in ready)
-                 + '\nAnswer for every row: "shows" = what is really seen, 3 to 8 words; "moment" = the best of the four, 1 to 4: moving life or machines, clear, no title card, no person talking into the camera, no big text or logo of a TV station; "fit" = 0 to 10: would a viewer who hears the sentence find this film right and true (9 = the very thing the sentence speaks of, 7 = a fair example of it, 4 = only the same topic: a motorcycle being repaired for a sentence about deliveries, a foreign or old place for a sentence about India today); "bad" = true for injured or dead people, violence, a private person in distress, a computer animation, an AI picture, or a black or unreadable picture.\nJSON only: {"rows": {"1": {"shows": "...", "moment": 2, "fit": 8, "bad": false}}}')
+                 + '\nAnswer for every row: "shows" = what is really seen, 3 to 8 words; "moment" = the best of the four, 1 to 4: moving life or machines, clear, no title card, no person talking into the camera, no big text or logo of a TV station; "fit" = 0 to 10: would a viewer who hears the sentence find this film right and true (9 = the very thing the sentence speaks of, 7 = a fair example of it, 4 = only the same topic: a motorcycle being repaired for a sentence about deliveries, a foreign or old place for a sentence about India today); "elsewhere" = true if it was filmed at another particular place or event, or in another climate, than the one the story is about (a lake in California or a snowy forest for a story in Africa, the rescue after another disaster, an unrelated laboratory); "bad" = true for injured or dead people, violence, a private person in distress, a computer animation, an AI picture, or a black or unreadable picture.\nJSON only: {"rows": {"1": {"shows": "...", "moment": 2, "fit": 8, "elsewhere": false, "bad": false}}}')
             ans = llm.complete_json(q, lambda j: j['rows'], images=sheets, fast=True, stage='assets', prefer='gemini', repairs=1); (project / 'media').mkdir(exist_ok=True)
 
             def make(w):
                 L = sorted((k for k in ready if rows[k][0] is w and isinstance(ans.get(str(k + 1)), dict)), key=lambda k: -float(ans[str(k + 1)].get('fit') or 0))
                 for k in L:
                     v, c = ans[str(k + 1)], rows[k][1]
-                    if float(v.get('fit') or 0) < 7 or v.get('bad') is not False or re.search(r'animat|render|cgi|diagram|simulat|illustrat|title card|logo', str(v.get('shows')), re.I):
+                    if float(v.get('fit') or 0) < 7 or v.get('bad') is not False or v.get('elsewhere') is True or re.search(r'animat|render|cgi|diagram|simulat|illustrat|title card|logo', str(v.get('shows')), re.I):
                         log(f'{w["id"]}: clip "{c["title"][:50]}" refused: {v.get("shows")}', 'assets'); continue
                     try:
                         out = project / 'media' / f'{w["id"]}.mp4'

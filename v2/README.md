@@ -9,7 +9,7 @@ One sentence in, a finished video out: an upright short (1080x1920) or a wide 16
 | Web app | double-click **start_app.bat** -> http://127.0.0.1:8770 |
 | 3 videos every day by themselves | in the app: **My channel** -> Ask me first, or Full auto |
 | 3 videos now | the "Make today's videos" button, or double-click **daily_3_videos.bat** |
-| CLI | `vstudio health`, `vstudio new "idea" --style roblox-cinematic --auto` |
+| CLI | `vstudio health`, `vstudio new "idea" --format history --auto` |
 
 **Updates:** `start_app.bat` always opens the newest version. If an older one is still running it is replaced, but never while a video is being made; an open app also restarts itself after an update as soon as it has nothing to do. The page says so in an orange bar when it and the program do not match.
 
@@ -112,7 +112,6 @@ After every build the app watches and listens to the finished video from start t
 
 Wrong sentences are recorded again, wrong scenes are replaced, and the video is built once more. The box says what was found and repaired, or what could not be repaired. An AI does the watching: it finds most mistakes, not every one, and it does not check facts, so look at the video yourself before you post it.
 
-"Slower, AI builds each scene" (Roblox Story, How It Is Built, What If, Stickman Comedy, All styles) is the older engine: the AI writes code for every shot. It takes several times longer and the look varies.
 
 ## Voice
 **Only Google's Gemini voice reads a video, never another one.** It needs your free Gemini key (Settings).
@@ -198,9 +197,13 @@ Open **My channel** on the left (or **Settings**) and pick one:
   One time only: open [YouTube Analytics API](https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com), choose the same project as before, press **Enable**, then **Look now** on the channel page. Free.
 - **Topics my viewers ask for in comments:** needs one more permission from Google (**Give the permission**). Google's text for it is broad ("See, edit, and permanently delete ..."), because there is no smaller one that can read comments. The app only reads comments and fills the playlist of a series; it never answers, changes or deletes anything. Wishes appear on Home as **Viewer asked**, and auto mode makes at most one a day. Names of viewers are not stored and not sent to the AI.
 
+### Real pictures, no toy models
+Nothing is built as a 3D figure or toy landscape any more, also not for a script with scene directions: a direction like "a village at night" becomes a real photo, a real clip, a map or a clear graphic. The kinds of video that were made of such figures (Roblox story, stickman, what if, the style gallery) are gone. A video from before has a button on its page: **Use real pictures instead**. Words, voice and length stay.
+
 ### Which part is it, and where does it go
 - A part of a series says so everywhere: **Part 1/3** stands at the top of the picture for the whole video (with the name of the series in the first 5 seconds), on the covers, in the title and in the text, together with links to the parts that are online. The last card shows the parts as boxes with the next one lit; the last part sends people back to part 1. A part made before this existed has a button for it on its page.
 - The page of a part lists the whole series: **Make part 2**, or **Make all missing parts**. Parts are posted in their order, also when you say yes in another one.
+- **Recreate** next to a finished part makes it once more from the same idea. The app asks first: a new video next to the old one, or overwrite the old one (it is deleted only when the new one is ready; what is online stays online).
 - Other Shorts end with the title of another video that is already on the channel, and its link stands in the text.
 - **One video, one place:** every video that waits for your yes has ticks for YouTube and Instagram. A video that is online on one of them has a button **+ Instagram** (or **+ YouTube**) under *Online* and on its own page; **Put all on Instagram too** sends them one at each posting time. If a connected account is switched off for new videos, the channel page says so.
 

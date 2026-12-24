@@ -6,7 +6,7 @@ from unittest import mock
 V2 = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(V2))
 from vstudio import paths, schema, voice, util, sandbox, llm, server  # noqa: E402
-from vstudio.util import write_json  # noqa: E402
+from vstudio.util import read_json, write_json  # noqa: E402
 
 
 def board(lines):
@@ -874,12 +874,32 @@ class OwnScript(unittest.TestCase):
         def fake(ask, check, **k):
             if 'art director' in ask:
                 rows = [int(n) for n in __import__('re').search(r'lines (\d+) to (\d+)', ask).groups()]
-                return check({'shots': [{'n': i, 'line': 'SOMETHING ELSE', 'scene': {'type': 'custom'} if i == 1 else {'type': ('photo', 'portrait')[i % 2], 'title': 'x'}, 'media_query': f'Topic {i}', 'visual': 'a dark bunker'} for i in range(rows[0], rows[1] + 1)]})
+                return check({'shots': [{'n': i, 'line': 'SOMETHING ELSE', 'scene': {'type': ('photo', 'portrait')[i % 2], 'title': 'x'}, 'media_query': f'Topic {i}'} for i in range(rows[0], rows[1] + 1)]})
             return check({'format': 'history', 'title': 'T', 'yt_title': 'T', 'description': 'd', 'tags': ['a'], 'music': 'tense'})
         with mock.patch.object(llm, 'complete_json', side_effect=fake), mock.patch.object(looks, 'history', return_value=[]):
             sb = story.write({'script': self.LABELS, 'format': 'auto', 'language': 'en', 'length': 30, 'style': ''})
         self.assertEqual([s['line'] for s in sb['shots']], ['In 1983 the world almost ended in one single night.', 'Five missiles were on their way, or so the computer said.', 'He did not press the button.'])
-        self.assertEqual((sb['format'], sb['own'], sb['shots'][0]['scene']['type'], sb['shots'][0]['visual']), ('history', True, 'custom', 'a dark bunker'))
+        self.assertEqual((sb['format'], sb['own'], sb['shots'][0]['scene']['type'], sb['shots'][0]['visual']), ('history', True, 'portrait', 'Dark bunker, red light'))
+
+    def test_no_scene_is_built_as_a_toy(self):
+        from unittest import mock
+        from vstudio import formats, llm, looks, pipeline, story, trending
+        self.assertTrue(story.clean_scene({'type': 'custom'}, 'history', '', True)[1]); self.assertNotIn('custom', story.scene_prompt([(1, 'A line', 'a village at night')], [(1, 'A line', 'a village at night')], {'title': 'T'}, 'en', 'history', True, None))
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(paths, 'OUTPUT', Path(d)):
+            for fmt, now in (('roblox', 'history'), ('whatif', 'scale'), ('engineering', 'scale'), ('', 'history'), ('case', 'case')):
+                r = read_json(pipeline.new({'idea': 'A strange town', 'format': fmt, 'language': 'en'}) / 'request.json'); self.assertEqual((r['engine'], r['format']), ('scenes', now))
+            r = read_json(pipeline.new({'idea': 'A strange town', 'style': 'stickman-2d', 'language': 'en'}) / 'request.json'); self.assertEqual((r['engine'], r['format']), ('scenes', 'history'))
+            p = Path(d) / 'old'; (p / 'scene').mkdir(parents=True); (p / 'media').mkdir(); (p / 'media' / 'clips.json').write_text('[]'); sb = schema.normalize({'title': 'T', 'format': 'case', 'engine': 'scenes', 'own': True, 'shots': [{'line': f'Sentence number {i} about the lake', 'visual': 'men at the lake', 'scene': {'type': 'custom'} if i in (2, 3) else {'type': 'photo', 'v': 'plain'}, 'media_query': 'Lake Nyos'} for i in range(8)]}, 'history-doc', 'en'); sb.update(format='case', engine='scenes', own=True)
+            for i in ('s03', 's04'):
+                (p / 'scene' / f'shot_{i}.js').write_text('x')
+            write_json(p / 'storyboard.json', sb); self.assertEqual(story.toys(sb), ['s03', 's04']); pipeline.complete(p); self.assertEqual(story.toys(read_json(p / 'storyboard.json')), ['s03', 's04'])      # untouched until its creator asks
+            pipeline.real_pictures(p, sb); self.assertFalse((p / 'scene' / 'shot_s03.js').exists() or (p / 'media' / 'clips.json').exists()); asked = []
+            def fake(ask, check, **k):
+                asked.append(ask); return check({'lines': {i: {'scene': {'type': 'photo'}, 'media_query': q} for i, q in (('s03', 'Nyos'), ('s04', 'Fumarole'))}})
+            with mock.patch.object(llm, 'complete_json', side_effect=fake), mock.patch.object(looks, 'history', return_value=[]):
+                pipeline.complete(p)
+            got = read_json(p / 'storyboard.json'); self.assertEqual([(s['scene']['type'], s['media_query']) for s in got['shots'][2:4]], [('photo', 'Nyos'), ('photo', 'Fumarole')]); self.assertEqual([s['line'] for s in got['shots']], [s['line'] for s in sb['shots']]); self.assertIn('men at the lake', asked[0]); self.assertEqual(story.toys(got), [])
+        self.assertTrue(set(formats.NOW.values()) < set(formats.PRO)); self.assertNotIn('roblox|', trending._prompt({}, 5))
 
     def test_the_example_scene_is_allowed(self):
         self.assertEqual(sandbox.check((V2 / 'engine' / 'example_scene.js').read_text(encoding='utf-8'), 's00'), [])
@@ -908,6 +928,18 @@ class JobOutput(unittest.TestCase):
 
 
 class Photos(unittest.TestCase):
+    def test_side_photos_do_not_stand_behind_other_sentences(self):
+        run, doc = ((V2 / 'engine' / n).read_text(encoding='utf-8') for n in ('runtime.js', 'kit/scenes_doc.js'))
+        self.assertIn('main: D.main', run); self.assertIn('KIT.data.main.includes(k)', doc.split('const others =')[1].split('\n')[0])          # the list of main photos really reaches the page and is used there
+
+    def test_nothing_from_another_place_or_event(self):
+        from vstudio import media, story
+        shot = {'id': 's02', 'line': 'The lake looked calm that evening.', 'media_query': 'Crater lake', 'scene': {'type': 'photo'}}; v = {'ok': True, 'fit': 9, 'kind': 'object', 'shows': 'a lake in Oregon'}
+        self.assertEqual(media.objection(v, shot, set()), ''); self.assertIn('another place', media.objection({**v, 'elsewhere': True}, shot, set()))
+        self.assertEqual(media.objection({**v, 'text': 'USGS'}, shot, {'lake'}), ''); self.assertIn('TITANIC', media.objection({**v, 'text': 'TITANIC'}, shot, {'lake'}))      # the mark of an archive is not a wrong name
+        make = lambda: {'format': 'history', 'title': 'T', 'language': 'en', 'shots': [{'id': f's{i:02}', 'line': f'Line {i}', 'media_query': 'Wum village', 'scene': {'type': 'photo'}} if i in (1, 4) else {'id': f's{i:02}', 'line': f'Line {i}', 'media_query': '', 'scene': {'type': 'year', 'year': '1986'}} for i in range(1, 6)]}
+        self.assertEqual(story.repair_media(make(), {'s01': {}}), {'s04': 's01'}); self.assertEqual(story.repair_media(make(), {'s01': {'people': True}}), {})                    # a stranger is never shown under a second sentence
+
     def test_pictures_made_by_an_ai_are_not_photos(self):
         import subprocess, tempfile
         from vstudio import media

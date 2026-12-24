@@ -31,7 +31,7 @@ def project_info(p, full=False):
     if full:
         md = p / 'metadata.md'
         info.update(series=series.place(p, (read_json(p / 'final.json', {}) or {}).get('sign')), post=auto.card(p) if info['state'] == 'done' else None, sound=voice.about(p), check=doctor.about(p), quiz=quiz.answer(sb or {}), cuts=None if shorts.possible(p) else len(shorts.made(p)), thumbs=thumbs.info(p), dub=dub.about(p), file=paths.final(p).name, look=(looks.looks().get((sb or {}).get('look')) or {}).get('label', ''), request=req, storyboard=sb, qa=read_json(p / 'qa.json'), final=read_json(p / 'final.json'), media=read_json(p / 'media' / 'manifest.json', {}),
-                    metadata=md.read_text(encoding='utf-8') if md.exists() else '', custom=[f.stem[5:] for f in (p / 'scene').glob('shot_*.js')] if (p / 'scene').exists() else [])
+                    metadata=md.read_text(encoding='utf-8') if md.exists() else '', custom=[f.stem[5:] for f in (p / 'scene').glob('shot_*.js')] if (p / 'scene').exists() else [], toys=len(story.toys(sb or {})))
     return info
 
 
@@ -96,7 +96,10 @@ def save_storyboard(p, data):
         where = {s['line']: i for i, s in reversed(list(enumerate(sb['shots'])))}; begins = [(c, old['shots'][c['shot']]['line']) for c in old['chapters'] if c['shot'] < len(old['shots'])]
         sb['chapters'] = [{**c, 'shot': where[line]} if c['shot'] >= len(sb['shots']) or sb['shots'][c['shot']]['line'] != line else c for c, line in begins if line in where]
     if sb.get('engine') == 'scenes':                                    # scene params from the browser pass the same gate as the AI's
+        built = {s['line'] for s in old['shots'] if (s.get('scene') or {}).get('type') == 'custom'}
         for s in sb['shots']:
+            if (s.get('scene') or {}).get('type') == 'custom' and s['line'] in built:      # an old film keeps what it has until its creator changes it
+                s['scene'] = {'type': 'custom'}; continue
             sc, bad = story.clean_scene(s.get('scene'), sb['format'], s.get('media_query'), sb.get('own')); s['scene'] = story.fallback({**s, 'scene': sc}, sb['format']) if bad else sc
         renumber(p, {k: sb['shots'][i]['id'] for k, i in at.items()})
         looks.assign(sb, looks.history(p))
@@ -340,6 +343,12 @@ class H(BaseHTTPRequestHandler):
                         break
                     q = series.start(m[1], **own); jobs.add('build', ['build', q.name], q.name)
                 return self.send(200, first)
+            if m := re.fullmatch(r'/api/series/([0-9a-f]{8})/again', path):              # one part once more: next to the old video, or in its place
+                s = next((x for x in series.all_() if x['id'] == m[1]), None); k = int(d.get('part') or 0) - 1; old = s['parts'][k].get('project') if s and 0 <= k < len(s['parts']) else ''
+                if old and jobs.busy(old):
+                    raise ValueError('this part is in work right now: wait until it is finished')
+                req = read_json(paths.OUTPUT / old / 'request.json', {}) if old else {}; p = series.again(m[1], k, bool(d.get('over')), mode='auto', clips=bool(req.get('clips')), voice=req.get('voice'), opts=req.get('opts') or {})
+                return self.send(200, {'project': p.name, 'job': jobs.add('build', ['build', p.name], p.name)})
             if path == '/api/channel/refresh':                                # look now instead of a few times a day
                 learn.refresh(True); viewers.refresh(True); return self.send(200, {'learn': learn.card(), 'viewers': viewers.card()})
             if path == '/api/script_info':
@@ -425,6 +434,8 @@ class H(BaseHTTPRequestHandler):
                     for name in ('storyboard.json', 'qa.json', 'final_9x16.mp4', 'final_16x9.mp4'):
                         (p / name).unlink(missing_ok=True)
                     shutil.rmtree(p / 'scene', ignore_errors=True); shutil.rmtree(p / 'media', ignore_errors=True)
+                if step == 'real':                                       # 3D toy scenes -> real photos, clips and maps
+                    pipeline.real_pictures(p, read_json(p / 'storyboard.json'))
                 args = ['render', p.name] if step == 'render' else ['build', p.name]
                 return self.send(200, {'job': jobs.add(args[0], args, p.name)})
             self.send(404, {'error': 'not found'})

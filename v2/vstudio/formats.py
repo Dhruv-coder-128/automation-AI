@@ -91,6 +91,7 @@ FORMATS = {
 PRO = ('body', 'history', 'map', 'money', 'case', 'scale', 'versus', 'quiz')          # made from the built-in scene library (story.py): fast and always polished
 
 
+NOW = {'engineering': 'scale', 'whatif': 'scale'}                   # kinds that are no longer offered (3D figures built by the AI) -> what is made instead; everything else becomes a history
 SHORT_ONLY = ('quiz',)                                              # never a 16:9 film
 
 

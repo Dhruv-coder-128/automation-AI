@@ -56,7 +56,7 @@
     } else { const y = wide ? 330 : 690; MOTIF[motif](c, t, x, y, up(t / .6)); logo(c, x, y, r, back((t - .1) / .5), how === 'rise' ? 0 : (1 - up((t - .1) / .7)) * 1.4 * c.dir); words(c, c.name, x, y + r + (wide ? 122 : 170), W * .84, wide ? 128 : 136, clamp((t - .35) / .6), { how }); rule(c, x, y + r + (wide ? 212 : 282), wide ? 420 : 380, (t - .6) / .5); words(c, p.title, x, y + r + (wide ? 308 : 420), W * (wide ? .72 : .82), wide ? 62 : 74, (t - .75) / .5, { lines: wide ? 2 : 3, color: c.acc, how: 'slide' }); }
     c.g.setTransform(1, 0, 0, 1, 0, 0); reveal(c, open, t);
   });
-  const I = { medal: ['rays', 'iris', 'rise', 0], banner: ['bands', 'bands', 'slide', 1], tiles: ['dots', 'tiles', 'drop', 0], doors: ['rings', 'doors', 'wipe', 1] };
+  const I = { medal: ['rays', 'iris', 'rise', 0], banner: ['bands', 'bands', 'slide', 1], tiles: ['dots', 'tiles', 'drop', 0], doors: ['rays', 'doors', 'wipe', 1] };
 
   // ------------------------------------------------------------ the end: who made this, the button, and for a film the place of the next one
   /** wide: the frame where YouTube's end screen puts the next video (a 16:9 field on the right); a picture of this film fills it until then */
@@ -76,7 +76,7 @@
     logo(c, x, y, r, back((t - .05) / .45) * beat, how === 'wipe' ? (1 - up(t / .7)) * 2 * c.dir : 0); words(c, c.name, x, y + r + (c.wide ? 104 : 140), w, c.wide ? 104 : 126, clamp((t - .22) / .5), { how }); const down = p.over ? 104 : 0; if (p.over) words(c, p.over, x, y + r + 250, w, 46, (t - .35) / .4, {}); words(c, p.title, x, y + r + (c.wide ? 192 : 258) + down, w, c.wide ? 46 : 60, (t - .4) / .4, { lines: 2, color: c.acc, how: 'slide' }); button(c, t, x, y + r + (c.wide ? 330 : 440) + down, c.wide ? .92 : 1.12, square); if (p.of > 1) row(c, p, t, x, y + r + (c.wide ? 460 : 608)); if (c.wide) next(c, K, p, t);
     reveal(c, open, t * 1.25);
   });
-  const O = { rays: ['rays', 'iris', 'rise', 0], bands: ['bands', 'bands', 'slide', 1], dots: ['dots', 'tiles', 'drop', 0], rings: ['rings', 'doors', 'wipe', 1] };
+  const O = { rays: ['rays', 'iris', 'rise', 0], bands: ['bands', 'bands', 'slide', 1], dots: ['dots', 'tiles', 'drop', 0], rings: ['bands', 'doors', 'wipe', 1] };
 
   KIT.scene('intro', { dim: '2d', brand: true }, intro(...I.medal));
   KIT.scene('outro', { dim: '2d', brand: true }, outro(...O.rays));

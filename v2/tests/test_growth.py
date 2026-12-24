@@ -75,6 +75,14 @@ class Growth(Base):
             series.start(s['id'])
         [series.change(x['id'], delete=True) for x in series.all_()]; self.assertEqual(series.all_(), [])
 
+    def test_a_part_can_be_made_again(self):
+        self.google(); s = self.plan(); sid = s['id']; a = self.project('2026-12-23-p-000003'); L = series.all_(); L[0]['parts'][0].update(project=a.name, done=True); series._save(L); now = lambda: series.all_()[0]['parts'][0]
+        with self.assertRaises(ValueError):
+            series.again(sid, 1)                                     # part 2 does not exist yet
+        b = series.again(sid, 0); self.assertEqual((now()['project'], now()['done'], read_json(b / 'request.json')['series']['part']), (b.name, False, 1)); series.finished(b.name); self.assertTrue(a.is_dir()); self.assertEqual(series.of(a.name)[1], 0)
+        publish.publish(a, ['youtube']); self.assertEqual(series.version(now()), a.name); self.assertEqual(series.upcoming(series.all_()[0]), 1)       # the one that is online speaks for the part
+        c = series.again(sid, 0, True); self.assertTrue(b.is_dir()); series.finished(c.name); self.assertFalse(b.is_dir()); self.assertTrue(a.is_dir() and c.is_dir()); self.assertNotIn('over', now()); self.assertEqual(now()['project'], c.name)
+
     def test_viewers_see_which_part_it_is(self):
         self.google(); self.meta(); s = self.plan(); sid = s['id']; a, b = [self.project(f'2026-12-2{i}-p-{i:06x}') for i in (3, 4)]
         L = series.all_(); L[0]['parts'][0].update(project=a.name, done=True); L[0]['parts'][1].update(project=b.name, done=True); series._save(L)

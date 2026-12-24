@@ -1,6 +1,6 @@
 """A series: one big subject in three to six parts. The AI plans the parts once, the user can change every one of them; each part is a complete story and ends
 with the question of the next one, so there is a reason to subscribe. While a series is on, the daily mode makes its next part before anything else."""
-import random, re, threading, time
+import random, re, shutil, threading, time
 from . import formats, llm, paths, schema
 from .director import LANGS
 from .util import log, read_json, sha, write_json
@@ -107,6 +107,28 @@ def start(sid, auto=None, **own):
         p = pipeline.new({**request(s, i), **own}, auto=auto); s['parts'][i]['project'] = p.name; _save(L); return p
 
 
+def again(sid, k, over=False, **own):
+    """makes part k (from 0) once more, from the same idea. over: the old video goes away, but only when the new one is ready; otherwise it stays in the library
+    and the new one takes its place in the series. -> the folder of the new project"""
+    from . import pipeline
+    with _lock:
+        L = all_(); s = next((x for x in L if x['id'] == sid), None); q = s['parts'][k] if s and 0 <= k < len(s['parts']) else None
+        if not q or not q.get('done'):
+            raise ValueError('this part is not finished yet')
+        p = pipeline.new({**request(s, k), **own}); old = q.get('project')
+        if old:
+            q['was'] = [*q.get('was', []), old][-6:]
+            q['over'] = [*q.get('over', []), old] if over else q.get('over', [])
+        q.update(project=p.name, done=False); _save(L); return p
+
+
+def version(q):
+    """the video that stands for a part: one that is online before one that is not."""
+    from . import publish
+    names = [x for x in (q.get('project'), *reversed(q.get('was') or [])) if x and (paths.OUTPUT / x).is_dir()]
+    return next((x for x in names if any(y.get('state') == 'live' for y in publish.posted(paths.OUTPUT / x).values())), names[0] if names else q.get('project') or '')
+
+
 def unfinished(s):
     """the project of a part that was begun and never became a video."""
     return next((q for p in s['parts'] if p.get('project') and not p.get('done') and (q := paths.OUTPUT / p['project']).is_dir() and not paths.final(q).exists()), None)
@@ -166,7 +188,7 @@ def number(s, lang):
 
 def of(project):
     """(series, number from 0) a project belongs to, or (None, None)."""
-    return next(((s, i) for s in all_() for i, p in enumerate(s['parts']) if p.get('project') and p['project'] == project), (None, None))
+    return next(((s, i) for s in all_() for i, p in enumerate(s['parts']) if project and (p.get('project') == project or project in (p.get('was') or []))), (None, None))
 
 
 def lines(p, req, lang, links=True):
@@ -177,7 +199,7 @@ def lines(p, req, lang, links=True):
         return []
     out = [f'{number(r, lang)} · {r["name"]}']; s = next((x for x in all_() if x['id'] == r.get('id')), None)
     for i, q in enumerate(s['parts'] if s and links else []):
-        y = publish.posted(paths.OUTPUT / q['project']).get('youtube', {}) if q.get('project') and q['project'] != p.name else {}
+        v = version(q); y = publish.posted(paths.OUTPUT / v).get('youtube', {}) if v and i + 1 != r['part'] else {}
         if y.get('state') == 'live' and y.get('url'):
             out.append(f'{PART.get(lang, PART["en"]).format(k=i + 1)}: {y["url"]}')
     if r.get('teaser') and not any(x.startswith(PART.get(lang, PART['en']).format(k=r['part'] + 1) + ':') for x in out):
@@ -188,7 +210,7 @@ def lines(p, req, lang, links=True):
 def before(project):
     """earlier parts that are finished videos: [(number, folder)]."""
     s, i = of(project)
-    return [(k + 1, q) for k, x in enumerate(s['parts'][:i]) if x.get('project') and paths.final(q := paths.OUTPUT / x['project']).exists()] if s else []
+    return [(k + 1, q) for k, x in enumerate(s['parts'][:i]) if x.get('project') and paths.final(q := paths.OUTPUT / version(x)).exists()] if s else []
 
 
 def place(p, sign):
@@ -206,7 +228,11 @@ def finished(project):
         for s in L:
             for p in s['parts']:
                 if p.get('project') == project and not p.get('done'):
-                    p['done'] = True; _save(L); return
+                    gone = p.pop('over', []); p['done'] = True; p['was'] = [x for x in p.get('was', []) if x not in gone]; _save(L)
+                    for x in gone:                                          # "overwrite": the old video leaves now that the new one exists
+                        if re.fullmatch(r'[\w-]+', x) and x != project:
+                            shutil.rmtree(paths.OUTPUT / x, ignore_errors=True)
+                    return
 
 
 def playlist(sid, pid=None):

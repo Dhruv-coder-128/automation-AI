@@ -16,7 +16,7 @@
   const stage = (th, o = {}) => { st.backdrop(th.in, th.out, .5, o.cy ?? .45); st.lights({ key: th.key, rim: th.rim, rim2: th.rim, keyI: o.key ?? 1.4, rimI: o.rim ?? 2, env: o.env ?? .25 }); if (o.dust !== 0) st.dust(o.dust || 120, { color: th.key, spread: o.spread || [18, 26, 14], size: .06, opacity: .5, rise: .06 }); };
   const spot = (color, i, pos, at, angle = .5) => { const l = new THREE.SpotLight(color, i, 0, angle, .75, 1.2); l.position.set(...pos); l.target.position.set(...at); l.castShadow = true; l.shadow.mapSize.set(2048, 2048); l.shadow.bias = -.0004; l.shadow.radius = 6; KIT.ctx.scene.add(l, l.target); return l; };
   const img = (K, key) => KIT.data.images[key || K.shot.id] || null;
-  const others = (K, n) => { const L = Object.keys(KIT.data.images).filter((k) => !k.startsWith('__')), i = Math.max(0, L.indexOf(K.shot.id)); return Array.from({ length: Math.min(n, L.length) }, (_, j) => L[(i + j) % L.length]); };
+  const others = (K, n) => { const L = Object.keys(KIT.data.images).filter((k) => !k.startsWith('__') && (k === K.shot.id || !KIT.data.main || KIT.data.main.includes(k))), i = Math.max(0, L.indexOf(K.shot.id)); return Array.from({ length: Math.min(n, L.length) }, (_, j) => L[(i + j) % L.length]); };
   const words = (p) => ({ kicker: p.kicker, value: p.value ?? p.year, unit: p.unit, label: p.label, title: p.title });
   /** the standard headline block: kicker + (number | title) */
   const headline = (p, t, o = {}) => { const w = words(p); ui.kicker(w.kicker, { k: win(t, .08) }); if (w.value != null && w.value !== '') ui.big(w.value, { unit: w.unit, label: w.label || w.title, k: win(t, .2, 1), size: o.size || 170 }); else ui.head(w.title, { k: win(t, .2, .7), size: o.size || 88 }); };

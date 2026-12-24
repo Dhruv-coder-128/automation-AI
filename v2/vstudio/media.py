@@ -1,6 +1,7 @@
 """Verified media pipeline: search open archives -> vision relevance gate -> (AI image) -> procedural plate in-scene.
 Cache keys are SHA-256. Every used file is credited. Also prepares the public-domain world map for geo styles."""
 import json, re, shutil, subprocess, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from . import llm, paths, config
@@ -367,6 +368,12 @@ def named_files(subject, n=16):
     return [c for f, c in _usable((q.get('pages') or {}).values()).items() if not JUNK.search(f)]
 
 
+def in_category(subject, n=60):
+    """pictures in the Commons category with this very name (Category:Lake Nyos). No search, so it also works while the search is too busy."""
+    q = _wiki('commons.wikimedia.org', generator='categorymembers', gcmtitle='Category:' + subject, gcmtype='file', gcmlimit=n, prop='imageinfo', iiprop='url|extmetadata|size', iiurlwidth=1280)
+    return [c for f, c in _usable((q.get('pages') or {}).values()).items() if not JUNK.search(f)]
+
+
 def choices(j, ids, number):
     """{id: [numbers]} from the model's answer, whatever its shape; too few shots answered = ask again."""
     j = j.get('picks', j) if isinstance(j, dict) else j
@@ -425,10 +432,12 @@ def objection(v, shot, told):
         return 'shows something else'
     if v.get('ai') is True:
         return 'made by an AI'
+    if v.get('elsewhere') is True:
+        return f'another place or event ({str(v.get("shows", ""))[:50]})'
     if isinstance(v.get('fit'), (int, float)) and v['fit'] < 6:
         return f'does not fit the sentence ({str(v.get("shows", ""))[:50]})'
     said = re.findall(r'[^\W\d_]{4,}', str(shot.get('media_query') or '').lower())                # a view of the region under a sentence about something else is only decoration
-    if re.search('scene|building|landscape|place', kind) and said and not any(w in shot['line'].lower() for w in said) and isinstance(v.get('fit'), (int, float)) and v['fit'] < 8:
+    if re.search('scene|building|landscape|place', kind) and said and not any(w in f'{shot["line"]} {shot.get("visual") or ""}'.lower() for w in said) and isinstance(v.get('fit'), (int, float)) and v['fit'] < 8:
         return f'only a view of the area ({str(v.get("shows", ""))[:50]})'
     if face and kind and not re.search('person|portrait|face', kind):
         return f'not a portrait ({kind})'
@@ -436,7 +445,7 @@ def objection(v, shot, told):
         return kind
     if re.search('grave|monument', kind) and not str(shot.get('id')).startswith('front') and not re.search('grave|tomb|buried|bur(y|ial)|memorial|monument|statue|temple|kabr|samadhi', line):
         return kind
-    seen = [w for w in re.findall(r'[^\W\d_]{4,}', str(v.get('text', '')).lower()) if w.isascii() or any(not t.isascii() for t in told)]      # a Hindi sign cannot be compared with a story in English letters
+    seen = [w for w in re.findall(r'[^\W\d_]{4,}', str(v.get('text', '')).lower()) if not re.fullmatch('usgs|nasa|noaa|esa|photos?|courtesy|copyright|library|congress|archives?|national|wikimedia|commons', w) and (w.isascii() or any(not t.isascii() for t in told))]      # a Hindi sign cannot be compared with a story in English letters
     if seen and 'painting' not in kind and not any(w in told for w in seen):                              # the bell of another ship, the sign of another town
         return f'it says "{str(v["text"])[:40]}"'
     return ''
@@ -457,13 +466,21 @@ def fetch_batch(project: Path, sb: dict):
         log(f'Wikipedia is unavailable ({str(e)[:90]})', 'assets', 'warn')
     poor = sorted((x for x in subjects if len(pool.get(x) or []) < 3), key=lambda x: (len(pool.get(x) or []), subjects.index(x)))[:3]
     def more(x):
-        try:
-            have = {c['title'] for c in pool.get(x) or []}; return [c for c in named_files(x) if c['title'] not in have][:10]
-        except Exception as e:
-            log(f'Commons: {str(e)[:80]}', 'assets', 'warn'); return []
+        have = {c['title'] for c in pool.get(x) or []}; new = []
+        for ask_ in (in_category, named_files):                                  # the category first: it answers even while the search is too busy
+            try:
+                new += [c for c in ask_(x) if c['title'] not in have]; have |= {c['title'] for c in new}
+            except Exception as e:
+                log(f'Commons: {str(e)[:80]}', 'assets', 'warn')
+            if len(new) > 2:
+                break
+        return new[:16]
     with ThreadPoolExecutor(3) as ex:
         for x, found in zip(poor, ex.map(more, poor)):
             pool[x] = (pool.get(x) or []) + found
+    top = str(sb.get('subject') or Counter(s['media_query'] for s in todo).most_common(1)[0][0])           # what the film is about: every free picture with that name, not only those in the article
+    if len(todo) > 5 and top not in poor:
+        have = {c['title'] for L in pool.values() for c in L}; pool.setdefault(top, []).extend(c for c in more(top) if c['title'] not in have); subjects += [] if top in subjects else [top]
     for x in [x for x in subjects if not pool.get(x)][:4]:                       # another free library for what Wikipedia does not have
         try:
             pool[x] = [{**c, 'about': ''} for c in search_openverse(x, 6)]
@@ -477,8 +494,8 @@ def fetch_batch(project: Path, sb: dict):
     if not cands:
         log('no photos found; drawn scenes are used instead', 'assets', 'warn'); return manifest
     ask = (f'Documentary "{sb["title"]}". Choose a real picture for each shot from this numbered list of archive files.\nFILES\n' + '\n'.join(f'{i + 1}. {c["title"][:80]} | {c["about"]} | {c["w"]}x{c["h"]}' for i, c in enumerate(cands)) + '\nSHOTS\n'
-           + '\n'.join(f'{s["id"]}: "{s["line"]}" wanted: {s["media_query"]} ({s["scene"]["type"] if s.get("scene") else "photo"})' for s in todo)
-           + '\nRules: the picture must truthfully show the "wanted" subject; for an everyday thing (a bank vault, a piggy bank, a ship) any clear real example is right, even if the sentence is negative; a portrait shot needs a picture of that very person. Paintings, engravings and period photos are best. No maps, diagrams, charts, documents, coins, graves or modern statues unless the sentence is about them. Never a different ship, person, building or event than the one in the story. When the sentence is about an earlier time, nothing later may be in the picture: no modern cars, phones, banknotes, shops, signs or rooms (a year such as 2019 in the file name is a warning); a building or landscape that still looks as it did then is right. '
+           + '\n'.join(f'{s["id"]}: "{s["line"]}" wanted: {s["media_query"]} ({s["scene"]["type"] if s.get("scene") else "photo"}).{(" Picture in mind: " + s["visual"][:120]) if s.get("visual") not in (None, "", s["line"]) else ""}' for s in todo)
+           + '\nRules: the picture must truthfully show the "wanted" subject; for an everyday thing (a bank vault, a piggy bank, a ship) any clear real example is right, even if the sentence is negative; a portrait shot needs a picture of that very person; no recognisable stranger where viewers would take them for a victim, a culprit or a person of the story: show the place or the thing instead. A place must be in the same part of the world as the story: no European church or street for a village in Africa. Paintings, engravings and period photos are best. No maps, diagrams, charts, documents, coins, graves or modern statues unless the sentence is about them. Never a different ship, person, building or event than the one in the story. When the sentence is about an earlier time, nothing later may be in the picture: no modern cars, phones, banknotes, shops, signs or rooms (a year such as 2019 in the file name is a warning); a building or landscape that still looks as it did then is right. '
            'Never use one file twice as first choice (the shots "front" may repeat one of another shot, not of each other: they are the thumbnails and need the clearest, most striking picture of all, with one big subject). Give 2 choices per shot when two fit, best first; [] if nothing fits.\nReply JSON only, with these ids: {"picks": {"' + todo[0]['id'] + '": [3, 8]}}')
     byname = {c['title'].lower(): i + 1 for i, c in enumerate(cands)}; number = lambda n: int(n) if str(n).strip().isdigit() else byname.get(str(n).strip().lower(), 0)      # some models answer with the file name
     try:
@@ -486,6 +503,7 @@ def fetch_batch(project: Path, sb: dict):
     except Exception as e:
         log(f'photo choice failed ({str(e)[:90]})', 'assets', 'warn'); picks = {}
     used = {m.get('url') for m in manifest.values()}; got, ok = {}, {}; face = lambda s: (s.get('scene') or {}).get('type') == 'portrait'
+    wish = lambda s: f' The creator wants to see: {s["visual"][:160]}.' if s.get('visual') not in (None, '', s['line']) else ''
     told = set(re.findall(r'[^\W\d_]{4,}', ' '.join([str(sb.get('title')), str(sb.get('subject') or '')] + [f'{s["line"]} {s.get("media_query") or ""}' for s in sb['shots']]).lower()))
     with tempfile.TemporaryDirectory(prefix='vs_media_') as d:
         def grab(s):
@@ -495,6 +513,8 @@ def fetch_batch(project: Path, sb: dict):
             elif not mine:                                                           # the AI chose nothing: the main picture of the article and files that carry the name; they are looked at below like all others
                 key = [w for w in re.findall(r'[^\W\d_]{4,}', x.lower())]; own = [i + 1 for i, c in enumerate(cands) if c['subject'] == x]
                 mine = sorted((n for n in own if cands[n - 1]['title'] == leads.get(x) or any(w in cands[n - 1]['title'].lower() for w in key)), key=lambda n: cands[n - 1]['title'] != leads.get(x))[:3]
+            if not face(s) and mine and not s['id'].startswith('front'):               # the chosen ones may be refused or taken: the other pictures of the same subject come next, looked at like all
+                key = [w for w in re.findall(r'[^\W\d_]{4,}', x.lower())]; mine = mine + [i + 1 for i, c in enumerate(cands) if c['subject'] == x and i + 1 not in mine and any(w in c['title'].lower() for w in key)][:4]
             for n in mine:
                 with _HLOCK:
                     front = s['id'].startswith('front'); mark = ('front', cands[n - 1]['url']) if front else cands[n - 1]['url']      # a thumbnail may show the best picture of the film
@@ -516,11 +536,11 @@ def fetch_batch(project: Path, sb: dict):
             for k in range(0, len(have), 6):
                 f = Path(d) / f'sheet{turn}_{k}.jpg'; contact_sheet([got[s['id']]['file'] for s in have[k:k + 6]], f, cell=560); sheets.append(f)
             q = (f'Fact check for the documentary "{sb["title"]}". The {len(sheets)} contact sheet(s) show numbered pictures (each sheet restarts at 1, 6 per sheet):\n'
-                 + '\n'.join(f'sheet {k // 6 + 1} picture {k % 6 + 1} = {s["id"]}: must show {s["media_query"]}{" (the person)" if face(s) else ""}. Sentence: "{s["line"]}". File: "{got[s["id"]]["title"][:70]}" ({got[s["id"]].get("about", "")[:90]})' for k, s in enumerate(have))
+                 + '\n'.join(f'sheet {k // 6 + 1} picture {k % 6 + 1} = {s["id"]}: must show {s["media_query"]}{" (the person)" if face(s) else ""}. Sentence: "{s["line"]}".{wish(s)} File: "{got[s["id"]]["title"][:70]}" ({got[s["id"]].get("about", "")[:90]})' for k, s in enumerate(have))
                  + '\nLook at each picture and answer for every id:\n- shows: what is really in the picture, 3 to 8 words, from looking at it and not from the file name\n- text: every word readable inside the picture (on a ship, bell, sign, uniform, caption), "" if none\n- kind: portrait (one person) | group | scene | object | building | ship | painting | map | diagram | document | grave | monument | logo'
-                 '\n- ok: false if it shows a different subject than it must show, belongs to another event or time than the sentence, shows something modern (a car, phone, banknote, sign, room) under a sentence about an earlier time, looks out of place under it, or is unreadable'
+                 '\n- ok: false if it shows a different subject than it must show, belongs to another event or time than the sentence, shows something modern (a car, phone, banknote, sign, room) under a sentence about an earlier time, looks out of place under it, is recognisably in another part of the world or climate than the story, is unreadable, or shows a recognisable private person who has nothing to do with the story and would be taken for a victim, a culprit or somebody in it'
                  '\n- ai: true if it looks painted by an AI image generator (melted details, letters that are no letters, impossible structure, waxy faces) or is a computer picture passed off as a photo'
-                 '\n- fit: 0 to 10, would a viewer who hears the sentence find this picture right? 9 = the very thing, 6 = a fair example of it, 3 = only the same word or topic (stars for a chemical, a market for a factory)\n- cover: 0 to 10, how well would this picture alone, without a word, tell a stranger that the video is about "' + str(sb.get('yt_title') or sb['title']).replace('"', '') + '"\n- head: only when a person is the subject: a tight box around the head, from the top of the hair to the chin, never the body or the whole picture; null without a person\n- box: a tight box around the main subject, not the whole picture. Both boxes are [top, left, bottom, right], each from 0 to 1000 of the WHOLE contact sheet\nReply JSON only, with the ids given above: {"' + have[0]['id'] + '": {"shows": "", "text": "", "kind": "ship", "ok": true, "ai": false, "fit": 9, "cover": 7, "head": [120, 80, 260, 170], "box": [120, 60, 420, 210]}}')
+                 '\n- elsewhere: true if the picture or its file name belongs to another particular place, country, climate or event than the story and the thing it must show (an American lake or snow for a lake in Africa, the rescue after another disaster), false if it is the very thing or could be anywhere\n- fit: 0 to 10, would a viewer who hears the sentence find this picture right? 9 = the very thing, 6 = a fair example of it, 3 = only the same word or topic (stars for a chemical, a market for a factory)\n- cover: 0 to 10, how well would this picture alone, without a word, tell a stranger that the video is about "' + str(sb.get('yt_title') or sb['title']).replace('"', '') + '"\n- head: only when a person is the subject: a tight box around the head, from the top of the hair to the chin, never the body or the whole picture; null without a person\n- box: a tight box around the main subject, not the whole picture. Both boxes are [top, left, bottom, right], each from 0 to 1000 of the WHOLE contact sheet\nReply JSON only, with the ids given above: {"' + have[0]['id'] + '": {"shows": "", "text": "", "kind": "ship", "ok": true, "ai": false, "fit": 9, "cover": 7, "head": [120, 80, 260, 170], "box": [120, 60, 420, 210]}}')
             try:
                 ans = llm.complete_json(q, lambda j: verdicts(j, [s['id'] for s in have]), images=sheets, fast=True, stage='assets', prefer='gemini', repairs=1)
             except Exception as e:
@@ -544,7 +564,7 @@ def fetch_batch(project: Path, sb: dict):
             c, v = got.get(s['id']), ok.get(s['id'])
             if c and v:
                 shutil.copy(c['file'], mdir / f'{s["id"]}.jpg')
-                manifest[s['id']] = {'url': c['url'], 'focus': v['focus'], 'credit': c['credit'], 'source': 'archive', 'query': s['media_query'], 'file': f'media/{s["id"]}.jpg', **({'cover': v['cover']} if isinstance(v.get('cover'), (int, float)) else {})}; log(f'{s["id"]}: photo verified - {c["credit"][:80]}', 'assets')
+                manifest[s['id']] = {'url': c['url'], 'focus': v['focus'], 'credit': c['credit'], 'source': 'archive', 'query': s['media_query'], 'file': f'media/{s["id"]}.jpg', **({'cover': v['cover']} if isinstance(v.get('cover'), (int, float)) else {}), **({'people': True} if re.search('portrait|group|person', str(v.get('kind', '')).lower()) else {})}; log(f'{s["id"]}: photo verified - {c["credit"][:80]}', 'assets')
             else:
                 manifest.pop(s['id'], None); (mdir / f'{s["id"]}.jpg').unlink(missing_ok=True); log(f'{s["id"]}: no accurate photo of "{s["media_query"]}"', 'assets', 'warn')
     write_json(mdir / 'manifest.json', manifest)

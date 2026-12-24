@@ -143,7 +143,7 @@ AVAILABLE FORMATS (each is a proven viral shape):
 {_fmt_table()}
 
 Propose {n} DIFFERENT video ideas for today. Rules:
-- {f"Use ONLY these formats, evenly: {', '.join(only)}." if only else f"Use at least 5 different formats, and take at least {max(3, n * 2 // 3)} of the ideas from: {', '.join(formats.PRO)}."} Each idea is specific and curiosity-driven (a viewer must want to know the answer), not a vague topic.
+- {f"Use ONLY these formats, evenly: {', '.join(only)}." if only else f"Use at least 5 different formats."} Each idea is specific and curiosity-driven (a viewer must want to know the answer), not a vague topic.
 - Prefer an EVERGREEN EXPLAINER angle on something in the signals (a place, event, product, disease, structure, person from history, science topic) so the video still works next month. If a signal is a film, sport score, celebrity gossip, election, crime or tragedy, skip it or take the science/history/geography angle behind it.
 - Never target a living private person, never spread unverified claims, no medical cures, no advice on treatment, law or investing, no hate or sensitive political content.
 - At most 3 of the ideas may be pure evergreen (not tied to a signal).
@@ -151,7 +151,7 @@ Propose {n} DIFFERENT video ideas for today. Rules:
 - "subject" is the exact English Wikipedia article title of the one person, thing, place or event the idea is about; no two ideas share it.
 - "why" says which signal inspired it (or "evergreen"). "hook" is the exact first line the narrator says (max 14 words).
 Variation seed {random.randrange(10**9)}.
-Reply JSON only: {{"ideas": [{{"idea": "...", "subject": "...", "format": "{"|".join(formats.FORMATS)}", "why": "...", "hook": "..."}}]}}'''
+Reply JSON only: {{"ideas": [{{"idea": "...", "subject": "...", "format": "{"|".join(only or formats.PRO)}", "why": "...", "hook": "..."}}]}}'''
 
 
 def shown_before():
@@ -214,7 +214,7 @@ def refresh(n=9, only=()):
             log(f'AI idea planning failed ({str(e)[:100]}); using the idea bank', 'trending', 'warn')
     if not ideas:
         source = 'bank'
-        for k in random.sample(formats.PRO, len(formats.PRO)) + [k for k in formats.FORMATS if k not in formats.PRO][:max(0, n - len(formats.PRO))]:
+        for k in random.sample(formats.PRO, len(formats.PRO)):
             ideas.append({'idea': random.choice(formats.FORMATS[k]['ideas']), 'format': k, 'why': 'evergreen', 'hook': ''})
     out = {'date': datetime.date.today().isoformat(), 'source': source, 'signals': {k: [x['topic'] if isinstance(x, dict) else x for x in v][:8] for k, v in sig.items()},
            'ideas': [{'idea': schema.clean(i['idea'], 200), 'format': i['format'], 'style': formats.FORMATS[i['format']]['style'], 'why': schema.clean(i.get('why'), 120), 'hook': schema.clean(i.get('hook'), 140), **({'subject': schema.clean(i['subject'], 90)} if i.get('subject') else {})} for i in fresh(ideas, _used())[:12]]}

@@ -27,7 +27,7 @@ window.VS = (() => {
 
   async function ready() {
     KIT.style = D.style; KIT.seed = D.seed; KIT.cast = Object.fromEntries((D.cast || []).map((c) => [c.id, c]));
-    KIT.data = { images: {}, focus: D.focus || {}, geo: D.geo || null, tone: D.tone || {} }; KIT.shots_info = D.shots; KIT.era = D.era || 0; KIT.brand = D.brand || null; KIT.look = D.style.art || null; KIT.ui.apply(KIT.look);
+    KIT.data = { images: {}, main: D.main || null, focus: D.focus || {}, geo: D.geo || null, tone: D.tone || {} }; KIT.shots_info = D.shots; KIT.era = D.era || 0; KIT.brand = D.brand || null; KIT.look = D.style.art || null; KIT.ui.apply(KIT.look);
     const lib = D.shots.map((s) => s.scene?.type).filter((x) => KIT.scenes[x]);
     await Promise.all(Object.entries(D.images || {}).map(([k, url]) => new Promise((ok) => { const i = new Image(); i.onload = () => { KIT.data.images[k] = k === '__world' ? greenSea(i) : i; ok(); }; i.onerror = () => { window.__errors.push('missing image ' + k); ok(); }; i.src = url; })));
     for (const f of ['800 60px Montserrat', '700 40px Inter', '500 40px Inter', "60px 'Archivo Black'", "500 30px 'JetBrains Mono'", '500 50px Newsreader', "700 50px 'Pixelify Sans'", '600 40px Poppins', "800 60px 'Inter Tight'"]) await document.fonts.load(f);

@@ -41,6 +41,9 @@ CRAFT = {        # what the story is made of
     'versus': 'Two sides the viewer can picture, compared in rounds: size, speed, price, power, people, time. Every round is one measurable thing with BOTH true numbers in the same unit, said out loud. The lead changes at least once. Between the numbers the people and the reason behind them. The last round decides, and the winner is not simply the bigger one.',
     'quiz': 'The dare, and after every question its answer with the reason nobody expects.',
 }
+TRUE = ('Use what is real: "photo" for every place, thing, animal, machine, group of people or event (a village, a night, scientists at work, the sleeping valley), "portrait" for a named person, a map scene for where it is or where something moves, '
+        'an organ scene for the body, and a drawn scene (cause, depth, meter, bars, year) only for a process or a number. Nothing is built as a toy model. For a photo, media_query is the exact title of the English Wikipedia article whose pictures come closest: '
+        'first the very subject of the story, then the real place or people around it, then the real natural thing (Fumarole, Fog, Research vessel), every time another one where possible. Never a stranger as a victim: show their place, their things or the landscape.')
 REAL = {         # how much of a video is real footage: the user's choice
     'mixed': 'About half of the shots are "photo" (or "portrait", "organ", a map): the real thing, place, machine, animal or person of that very line, every time another one.',
     'real': 'The creator wants a film of REAL pictures: at least two of three shots are "photo" or "portrait" of the real thing, place, machine, animal or person of that very line, every time another one.',
@@ -200,9 +203,9 @@ def card(t, cat, free=None):
     return f'- {t}: {use}{often}. PARAMS {params}'
 
 
-def clean_scene(sc, fmt, media_query='', own=False, custom=False):
+def clean_scene(sc, fmt, media_query='', own=False):
     """(scene, problems). Only known params of a sane type survive; a wrong place or organ is a problem the model must fix."""
-    allowed = library(fmt, own) + (['custom'] if custom or own else []); bad = []
+    allowed = library(fmt, own); bad = []
     if not isinstance(sc, dict):
         sc = {}
     t = str(sc.get('type') or '').strip()
@@ -386,6 +389,20 @@ Return JSON {{"scenes": {{"{ids[0]}": {{"type": "...", "...": "params"}}}}}}'''
     return llm.complete_json(ask, check, fast=True, stage='assets', repairs=1)
 
 
+def toys(sb):
+    """the shots of a film whose picture the AI once built as a 3D toy model."""
+    return [s['id'] for s in sb.get('shots') or [] if (s.get('scene') or {}).get('type') == 'custom'] if sb.get('engine') == 'scenes' else []
+
+
+def real(sb):
+    """those shots are chosen anew by complete(): real photos, maps and graphics. Words and voice stay."""
+    ids = set(toys(sb))
+    for s in sb['shots']:
+        if s['id'] in ids:
+            s['scene'], s['media_query'], s['fresh'] = fallback({**s, 'scene': {}}, sb['format']), '', 'new'
+    return ids
+
+
 def complete(sb):
     """lines that were typed in by hand get what the others have: the text for the voice and a scene that shows them. The typed words are never touched.
     Always succeeds: without the AI the voice reads the line as it is written and a plain scene stays."""
@@ -398,8 +415,8 @@ def complete(sb):
     log(f'{len(todo)} new or changed {"line" if len(todo) == 1 else "lines"}: writing the voice text and choosing the scene', 'plan', pct=10)
     for n in range(0, len(todo), 12):
         part = todo[n:n + 12]; ids = {s['id'] for s in part}; at = {s['id']: i for i, s in enumerate(shots)}; cat = catalogue(); free = looks.room(sb, ids); own = bool(sb.get('own')); kinds = [k for k in library(fmt, own) if k in cat and free.get(k)]
-        beside = lambda i: {shots[j]['scene']['type'] for j in (i - 1, i + 1) if 0 <= j < len(shots) and shots[j]['id'] not in ids}; speak = [s['id'] for s in part if nat and not s.get('speech') and not re.search(nat[2], s['line'])]
-        rows = '\n'.join(f'{s["id"]}: "{s["line"]}"' + (f' (changed by the creator; scene so far: {json.dumps(s["scene"], ensure_ascii=False)[:300]} - keep its type if it still shows this sentence, but correct every word and number in it)' if s['fresh'] == 'edited' else '') + (f' (neighbours: {", ".join(sorted(beside(at[s["id"]])))})' if beside(at[s['id']]) else '') for s in part)
+        beside = lambda i: {shots[j]['scene']['type'] for j in (i - 1, i + 1) if 0 <= j < len(shots) and shots[j]['id'] not in ids} - {'photo', 'portrait'}; wish = lambda s: s.get('visual') if s.get('visual') not in (None, '', s['line']) else ''; speak = [s['id'] for s in part if nat and not s.get('speech') and not re.search(nat[2], s['line'])]
+        rows = '\n'.join(f'{s["id"]}: "{s["line"]}"' + (f' (changed by the creator; scene so far: {json.dumps(s["scene"], ensure_ascii=False)[:300]} - keep its type if it still shows this sentence, but correct every word and number in it)' if s['fresh'] == 'edited' else '') + (f' (neighbours: {", ".join(sorted(beside(at[s["id"]])))})' if beside(at[s['id']]) else '') + (f' WANTED: {wish(s)[:260]}' if wish(s) else '') for s in part)
         story_ = ' '.join(s['line'] for s in shots); near = story_ if len(story_) < 2600 else ' '.join(x['line'] for x in shots[max(0, at[part[0]['id']] - 6):at[part[-1]['id']] + 7])[:2600]
         ask = f'''The creator of the video "{sb.get('title')}" ({LANGS[lang][0]}) typed these sentences into its script. Choose the picture for each{f" and write how the narrator says it" if speak else ""}. Never change, correct or shorten the sentences.
 THE SCRIPT AROUND THEM: {near}
@@ -410,7 +427,7 @@ THE SENTENCES
 SCENES (one per sentence, fill its params):
 {chr(10).join(card(k, cat, free[k]) for k in kinds)}
 
-Rules: never the type of a neighbour. On-screen text in the language and letters of the sentences, 1 to 4 words. Only numbers, dates and places that are in the sentence or certainly true; never invent data. media_query: 2 to 5 English words naming the real subject, only for photo or portrait, else "".{f"""
+Rules: never the type of a neighbour. On-screen text in the language and letters of the sentences, 1 to 4 words. Only numbers, dates and places that are in the sentence or certainly true; never invent data. media_query: the exact title of an English Wikipedia article about the thing to show, only for photo or portrait, else "".{(' WANTED is what the creator asked to see there. ' + TRUE) if any(wish(s) for s in part) else ''}{f"""
 "speech" for {', '.join(speak)}: the very same sentence, word for word, in {nat[1]} letters (English words stay in English letters, numbers and years written out as they are spoken).""" if speak else ''}
 Return JSON {{"lines": {{"{part[0]['id']}": {{"scene": {{"type": "...", "...": "params"}}, "media_query": ""{', "speech": "..."' if speak else ''}}}}}}}'''
 
@@ -509,6 +526,8 @@ def repair_media(sb, have, other=None):
             near = [o for o in near if o['scene']['type'] != 'portrait' or words(o) == words(s)]
         if s['scene']['type'] == 'portrait':                                   # the same face again, in another staging
             near = [o for o in near if o['scene']['type'] == 'portrait' and o['media_query'].lower() == s['media_query'].lower()]
+        if isinstance(have, dict) and s['scene']['type'] != 'portrait':           # people are shown under their own sentence only: elsewhere a stranger would pass for a victim
+            near = [o for o in near if not (have[o['id']] or {}).get('people')]
         at = {o['id']: i for i, o in enumerate(sb['shots'])}; uses = lambda o: [at[o['id']]] + [at[k] for k, v in borrow.items() if v == o['id']]
         near = [o for o in near if len(uses(o)) < 4]; apart = [o for o in near if all(abs(at[s['id']] - i) > 1 for i in uses(o))]
         near = apart or (near if s['scene']['type'] == 'photo' else [])        # never more than four times; twice in a row only as another crop of a thing
@@ -885,7 +904,7 @@ def scene_prompt(rows, every, meta, lang, fmt, own, notes, mem=None, groups=1):
 - "speech" is read aloud by a voice actor: exactly the same words in the same order as the line, nothing added or left out. {nat[0]} words in {nat[1]} script; English words Indians say in English (body, stomach, company, phone) in English letters; numbers written out as {nat[0]} words; keep ? and !.''' if nat else ''
     want = {i: n for i, _, n in rows if n}
     note_rule = f'''
-- Lines with WANTED come from the creator: the picture must show exactly that. Use a library scene when it can really show it. For a map use a map scene (map_zone has pins for a state or city), for an organ the organ scenes, for a real person or place a photo. When no library scene can, answer {{"type": "custom"}} and describe the picture in "visual" (40 to 80 words: every object, person and place, what is in front, what moves and when; no invented numbers or text). WANTED words that should be written on the screen go into title, label or value.''' if want else ''
+- Lines with WANTED come from the creator: the picture must show that thing. {TRUE} WANTED words that should be written on the screen go into title, label or value.''' if want else ''
     mem = mem or {}; opened = [t for t in mem.get('opened') or [] if t in kinds]; rare = sorted((k for k in kinds if k in cat), key=lambda k: (mem.get('used') or {}).get(k, 0))[:5] if mem.get('worn') else []
     return f'''You are the art director of a premium {'16:9 YouTube documentary' if meta.get('wide') else 'vertical short'}. The narration is finished and must not change. Choose the picture for each line.
 
@@ -905,7 +924,7 @@ RULES
 
 Return ONLY JSON:
 {{"shots": [{{"n": {a}, "about": "...",{sp}
-  "scene": {{"type": "...", "...": "params"}}, "media_query": "", "highlight": ["1 or 2 key words copied from the line"], "sfx": "", "transition": "cut"{', "visual": ""' if want else ''}}}]}}'''
+  "scene": {{"type": "...", "...": "params"}}, "media_query": "", "highlight": ["1 or 2 key words copied from the line"], "sfx": "", "transition": "cut"}}]}}'''
 
 
 def read_scenes(raw, rows, total, lang, fmt, own, strict=True, opened=(), most=None):
@@ -918,11 +937,11 @@ def read_scenes(raw, rows, total, lang, fmt, own, strict=True, opened=(), most=N
         r = by.get(i) or {}
         if not r:
             bad.append(f'line {i} is missing')
-        q = schema.clean(r.get('media_query'), 120); sc, b = clean_scene(r.get('scene'), fmt, q, own, bool(note)); bad += [f'line {i}: {x}' for x in b]; odd = one_alphabet(sc, line)
+        q = schema.clean(r.get('media_query'), 120); sc, b = clean_scene(r.get('scene'), fmt, q, own); bad += [f'line {i}: {x}' for x in b]; odd = one_alphabet(sc, line)
         if odd:
             bad.append(f'line {i}: write {", ".join(odd)} with English letters, like the narration line ("{line[:30]}")')
         if odd and not strict:
-            sc = {k: v for k, v in sc.items() if k not in odd}; b = b or clean_scene(sc, fmt, q, own, bool(note))[1]
+            sc = {k: v for k, v in sc.items() if k not in odd}; b = b or clean_scene(sc, fmt, q, own)[1]
         if b and not strict:
             sc = fallback({'line': line, 'media_query': q, 'scene': sc}, fmt)
         s = {'line': line, 'scene': sc, 'media_query': q if sc['type'] in NEEDS_MEDIA or q else '', 'highlight': [h for h in r.get('highlight') or [] if isinstance(h, str) and h.lower() in line.lower()][:2],
@@ -939,7 +958,7 @@ def read_scenes(raw, rows, total, lang, fmt, own, strict=True, opened=(), most=N
                 s['speech'] = sp
         out.append(s)
     types = [s['scene']['type'] for s in out]
-    twins = [i for i in range(1, len(types)) if types[i] == types[i - 1] and not (types[i] in ('organ', 'photo', 'portrait', 'custom') and (types[i] == 'custom' or [out[i]['scene'].get('organ'), out[i]['media_query']] != [out[i - 1]['scene'].get('organ'), out[i - 1]['media_query']]))]
+    twins = [i for i in range(1, len(types)) if types[i] == types[i - 1] and not (types[i] in ('organ', 'photo', 'portrait') and [out[i]['scene'].get('organ'), out[i]['media_query']] != [out[i - 1]['scene'].get('organ'), out[i - 1]['media_query']])]
     if rows[0][0] == 1 and not rows[0][2] and types[0] in opened and len(library(fmt, own)) - len(opened) > 2:
         bad.append(f'line 1: the last videos also began with a {types[0]} scene; open with another type')
     if len(twins) > 1:
