@@ -3,11 +3,12 @@ whole script, directed by a style note per format. Every model has its own small
 The "live" models have the same voices too, but they are made for conversations: flat, and they skip or repeat words. They never read a video."""
 import base64, json, re, time, urllib.error, urllib.request, wave
 from pathlib import Path
-from . import paths
+from . import chirp, paths
 from .util import log, read_json, sha, write_json
 
 MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts']
 SPARE = 'gemini-2.5-flash-preview-tts'                            # flat next to the others: it only reads when the user prefers that to waiting
+CHIRP = chirp.MODEL                                                     # Google Cloud's narrator (chirp.py), when the user has switched it on
 _spare = None
 VOICES = {'Charon': 'Charon - deep man, clear', 'Algenib': 'Algenib - gravelly man, dramatic', 'Algieba': 'Algieba - smooth man', 'Fenrir': 'Fenrir - excited man', 'Orus': 'Orus - firm man', 'Puck': 'Puck - upbeat young man',
           'Sulafat': 'Sulafat - warm woman', 'Kore': 'Kore - firm woman', 'Aoede': 'Aoede - light woman', 'Leda': 'Leda - young woman'}
@@ -59,12 +60,15 @@ def allow_spare(on):
 def readers():
     """the voices that may read a film, best first."""
     from . import auto
-    return [m for m in MODELS if m != SPARE or (auto.settings()['spare_voice'] if _spare is None else _spare)]
+    spare = [SPARE] if (auto.settings()['spare_voice'] if _spare is None else _spare) else []; best = [m for m in MODELS if m != SPARE]
+    if not chirp.on():
+        return best + spare
+    return {'only': [CHIRP], 'first': [CHIRP, *best]}.get(chirp.settings()['when'], [*best, CHIRP]) + spare
 
 
 def resets():
     """when the first free voice comes back (Google's day starts at midnight in California), 0 when one is there."""
-    t = min(float(read_json(LIMIT, {}).get(m) or 0) for m in readers()); return t if t > time.time() else 0
+    k = read_json(LIMIT, {}); t = min((0 if chirp.ready() else chirp.back()) if m == CHIRP else float(k.get(m) or 0) for m in readers()); return t if t > time.time() else 0
 
 
 def style_note(fmt, lang, tone=''):
@@ -72,6 +76,8 @@ def style_note(fmt, lang, tone=''):
 
 
 def _request(model, text, voice, style, key, timeout):
+    if model == CHIRP:
+        return chirp.synth(text, voice)
     new = not re.match(r'gemini-(2|3\.[01])', model)                   # 3.8 models take the style note separately and return WAV
     if new:
         part, vc = {'text': text, 'speech_metadata': {'style': style}}, {'voice': voice}
@@ -100,6 +106,8 @@ def note(model, key, seconds):
 
 
 def used_up(model, key):
+    if model == CHIRP:
+        return not chirp.ready()
     k = read_json(LIMIT, {}); return k.get('k') == sha(key)[:8] and float(k.get(model) or 0) > time.time()
 
 
@@ -119,6 +127,8 @@ def speak(text, wav, voice, style, key, timeout=None, models=None, patient=False
                     with wave.open(str(wav), 'wb') as w:
                         w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000); w.writeframes(raw)
                 return model
+            except chirp.Trouble as e:
+                errors.append(f'{model} 429'); log(f'Chirp: {e}', 'voice', 'warn'); break
             except urllib.error.HTTPError as e:
                 msg = e.read().decode('utf-8', 'replace'); errors.append(f'{model} {e.code}')
                 wait = re.search(r'"retryDelay":\s*"(\d+)', msg)
@@ -198,11 +208,11 @@ def record(texts, wav, voice, style, key, models=None):
         return speak(parts[0], wav, voice, style, key, models=models)
     import numpy as np
     from concurrent.futures import ThreadPoolExecutor
-    wav = Path(wav); errors = []; name = lambda m, i: wav.parent / f'part_{sha(m, voice, style, parts[i])[:16]}.wav'; todo = lambda m: [i for i in range(len(parts)) if not name(m, i).exists()]
+    wav = Path(wav); errors = []; name = lambda m, i: wav.parent / f'part_{sha(m, chirp.who(voice) if m == CHIRP else voice, style, parts[i])[:16]}.wav'; todo = lambda m: [i for i in range(len(parts)) if not name(m, i).exists()]
     order = sorted(models or readers(), key=lambda m: len(todo(m)))                       # a model that has already read some of it goes first
     for model in order:
         for again in range(3):
-            if used_up(model, key) and todo(model):
+            if todo(model) and (used_up(model, key) or model == CHIRP and not chirp.ready(sum(len(parts[i]) for i in todo(model)))):          # Chirp only begins a film that its month still has room for
                 errors.append(DailyLimit("today's free Gemini voice limit is used up; it resets every day")); break
 
             def one(i):
@@ -227,7 +237,7 @@ def record(texts, wav, voice, style, key, models=None):
             raise DailyLimit("today's free Gemini voice limit is used up; it resets every day")
         raise next((e for e in errors if not isinstance(e, DailyLimit)), errors[-1])
     files = [name(model, i) for i in range(len(parts))]; bad = odd(files)
-    if bad:                                                             # one part came out lower, brighter or flatter than the others: a second try, the closer one stays
+    if bad and model != CHIRP:                                                             # one part came out lower, brighter or flatter than the others: a second try, the closer one stays
         i, mid, far = bad; new = files[i].with_suffix('.new.wav')
         try:
             log(f'part {i + 1} sounds different from the rest; it is recorded again', 'voice'); speak(parts[i], new, voice, style, key, models=[model])

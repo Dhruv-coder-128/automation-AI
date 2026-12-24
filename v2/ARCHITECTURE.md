@@ -135,3 +135,7 @@ A Short with at least 100 views and more than the channel's average (from four S
 - `voice_gemini.readers()` are the models that may read a film. `SPARE` (gemini-2.5-flash-preview-tts) is flat next to the others and only reads when the user says so: for one film (`spare_voice` in its request, the button in the waiting box) or always (`spare_voice` in the channel settings). Otherwise the film waits for Google's next day. `best_voice` in a request records a film anew that `SPARE` has read. Limits are per Google project; keys of several accounts are not rotated, because Google's API terms forbid getting around its limits.
 - `subs.py` sends subtitles with every YouTube upload (own language from `speech`, English from `dub.translate`), at most eight files a day, and never makes an upload fail.
 - `titles.py` proposes three other titles for a long film with few views after two days; YouTube only changes when the user clicks one.
+
+## Google Chirp 3 HD (`chirp.py`)
+
+A second narrator behind `voice_gemini.readers()`: model id `chirp3-hd`, off until the user switches it on with a key of its own. Letters are counted before they are sent and given back when Google refuses; nothing goes out past the monthly limit (at most 950,000 of the free 1,000,000), and a film only begins when the month has room for all of it. Wrong key, missing API or billing is said in plain words and blocks it for an hour. `words.json` keeps the narrator (`_chirp`), so changed lines are read by the same one.

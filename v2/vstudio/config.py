@@ -7,7 +7,7 @@ DEFAULTS = {
     'LLM_PROVIDER': 'antigravity', 'ANTIGRAVITY_MODEL': 'gemini-4-hydrogen-high', 'ANTIGRAVITY_FAST_MODEL': 'gemini-4-hydrogen-medium', 'ANTIGRAVITY_WRITER_MODEL': 'gemini-helium-medium',
     'GEMINI_API_KEY': '', 'GEMINI_MODEL': '', 'GEMINI_FAST_MODEL': 'gemini-3.5-flash-lite', 'ANTHROPIC_API_KEY': '', 'ANTHROPIC_MODEL': '',
     'OPENAI_API_KEY': '', 'OPENAI_BASE_URL': 'https://openrouter.ai/api/v1', 'OPENAI_MODEL': '',
-    'OLLAMA_URL': 'http://127.0.0.1:11434', 'OLLAMA_MODEL': '', 'POLLINATIONS_KEY': '', 'AI_IMAGES': 'off', 'CONTACT_URL': '',
+    'OLLAMA_URL': 'http://127.0.0.1:11434', 'OLLAMA_MODEL': '', 'POLLINATIONS_KEY': '', 'GOOGLE_TTS_KEY': '', 'AI_IMAGES': 'off', 'CONTACT_URL': '',
     'LMSTUDIO_URL': 'http://127.0.0.1:1234/v1', 'LMSTUDIO_MODEL': '', 'LLM_FALLBACK': 'free',
 }
 SECRET = lambda k: k.endswith('_KEY')

@@ -1390,6 +1390,44 @@ class LongFilms(unittest.TestCase):
             go(spare_voice=True); self.assertIn(g.SPARE, asked[0]); go(); self.assertEqual(len(asked), 1); self.assertTrue(voice.about(p)['better'])       # it stays as it is until the user asks
             go(best_voice=True); self.assertEqual(len(asked), 2); self.assertNotIn(g.SPARE, asked[1]); go(best_voice=True); self.assertEqual(len(asked), 2); self.assertFalse(voice.about(p)['better'])
 
+    def test_chirp_reads_only_as_the_user_wants_and_never_past_the_free_amount(self):
+        import base64, io, urllib.error, wave
+        from vstudio import auto, chirp, config, voice, voice_gemini as g
+        keys = {'GEMINI_API_KEY': 'gemini-key-000000000000', 'GOOGLE_TTS_KEY': ''}; sent, wrong = [], []; b = io.BytesIO()
+        with wave.open(b, 'wb') as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000); w.writeframes(bytes(4800))
+
+        class Answer(io.BytesIO):
+            pass
+        def net(req, timeout=0):
+            self.assertNotIn(keys['GOOGLE_TTS_KEY'], req.full_url); d = json.loads(req.data); sent.append(d); self.assertLessEqual(len(d['input']['text'].encode()), 5000)
+            if wrong:
+                raise urllib.error.HTTPError('u', 403, 'x', {}, io.BytesIO(json.dumps({'error': {'message': 'no', 'details': [{'reason': wrong[0]}]}}).encode()))
+            return Answer(json.dumps({'audioContent': base64.b64encode(b.getvalue()).decode()}).encode())
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(chirp, 'FILE', Path(t) / 'c.json'), mock.patch.object(chirp, 'USE', Path(t) / 'u.json'), mock.patch.object(g, 'LIMIT', Path(t) / 'l.json'), mock.patch.object(config, 'load', lambda: dict(keys)), \
+                mock.patch.object(config, 'save', keys.update), mock.patch.object(auto, 'settings', lambda: auto.DEFAULT), mock.patch.object(chirp.urllib.request, 'urlopen', net), mock.patch.object(g, 'log', lambda *a, **k: None):
+            best = g.readers(); self.assertNotIn(g.CHIRP, best)
+            with self.assertRaises(ValueError):
+                chirp.save({'on': True})                                                             # no key yet
+            with self.assertRaises(ValueError):
+                chirp.set_key('gemini-key-000000000000')                                             # the free Gemini key must not get billing
+            chirp.set_key('cloud-key-00000000000000'); self.assertNotIn(g.CHIRP, g.readers()); chirp.save({'on': True}); self.assertEqual(g.readers(), [*best, g.CHIRP])
+            chirp.save({'when': 'first'}); self.assertEqual(g.readers()[0], g.CHIRP); chirp.save({'when': 'only'}); self.assertEqual(g.readers(), [g.CHIRP]); chirp.save({'when': 'nonsense', 'limit': 5_000_000}); self.assertEqual((chirp.settings()['when'], chirp.settings()['limit']), ('only', chirp.MOST))
+            f = Path(t) / 'a.wav'; self.assertEqual(g.speak('यह एक वाक्य है।', f, 'Charon', 's', 'k'), g.CHIRP); self.assertEqual(sent[0]['voice'], {'languageCode': 'hi-IN', 'name': 'hi-IN-Chirp3-HD-Charon'}); self.assertEqual(chirp.card()['letters'], 15)
+            chirp.save({'voice': 'Kore', 'accent': 'en-IN'}); g.speak('Hello there.', f, 'Charon', 's', 'k'); self.assertEqual(sent[-1]['voice']['name'], 'en-IN-Chirp3-HD-Kore'); self.assertEqual(chirp.place('ગુજરાતી'), 'gu-IN')
+            chirp.save({'when': 'backup'}); util.write_json(g.LIMIT, {**{m: time.time() + 9999 for m in best}, 'k': util.sha('k')[:8]}); self.assertEqual(g.resets(), 0); self.assertEqual(g.speak('One two.', f, 'Charon', 's', 'k'), g.CHIRP)       # no waiting any more
+            n = len(sent); wrong.append('BILLING_DISABLED')
+            with self.assertRaises(g.DailyLimit):
+                g.speak('One two.', f, 'Charon', 's', 'k')
+            self.assertIn('billing', chirp.card()['problem']); self.assertFalse(chirp.ready()); self.assertGreater(g.resets(), 0); wrong.clear(); chirp.save({}); self.assertTrue(chirp.ready())
+            used = chirp.card()['letters']; chirp.save({'limit': 10_000}); n = len(sent)
+            with self.assertRaises(chirp.Trouble):
+                chirp.synth('word ' * 2100, 'Charon')
+            self.assertLessEqual(chirp.card()['letters'], 10_000); chirp._count(10_000 - chirp.card()['letters']); n = len(sent); self.assertFalse(chirp.ready()); self.assertGreater(chirp.back(), time.time())
+            with self.assertRaises(chirp.Trouble):
+                chirp.synth('One more.', 'Charon')
+            self.assertEqual(len(sent), n); chirp.set_key(''); self.assertFalse(chirp.on()); self.assertEqual(g.readers(), best)
+
     def test_only_narrator_models_read_a_video(self):
         """the conversation models ("live") sounded flat and skipped words: they are never asked, and a take of theirs is recorded again."""
         from vstudio import voice_gemini as g, voice

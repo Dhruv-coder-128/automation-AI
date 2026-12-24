@@ -1,7 +1,7 @@
 """Local web server (127.0.0.1 only). Run: python -m vstudio.server"""
 import json, mimetypes, os, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import agy, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts
+from . import agy, chirp, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts
 from .util import read_json, write_json
 
 IDEAS, PARTS = threading.Lock(), threading.Lock()
@@ -212,6 +212,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, health.check(gpu='gpu=1' in self.path))
             if path == '/api/ai':
                 return self.send(200, agy.status(0 if 'now=1' in self.path else 60))
+            if path == '/api/chirp':
+                return self.send(200, chirp.card())
             if path == '/api/ai/switch':
                 return self.send(200, agy.switching())
             if path == '/api/config':
@@ -323,8 +325,14 @@ class H(BaseHTTPRequestHandler):
             if n > 2_000_000:
                 self.close_connection = True; return self.send(413, {'error': 'too large'})
             d = json.loads(self.rfile.read(n) or b'{}')
+            if path == '/api/chirp':                                        # Google Cloud's narrator: key, switch, choices, a sentence to hear
+                if d.get('sample'):
+                    return self.send(200, {'url': '/voice-samples/' + chirp.sample(str(d['sample'])).name, **chirp.card()})
+                if 'key' in d:
+                    chirp.set_key(d['key'])
+                chirp.save(d); return self.send(200, chirp.card())
             if path == '/api/config':
-                config.save(d); return self.send(200, {'ok': True})
+                config.save({k: v for k, v in d.items() if k != 'GOOGLE_TTS_KEY'}); return self.send(200, {'ok': True})
             if path == '/api/ai/switch':
                 return self.send(200, agy.stop() or {'ok': True} if d.get('stop') else agy.switch())
             if path == '/api/stop':                                        # a newer studio wants to take over

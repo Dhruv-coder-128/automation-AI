@@ -5,7 +5,7 @@ import asyncio, json, re, shutil, subprocess, time, unicodedata, wave
 from pathlib import Path
 from . import paths
 from .util import log, run, sha, read_json, write_json, backoff, media_duration
-from . import quiz, voice_gemini, voice_sync
+from . import chirp, quiz, voice_gemini, voice_sync
 
 BEST = 'auto:best'
 VOICES = {l: {BEST: 'Auto - best AI voice for this video', **{f'gemini:{k}': t for k, t in voice_gemini.VOICES.items()}} for l in ('en', 'hi', 'hinglish', 'gu')}
@@ -419,6 +419,8 @@ def _patch(project, shots, texts, lines, voice, name, result, key, lang, fmt, ar
     adir = project / 'audio'; who = art.get('narrator') or voice_gemini.AUTO.get(fmt, '') if name == 'auto' else name; req = read_json(project / 'request.json', {})
     if plain(result) or result.get('_voice') != voice or result.get('_how') != 'heard' or result.get('_sync') != SYNC or (result.get('_name') or who) != who or result.get('_tone', art.get('tone')) != art.get('tone'):
         return None
+    if result.get('_model') == voice_gemini.CHIRP and result.get('_chirp') != chirp.who(who):
+        return None                                                        # another narrator was chosen for Chirp since then
     keep = unchanged(shots, texts, lines, result, adir); n = len(shots); new = [i not in keep for i in range(n)]
     if not keep or not any(new) and len(keep) == sum(k[0] != '_' for k in result):
         return None                                                        # nothing is known to be different: the safe way
@@ -436,7 +438,7 @@ def _patch(project, shots, texts, lines, voice, name, result, key, lang, fmt, ar
     k = max(1.0, float(result.get('_speed') or 1)); gap = max([v.get('gap') or 0 for v in keep.values()] or [0]); out, model, rows = {}, result.get('_model', ''), []
     if ids:
         log(f'recording only the {len(ids)} changed {"line" if len(ids) == 1 else "lines"}, the rest of the voice stays', 'voice'); full = adir / f'take_{key}.part.wav'; T, L = [texts[i] for i in ids], [lines[i] for i in ids]
-        first = result.get('_model'); first = first if first in voice_gemini.MODELS else None         # the model that read the film: another one would be heard as another narrator
+        first = result.get('_model'); first = first if first in (*voice_gemini.MODELS, voice_gemini.CHIRP) else None         # the model that read the film: another one would be heard as another narrator
         try:
             try:
                 heard, how, model = _gemini(T, L, full, name, lang, fmt, art, first)
@@ -519,7 +521,7 @@ def _synth_whole(project, storyboard, voice, result):
     if abs(k - 1) > .005:
         log(f'voice made {abs(round((k - 1) * 100))}% {"faster" if k > 1 else "slower"} to fit the length', 'voice')
     out = {'_take': key, '_voice': voice, '_name': (art.get('narrator') or voice_gemini.AUTO.get(fmt, '')) if name == 'auto' else name, '_tone': art.get('tone'), '_model': model, '_sync': SYNC, '_once': how == 'heard', '_how': how, '_heard': round(voice_sync.sure(rows), 3),
-           '_speed': round(k * float((result.get('_speed') or 1) if same else 1), 4), '_natural': round(T + EDGES, 2), **({'_even': True} if even else {})}
+           '_speed': round(k * float((result.get('_speed') or 1) if same else 1), 4), '_natural': round(T + EDGES, 2), **({'_even': True} if even else {}), **({'_chirp': result.get('_chirp') if same else chirp.who((art.get('narrator') or voice_gemini.AUTO.get(fmt, '')) if name == 'auto' else name)} if model == voice_gemini.CHIRP else {})}
     for i, s in enumerate(shots):
         out[s['id']] = _clip(adir, key, s, texts[i], pcm, sr, *seg[i], cut[i]['words'], gap if i in ends else 0.0)
     full.unlink(missing_ok=True); ws = lines if len(rows) == sum(len(voice_sync.clean(t)) for t in lines) else texts; owner = [i for i, t in enumerate(ws) for _ in voice_sync.clean(t)]
@@ -564,8 +566,8 @@ def _own_voice(project, storyboard):
     write_json(project / 'words.json', result); return result
 
 
-SAMPLE = {'en': 'At two in the morning, your brain makes one very strange decision.', 'hi': 'रात के दो बजे, तुम्हारा दिमाग एक बहुत अजीब फैसला लेता है।', 'gu': 'રાત્રે બે વાગ્યે, તમારું મગજ એક બહુ અજીબ નિર્ણય લે છે.'}
-SAMPLE['hinglish'] = 'रात के दो बजे, तुम्हारा brain एक बहुत अजीब decision लेता है।'
+SAMPLE = {'en': 'At two in the morning, your brain makes one very strange decision.', 'hi': 'रात के दो बजे, आपका दिमाग एक बहुत अजीब फैसला लेता है।', 'gu': 'રાત્રે બે વાગ્યે, તમારું મગજ એક બહુ અજીબ નિર્ણય લે છે.'}
+SAMPLE['hinglish'] = 'रात के दो बजे, आपका brain एक बहुत अजीब decision लेता है।'
 
 
 def sample(voice, lang, fmt='body'):
@@ -588,6 +590,7 @@ def about(project):
     """what the result page says about the sound: whose voice it is, and whether every scene was checked against it."""
     w = read_json(project / 'words.json', {}); v = str(w.get('_voice') or '')
     name = 'Gemini AI voice' + (f' ({w["_name"]})' if w.get('_name') else '') if v.startswith('gemini') else 'your own voice' if v == 'own' else 'an older plain voice' if v else ''
+    name = f'Google Chirp 3 HD ({w.get("_chirp") or ""})' if w.get('_model') == voice_gemini.CHIRP else name
     sync = '' if not w else 'ok' if '_take' not in w else 'old' if w.get('_sync') != SYNC else 'twice' if doubled(w) else 'ok' if w.get('_how') == 'heard' else 'estimated'
     return {'voice': name, 'sync': sync, 'heard': round(100 * (w.get('_heard') or 0)), 'better': better(project, v)}
 

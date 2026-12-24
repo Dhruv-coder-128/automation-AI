@@ -200,6 +200,7 @@ Open **My channel** on the left (or **Settings**) and pick one:
 - **Other titles for long films few people click:** after two days with few views the page shows three other titles. Nothing changes on YouTube until you press **Use this title**.
 - **Subtitles:** every new upload to YouTube gets subtitles in its own language and in English (needs the permission for comments and captions).
 - **Voice:** only Google's three best voices read a video. When they are used up for the day, the video waits and goes on by itself; **Use the simpler voice now** in the waiting box is there if you are in a hurry.
+- **Second narrator, Google Chirp 3 HD (optional, off at first):** Settings > *Second narrator*. It needs a key from a **new** Google project with billing (a card); 1,000,000 letters a month are free and the app stops before that. You choose when it reads (when the others are used up, first, always), which narrator, the accent and the monthly limit, and you can listen before you switch it on.
 
 ### Real pictures, no toy models
 Nothing is built as a 3D figure or toy landscape any more, also not for a script with scene directions: a direction like "a village at night" becomes a real photo, a real clip, a map or a clear graphic. The kinds of video that were made of such figures (Roblox story, stickman, what if, the style gallery) are gone. A video from before has a button on its page: **Use real pictures instead**. Words, voice and length stay.
