@@ -330,7 +330,10 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, {'url': '/voice-samples/' + chirp.sample(str(d['sample'])).name, **chirp.card()})
                 if 'key' in d:
                     chirp.set_key(d['key'])
-                chirp.save(d); return self.send(200, chirp.card())
+                chirp.save(d); w = jobs.waiting() if chirp.ready() else None
+                if w and (w.get('resume') or 0) > time.time():               # a video that waits for a voice need not wait any more
+                    jobs.go_now(w['id'])
+                return self.send(200, chirp.card())
             if path == '/api/config':
                 config.save({k: v for k, v in d.items() if k != 'GOOGLE_TTS_KEY'}); return self.send(200, {'ok': True})
             if path == '/api/ai/switch':
