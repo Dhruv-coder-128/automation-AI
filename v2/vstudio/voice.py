@@ -100,10 +100,10 @@ def _heard(lines, texts, wav, lang):
     return _estimate(texts, wav, lang), 'estimated'
 
 
-def _gemini(texts, lines, wav, name, lang, fmt, art=None):
+def _gemini(texts, lines, wav, name, lang, fmt, art=None, only=None):
     """a directed take that says every word of the script -> (word times, how, model). A take that skips words is recorded again by the next model."""
     from . import config
-    art = art or {}; name = (art.get('narrator') if art.get('narrator') in voice_gemini.VOICES else voice_gemini.AUTO.get(fmt, 'Charon')) if name == 'auto' else name; raw = wav.with_suffix('.raw.wav'); models = list(voice_gemini.MODELS); kept = None
+    art = art or {}; name = (art.get('narrator') if art.get('narrator') in voice_gemini.VOICES else voice_gemini.AUTO.get(fmt, 'Charon')) if name == 'auto' else name; raw = wav.with_suffix('.raw.wav'); models = [only] if only else list(voice_gemini.MODELS); kept = None
     try:
         for attempt in (0, 1):
             try:
@@ -133,7 +133,10 @@ def _gemini(texts, lines, wav, name, lang, fmt, art=None):
             raise RuntimeError('the recording does not match the script')
         if kept[4]:
             log(f'the voice may have skipped: {kept[4][0][:80]}', 'voice', 'warn')
-        shutil.move(str(kept[1]), str(wav)); return kept[2], kept[3], kept[5]
+        shutil.move(str(kept[1]), str(wav))
+        for f in wav.parent.glob('part_*.wav'):                        # the film has its voice
+            f.unlink(missing_ok=True)
+        return kept[2], kept[3], kept[5]
     finally:
         for f in [raw, *(wav.with_suffix(f'.{i}.wav') for i in (0, 1))]:
             f.unlink(missing_ok=True)
@@ -411,7 +414,7 @@ def unchanged(shots, texts, lines, result, adir):
     return out
 
 
-def _patch(project, shots, texts, lines, voice, name, result, key, lang, fmt, art):
+def _patch(project, shots, texts, lines, voice, name, result, key, lang, fmt, art, hole=False):
     """a few lines were changed, added or removed: only their sentences are recorded, by the same narrator. None = record everything."""
     adir = project / 'audio'; who = art.get('narrator') or voice_gemini.AUTO.get(fmt, '') if name == 'auto' else name; req = read_json(project / 'request.json', {})
     if plain(result) or result.get('_voice') != voice or result.get('_how') != 'heard' or result.get('_sync') != SYNC or (result.get('_name') or who) != who or result.get('_tone', art.get('tone')) != art.get('tone'):
@@ -433,8 +436,19 @@ def _patch(project, shots, texts, lines, voice, name, result, key, lang, fmt, ar
     k = max(1.0, float(result.get('_speed') or 1)); gap = max([v.get('gap') or 0 for v in keep.values()] or [0]); out, model, rows = {}, result.get('_model', ''), []
     if ids:
         log(f'recording only the {len(ids)} changed {"line" if len(ids) == 1 else "lines"}, the rest of the voice stays', 'voice'); full = adir / f'take_{key}.part.wav'; T, L = [texts[i] for i in ids], [lines[i] for i in ids]
+        first = result.get('_model'); first = first if first in voice_gemini.MODELS else None         # the model that read the film: another one would be heard as another narrator
         try:
-            heard, how, model = _gemini(T, L, full, name, lang, fmt, art); pcm, sr = _read(full)
+            try:
+                heard, how, model = _gemini(T, L, full, name, lang, fmt, art, first)
+            except voice_gemini.WrongKey:
+                raise
+            except RuntimeError:
+                if not first:
+                    raise
+                if not hole:
+                    log('the voice model of this film is not free now: the whole text is read again, so that it stays one voice', 'voice'); return None
+                heard, how, model = _gemini(T, L, full, name, lang, fmt, art)      # words are missing in a fresh recording: better said by a close voice than not at all
+            pcm, sr = _read(full)
             if how == 'heard':
                 heard, pcm = voice_sync.tighten(heard, pcm, sr); _write(full, pcm, sr)
             seg, cut, rows, how = _segments(L, T, heard, how, pcm, sr)
@@ -513,7 +527,7 @@ def _synth_whole(project, storyboard, voice, result):
         for i in holes:
             out[shots[i]['id']]['bad'] = True
         if holes:
-            write_json(project / 'words.json', out); part = _patch(project, shots, texts, lines, voice, name, out, key, lang, fmt, art)
+            write_json(project / 'words.json', out); part = _patch(project, shots, texts, lines, voice, name, out, key, lang, fmt, art, True)
             for i in holes:
                 out[shots[i]['id']].pop('bad', None)
             out = part or out

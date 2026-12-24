@@ -475,7 +475,59 @@ class VoiceChain(unittest.TestCase):
             import wave
             with wave.open(str(f), 'rb') as w:
                 self.assertAlmostEqual(w.getnframes() / 24000, 2.6, delta=.12)
-            self.assertEqual([x.name for x in Path(d).iterdir()], ['a.wav'])
+            self.assertEqual([x.name for x in Path(d).glob('[!p]*')], ['a.wav'])          # the parts stay until the film has its voice (voice._gemini)
+
+
+class OneVoice(unittest.TestCase):
+    """the narrator never changes in the middle of a film."""
+    LINES = [f'Line {i} tells the next part of the story,' if i % 3 else f'And that was number {i}.' for i in range(90)]
+
+    def run_with(self, fails, hz=None, models=None, folder=None):
+        """fails: (model, nth request) -> error to raise. hz: pitch of the nth recording. -> (model, [(model, text)])"""
+        import threading, wave
+        import numpy as np
+        from unittest import mock
+        from vstudio import voice_gemini as g
+        made, lock = [], threading.Lock()
+
+        def speak(text, wav, voice, style, key, timeout=None, models=None, patient=False):
+            with lock:
+                made.append((models[0], text)); n = len(made); e = fails(models[0], n)
+            if e:
+                raise e
+            t = np.arange(24000 * 3) / 24000; p = (hz or (lambda text, n: 120))(text, n); x = sum(np.sin(2 * np.pi * p * k * t) / k for k in range(1, 30)) * 5000
+            with wave.open(str(wav), 'wb') as w:
+                w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000); w.writeframes(x.astype(np.int16).tobytes())
+            return models[0]
+        with mock.patch.object(g, 'speak', side_effect=speak), mock.patch.object(g, 'used_up', lambda m, k: False):
+            try:
+                return g.record(self.LINES, Path(folder) / 'a.wav', 'v', 's', 'k', models), made
+            except RuntimeError as e:
+                return e, made
+
+    def test_a_timeout_does_not_bring_in_another_model(self):
+        from vstudio import voice_gemini as g
+        with tempfile.TemporaryDirectory() as d:
+            got, made = self.run_with(lambda m, n: RuntimeError('timed out') if n == 3 else None, folder=d)
+            self.assertEqual(got, g.MODELS[0]); self.assertEqual({m for m, _ in made}, {g.MODELS[0]}); self.assertEqual(len(made), len(g.split(self.LINES)) + 1)
+
+    def test_a_limit_in_the_middle_means_everything_by_the_next_model(self):
+        from vstudio import voice_gemini as g
+        n = len(g.split(self.LINES))
+        with tempfile.TemporaryDirectory() as d:
+            got, made = self.run_with(lambda m, k: g.DailyLimit('x') if m == g.MODELS[0] and k > 1 else None, folder=d)
+            self.assertEqual(got, g.MODELS[1]); self.assertEqual(sum(m == g.MODELS[1] for m, _ in made), n)
+        with tempfile.TemporaryDirectory() as d:                                            # nobody can read all of it today: tomorrow only the missing parts are read
+            got, made = self.run_with(lambda m, k: g.DailyLimit('x') if k > 1 else None, folder=d); self.assertIsInstance(got, g.DailyLimit); self.assertFalse((Path(d) / 'a.wav').exists())
+            got, more = self.run_with(lambda m, k: None, folder=d); self.assertEqual(got, made[0][0]); self.assertEqual(len(more), n - 1)
+
+    def test_a_part_that_sounds_different_is_read_again(self):
+        from vstudio import voice_gemini as g
+        last = g.split(self.LINES)[-1]
+        with tempfile.TemporaryDirectory() as d:
+            got, made = self.run_with(lambda m, n: None, hz=lambda text, n: 90 if text == last and n <= len(g.split(self.LINES)) else 121, folder=d)
+            self.assertEqual(len(made), len(g.split(self.LINES)) + 1); self.assertEqual(made[-1][1], last)
+            self.assertIsNone(g.odd(sorted(Path(d).glob('part_*.wav'))))
 
 
 class SaidOnce(unittest.TestCase):
@@ -1089,8 +1141,11 @@ class HandMadeChanges(unittest.TestCase):
     def test_only_the_changed_sentence_is_recorded(self):
         import numpy as np
         from vstudio import voice, voice_gemini as g
-        asked = []; sr = 24000
-        def take(texts, lines, wav, name, lang, fmt, art=None):                    # a narrator: every word is .3 s of noise, .5 s between the lines
+        asked = []; by = []; busy = []; sr = 24000
+        def take(texts, lines, wav, name, lang, fmt, art=None, only=None):                    # a narrator: every word is .3 s of noise, .5 s between the lines
+            by.append(only)
+            if only in busy:
+                raise g.DailyLimit('used up')
             asked.append(list(lines)); r = np.random.default_rng(len(asked)); t = .2; heard = []; x = np.zeros(int(60 * sr))
             for l in lines:
                 for w in l.split():
@@ -1107,7 +1162,8 @@ class HandMadeChanges(unittest.TestCase):
             self.assertEqual(sorted(x.name for x in (p / 'audio').glob('*.wav')), sorted(v['wav'] for k, v in e.items() if k[0] != '_'))
             e['s05']['bad'] = True; util.write_json(p / 'words.json', e); h = go(L); self.assertEqual(asked[3], [L[4]]); self.assertNotIn('bad', h['s05'])
             h['_model'] = 'gemini-3.8-live'; util.write_json(p / 'words.json', h); go(L); self.assertEqual(asked[4], L)                     # a flat take is recorded again completely
-            go([x.replace('.', ' now.') for x in L]); self.assertEqual(len(asked[5]), 6)
+            go([x.replace('.', ' now.') for x in L]); self.assertEqual(len(asked[5]), 6); self.assertEqual([by[0], by[1], by[4]], [None, g.MODELS[0], None])          # changed lines: only the model that read the film
+            L = [x.replace('.', ' now.') for x in L]; L[4] = 'He never gave up at all.'; busy.append(g.MODELS[0]); go(L); self.assertEqual(asked[6], L)                      # it is not free: all of it again, never a second narrator
 
 
 @unittest.skipUnless(sys.platform == 'win32', 'Windows only')
