@@ -154,5 +154,47 @@ class Growth(Base):
 
 del Base
 
+class Antigravity(unittest.TestCase):
+    """small requests, the limit on the page, and no waiting when it is used up."""
+    def setUp(self):
+        from vstudio import agy, llm, paths
+        self.agy, self.llm = agy, llm; self.seen = []; (paths.DATA).mkdir(parents=True, exist_ok=True)
+        for n in ('agy_accounts.json', 'agy_use.json'):
+            (paths.DATA / n).unlink(missing_ok=True)
+        self.keep = llm.run_tree, llm.shutil.which, agy.exe, agy.refresh; llm.shutil.which = lambda n: 'agy.exe'; agy.exe = lambda: 'agy.exe'; agy.refresh = lambda: self.seen.append('refresh')
+
+    def tearDown(self):
+        self.llm.run_tree, self.llm.shutil.which, self.agy.exe, self.agy.refresh = self.keep
+
+    def answers(self, *replies):
+        import json, subprocess
+        L = list(replies)
+
+        def run(cmd, msg, timeout, cwd=None, env=None):
+            self.seen.append((cmd, msg, env)); r = L.pop(0)
+            return subprocess.CompletedProcess(cmd, 0 if r else 1, json.dumps({'event': 'result', 'result': r}) if r else '', '' if r else 'flag provided but not defined')
+        self.llm.run_tree = run
+
+    def test_a_call_carries_nothing_of_the_toolbox(self):
+        self.answers({'status': 'SUCCESS', 'response': 'ok', 'usage': {'total_tokens': 433}})
+        self.assertEqual(self.llm._agy('Hi', [], 'm', {}, 60, 'plan'), 'ok'); cmd, msg, env = self.seen[0]
+        self.assertEqual(cmd[cmd.index('--agent') + 1], 'words'); self.assertIn('agy', env['USERPROFILE']); self.assertEqual(self.agy.spent(), {'calls': 1, 'tokens': 433})
+        self.assertIn('excludeDefaultComponents: true', (self.agy.home() / '.gemini' / 'config' / 'agents' / 'words.md').read_text(encoding='utf-8'))
+
+    def test_an_older_agy_still_works(self):
+        self.answers(None, {'status': 'SUCCESS', 'response': 'ok'}); self.assertEqual(self.llm._agy('Hi', [], 'm', {}, 60), 'ok'); self.assertNotIn('--agent', self.seen[1][0]); self.assertIsNone(self.seen[1][2])
+
+    def test_used_up_means_the_next_one_at_once(self):
+        from vstudio import paths
+        from vstudio.util import write_json
+        self.answers({'status': 'ERROR', 'error': 'Individual quota reached'})
+        with self.assertRaises(self.llm.LLMError) as e:
+            self.llm._agy('Hi', [], 'm', {}, 60)
+        self.assertFalse(e.exception.retry); self.assertEqual(len(self.seen), 2)                       # one request, one look at the numbers, no second try
+        soon = time.time() + 900; write_json(paths.DATA / 'agy_accounts.json', {'now': 'a', 'checked': time.time(), 'accounts': {'a': {'seen': 1, 'week': {'left': 0, 'reset': soon}, 'hours': {'left': .5, 'reset': soon}}, 'b': {'seen': 1, 'week': {'left': 0, 'reset': 5}}}})
+        self.assertEqual(self.agy.empty(), soon); self.seen.clear(); self.assertRaises(self.llm.LLMError, self.llm._agy, 'Hi', [], 'm', {}, 60); self.assertEqual(self.seen, [])
+        got = self.agy.status(); self.assertEqual([a['name'] for a in got['accounts']], ['a', 'b']); self.assertEqual(got['accounts'][1]['week']['left'], 1)                 # its reset time has passed: full again
+
+
 if __name__ == '__main__':
     unittest.main()

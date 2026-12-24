@@ -1,8 +1,8 @@
 """Pluggable LLM layer. Providers: antigravity (agy CLI, no key), gemini, anthropic, openai-compatible, ollama.
 Every provider does text and (where it can) vision. Retries with backoff+jitter on 429/5xx. Never invents output."""
-import base64, json, mimetypes, re, shutil, subprocess, tempfile, urllib.error, urllib.request
+import base64, json, mimetypes, re, shutil, subprocess, tempfile, time, urllib.error, urllib.request
 from pathlib import Path
-from . import config
+from . import agy, config
 from .util import backoff, log, run_tree
 
 
@@ -27,35 +27,46 @@ def _b64(p):
     return base64.b64encode(Path(p).read_bytes()).decode(), mimetypes.guess_type(str(p))[0] or 'image/jpeg'
 
 
-def _agy(prompt, images, model, cfg, timeout):
+def _agy(prompt, images, model, cfg, timeout, stage='llm'):
     exe = shutil.which('agy')
     if not exe:
         raise LLMError('Antigravity CLI `agy` not found on PATH')
-    with tempfile.TemporaryDirectory(prefix='vs_llm_') as d:        # empty workspace: the agent can see nothing of yours
-        names = []
-        for i, img in enumerate(images):
-            n = f'image_{i + 1}{Path(img).suffix}'; shutil.copy(img, Path(d) / n); names.append(n)
-        head = 'You are being used as a plain completion engine. Do not create or edit files, do not run commands, do not browse. Reply with the answer only.\n'
-        if names:
-            head += f'First view these image files in the current directory, then answer: {", ".join(names)}\n'
-        msg = json.dumps({'event': 'user', 'message': {'content': head + '\n' + prompt}}, ensure_ascii=False) + '\n'
-        timeout = min(timeout, 300 if images else 600)     # a normal reply takes seconds to two minutes
-        try:
-            r = run_tree([exe, '-p', '', '--input-format', 'stream-json', '--output-format', 'stream-json', '--model', model, '--disable-slash-commands'],
-                         msg, timeout, cwd=d)
-        except subprocess.TimeoutExpired:
-            raise LLMError(f'agy timed out after {timeout}s', retry=True)
-    for line in reversed(r.stdout.splitlines()):
-        try:
-            ev = json.loads(line)
-        except ValueError:
-            continue
-        if ev.get('event') == 'result':
-            res = ev['result']
-            if res.get('status') == 'SUCCESS' and res.get('response', '').strip():
-                return res['response']
-            raise LLMError(f'agy: {res.get("error") or res.get("status")} (check `agy` login and quota)', retry=True)
-    raise LLMError(f'agy stopped without an answer (code {r.returncode}): {(r.stderr or "").strip()[-200:] or "no message"}', retry=True)
+    back = agy.empty()
+    if back:                                                           # known to be used up: do not even ask, the next free provider takes over at once
+        raise LLMError('Antigravity quota is used up until ' + time.strftime('%d %b %H:%M', time.localtime(back)))
+    timeout = min(timeout, 300 if images else 600)                     # a normal reply takes seconds to two minutes
+    for small in (True, False):                                        # the bare agent first (see agy.py); the full toolbox only if this version of agy does not know it
+        with tempfile.TemporaryDirectory(prefix='vs_llm_') as d:       # empty workspace: the agent can see nothing of yours
+            names = []
+            for i, img in enumerate(images):
+                n = f'image_{i + 1}{Path(img).suffix}'; shutil.copy(img, Path(d) / n); names.append((Path(d).resolve() / n).as_posix())
+            head = '' if small else 'You are being used as a plain completion engine. Do not create or edit files, do not run commands, do not browse. Reply with the answer only.\n'
+            if names:
+                head += f'First view these image files, then answer: {", ".join(names)}\n'
+            msg = json.dumps({'event': 'user', 'message': {'content': head + '\n' + prompt}}, ensure_ascii=False) + '\n'
+            try:
+                r = run_tree([exe, '-p', '', '--input-format', 'stream-json', '--output-format', 'stream-json', '--model', model, '--disable-slash-commands', *(['--agent', 'eyes' if names else 'words'] if small else [])],
+                             msg, timeout, cwd=d, env=agy.env() if small else None)
+            except subprocess.TimeoutExpired:
+                raise LLMError(f'agy timed out after {timeout}s', retry=True)
+        why = f'agy stopped without an answer (code {r.returncode}): {(r.stderr or "").strip()[-200:] or "no message"}'
+        for line in reversed(r.stdout.splitlines()):
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            if ev.get('event') == 'result':
+                res = ev['result']; agy.note(stage, res.get('usage'))
+                if res.get('status') == 'SUCCESS' and res.get('response', '').strip():
+                    return res['response']
+                why = f'agy: {res.get("error") or res.get("status")}'; break
+        if re.search(agy.SPENT, why, re.I):
+            try:
+                agy.refresh()                                          # remember when it comes back
+            except Exception:
+                pass
+            raise LLMError(why)
+    raise LLMError(why, retry=True)
 
 
 def _gemini(prompt, images, model, cfg, timeout):
@@ -172,7 +183,7 @@ def complete(prompt, images=(), fast=False, timeout=900, stage='llm', prefer=Non
         fn, big, small = PROVIDERS[name]
         model = cfg['ANTIGRAVITY_WRITER_MODEL' if fast == 'writer' and name == 'antigravity' else small if fast is True else big]
         try:
-            return backoff(lambda: fn(prompt, list(images), model, cfg, timeout), tries=2 if len(names) > 1 else 4, base=5,
+            return backoff(lambda: fn(prompt, list(images), model, cfg, timeout, **({'stage': stage} if name == 'antigravity' else {})), tries=2 if len(names) > 1 else 4, base=5,
                            retry_on=lambda e: getattr(e, 'retry', False), on_retry=lambda e, s: log(f'{name}: {e} - retry in {s:.0f}s', stage, 'warn'))
         except Exception as e:
             errors.append(f'{name}: {e}')

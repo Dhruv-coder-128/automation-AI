@@ -154,7 +154,7 @@ Tick **Use real video clips (free archives)** when you make a video, or **Real v
 
 | Part | Uses | Limit |
 |---|---|---|
-| Story, fact check and choice of pictures (3 to 6 short calls per video), scene code for scenes you describe and for the slower styles | Antigravity CLI (`agy`, your login) | your Antigravity quota (not unlimited) |
+| Story, fact check and choice of pictures (3 to 6 short calls per video), scene code for scenes you describe and for the slower styles | Antigravity CLI (`agy`, your login) | your Antigravity quota (not unlimited): **Settings** shows what is left, for every account you have signed in with, and has a button to change the account. When it is used up, the free Gemini key goes on by itself |
 | Backup when quota ends | free Gemini key (optional) -> local LM Studio model | LM Studio has no limit; it is slower and weaker |
 | Voice | Gemini free key | daily limit set by Google |
 | Images (history) | Wikipedia, Wikimedia Commons, Openverse, NASA (Pollinations AI art only if turned on) | free services, rate limited |

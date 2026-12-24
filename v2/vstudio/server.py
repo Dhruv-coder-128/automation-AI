@@ -1,7 +1,7 @@
 """Local web server (127.0.0.1 only). Run: python -m vstudio.server"""
 import json, mimetypes, os, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, series, shorts
+from . import agy, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, series, shorts
 from .util import read_json, write_json
 
 IDEAS, PARTS = threading.Lock(), threading.Lock()
@@ -210,6 +210,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, trending.load() or {'date': None, 'ideas': [], 'signals': {}})
             if path == '/api/health':
                 return self.send(200, health.check(gpu='gpu=1' in self.path))
+            if path == '/api/ai':
+                return self.send(200, agy.status(0 if 'now=1' in self.path else 300))
             if path == '/api/config':
                 return self.send(200, {**config.masked(), 'available': llm.available()})
             if path == '/api/projects':
@@ -321,6 +323,8 @@ class H(BaseHTTPRequestHandler):
             d = json.loads(self.rfile.read(n) or b'{}')
             if path == '/api/config':
                 config.save(d); return self.send(200, {'ok': True})
+            if path == '/api/ai/switch':
+                return self.send(200, agy.switch())
             if path == '/api/stop':                                        # a newer studio wants to take over
                 if not jobs.hold():
                     return self.send(409, {'error': 'a video is being made'})

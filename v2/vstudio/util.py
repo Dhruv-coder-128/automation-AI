@@ -41,10 +41,10 @@ def run(cmd, timeout=900, input=None, **kw):
     return r.stdout
 
 
-def run_tree(cmd, input, timeout, cwd=None):
+def run_tree(cmd, input, timeout, cwd=None, env=None):
     """subprocess.run for tools that spawn helpers: on timeout the whole tree dies, so the pipes close and we return."""
     p = subprocess.Popen([str(c) for c in cmd], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                         encoding='utf-8', errors='replace', cwd=cwd, start_new_session=os.name != 'nt')
+                         encoding='utf-8', errors='replace', cwd=cwd, env=env, start_new_session=os.name != 'nt')
     try:
         out, err = finish(p, input, timeout)
     except BaseException:
