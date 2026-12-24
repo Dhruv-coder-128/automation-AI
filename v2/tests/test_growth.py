@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest import mock
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
 from test_channel import Base  # noqa: E402
-from vstudio import auto, ends, formats, hits, learn, looks, paths, pipeline, publish, quiz, schema, series, shorts, story, thumbs, trending, vault, viewers, voice
+from vstudio import auto, ends, formats, hits, learn, looks, paths, pipeline, publish, quiz, schema, series, shorts, story, subs, titles, thumbs, trending, vault, viewers, voice
 from vstudio.util import read_json, write_json
 
 MORE = ' https://www.googleapis.com/auth/youtube.force-ssl https://www.googleapis.com/auth/yt-analytics.readonly'
@@ -13,7 +13,7 @@ MORE = ' https://www.googleapis.com/auth/youtube.force-ssl https://www.googleapi
 class Growth(Base):
     def setUp(self):
         super().setUp(); D = self.d / 'data'
-        for obj, name, v in ((learn, 'FILE', D / 'learn.json'), (viewers, 'FILE', D / 'viewers.json'), (series, 'FILE', D / 'series.json'), (hits, 'FILE', D / 'hits.json'), (trending, 'CACHE', D / 'trending.json'), *((m, 'log', lambda *a, **k: None) for m in (learn, viewers, series, shorts, pipeline, hits))):
+        for obj, name, v in ((learn, 'FILE', D / 'learn.json'), (viewers, 'FILE', D / 'viewers.json'), (series, 'FILE', D / 'series.json'), (hits, 'FILE', D / 'hits.json'), (titles, 'FILE', D / 'titles.json'), (subs, 'FILE', D / 'subs.json'), (trending, 'CACHE', D / 'trending.json'), *((m, 'log', lambda *a, **k: None) for m in (learn, viewers, series, shorts, pipeline, hits, titles, subs))):
             m = mock.patch.object(obj, name, v); m.start(); self.addCleanup(m.stop)
 
     def online(self, n, **kw):
@@ -100,6 +100,34 @@ class Growth(Base):
         with mock.patch.object(trending, 'take', lambda c, tried, only: [{'idea': f'topic {next(n)}', 'format': 'history', 'style': 'history-doc'} for _ in range(c)]), mock.patch.object(pipeline, 'build', lambda p, auto: order.append('part' if read_json(p / 'request.json').get('series') else 'topic')):
             pipeline.daily(2, 'hi', 60, day='2026-12-24'); pipeline.daily(1, 'hi', 60, day='2026-12-24'); pipeline.daily(1, 'hi', 60, day='2026-12-25'); pipeline.daily(1, 'hi', 60)
         self.assertEqual(order, ['part', 'topic', 'topic', 'part', 'topic'])
+
+    # ---- subtitles and titles on YouTube
+    def rights(self):
+        self.google(); self.sites.scope += MORE; url = publish.begin('youtube', '', '', 8770, True); q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query)); publish.finish({'state': q['state'], 'code': 'x'})
+
+    def test_subtitles_go_along_with_the_upload(self):
+        def film(name):
+            p = self.project(name); L = [('Yeh pahaad bahut bada tha.', 'यह पहाड़ बहुत बड़ा था।'), ('Ek aadmi ne ise akele, bina kisi madad ke, poore bais saal tak roz thoda thoda kaata.', 'एक आदमी ने इसे अकेले, बिना किसी मदद के, पूरे बाईस साल तक रोज़ थोड़ा थोड़ा काटा।')]
+            write_json(p / 'storyboard.json', {**read_json(p / 'storyboard.json'), 'shots': [{'id': f's0{i + 1}', 'line': a, 'speech': b} for i, (a, b) in enumerate(L)]}); write_json(p / 'timeline.json', {'duration': 12, 'shots': [{'id': 's01', 'start': 0, 'dur': 4, 'lead': .1}, {'id': 's02', 'start': 4, 'dur': 8, 'lead': 0}]}); return p
+        asked = []; ai = mock.patch.object(subs.dub, 'translate', lambda sb, G: asked.append(1) or ['This mountain was huge.', 'One man cut it alone.'])
+        with ai:
+            self.google(); publish.publish(film('2026-12-23-a-aaaaaa'), ['youtube']); self.assertEqual((self.sites.captions, asked), ([], []))                # without the permission: nothing
+            self.rights(); p = film('2026-12-23-b-bbbbbb'); publish.publish(p, ['youtube']); self.assertEqual([(v, l) for v, l, _ in self.sites.captions], [('vid2', 'hi'), ('vid2', 'en')])
+            hi, en = (t for _, _, t in self.sites.captions); self.assertIn('यह पहाड़', hi); self.assertNotIn('pahaad', hi); self.assertIn('00:00:00,100 --> 00:00:04,000\nThis mountain was huge.', en); self.assertEqual(publish.posted(p)['youtube']['subs'], ['hi', 'en'])
+            self.assertTrue(all(len(x.split()) <= 9 for x in hi.split('\n') if x and '-->' not in x)); subs.tracks(p); self.assertEqual(len(asked), 1)                       # translated once
+            self.sites.trouble.append('no captions'); q = film('2026-12-23-c-cccccc'); publish.publish(q, ['youtube']); self.assertEqual(publish.posted(q)['youtube']['state'], 'live')      # no subtitles never means no video
+            n = len(self.sites.captions); auto.save({'subtitles': False}); publish.publish(film('2026-12-23-d-dddddd'), ['youtube']); self.assertEqual(len(self.sites.captions), n)
+
+    def test_a_film_few_people_click_gets_other_titles(self):
+        self.rights(); p = self.project('2026-12-20-a-aaaaaa', wide=True); (p / 'final_9x16.mp4').rename(p / 'final_16x9.mp4'); publish.publish(p, ['youtube']); H = lambda **kw: write_json(publish.HISTORY, [{**e, 'wide': True, **kw} for e in read_json(publish.HISTORY)])
+        H(views=3); self.assertEqual(titles.slow(), []); H(views=3, at=time.time() - 3 * 86400); vid = titles.slow()[0]['id']; before = dict(self.sites.videos[vid]['snippet']); n = []
+        def ask(prompt, check, **k):
+            n.append(1); return check({'titles': ['Pahaad kisne kaata tha akele', 'Bais saal ek hathaude ke saath', 'Kya ek aadmi raasta bana sakta hai']})
+        with mock.patch.object(titles.llm, 'complete_json', ask):
+            titles.refresh(True); titles.refresh(True)
+        self.assertEqual(len(n), 1); f = auto.overview()['titles']['films']; self.assertEqual(len(f[0]['titles']), 3); self.assertEqual(self.sites.videos[vid]['snippet'], before)            # nothing changes by itself
+        titles.use(vid, f[0]['titles'][0]); after = self.sites.videos[vid]['snippet']; self.assertEqual(after['title'], 'Pahaad kisne kaata tha akele'); self.assertEqual({k: v for k, v in before.items() if k != 'title'}, {k: v for k, v in after.items() if k != 'title'})
+        self.assertEqual((titles.slow(), publish.history()[0]['title']), ([], 'Pahaad kisne kaata tha akele')); H(views=500, at=time.time() - 30 * 86400); titles._keep(vid, set=0); self.assertEqual(titles.slow(), [])
 
     # ---- series
     def plan(self, n=3):

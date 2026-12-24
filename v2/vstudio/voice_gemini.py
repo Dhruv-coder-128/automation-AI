@@ -7,6 +7,8 @@ from . import paths
 from .util import log, read_json, sha, write_json
 
 MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts']
+SPARE = 'gemini-2.5-flash-preview-tts'                            # flat next to the others: it only reads when the user prefers that to waiting
+_spare = None
 VOICES = {'Charon': 'Charon - deep man, clear', 'Algenib': 'Algenib - gravelly man, dramatic', 'Algieba': 'Algieba - smooth man', 'Fenrir': 'Fenrir - excited man', 'Orus': 'Orus - firm man', 'Puck': 'Puck - upbeat young man',
           'Sulafat': 'Sulafat - warm woman', 'Kore': 'Kore - firm woman', 'Aoede': 'Aoede - light woman', 'Leda': 'Leda - young woman'}
 AUTO = {'body': 'Charon', 'history': 'Algenib', 'map': 'Orus', 'case': 'Algenib', 'money': 'Algieba', 'scale': 'Charon', 'versus': 'Fenrir', 'quiz': 'Puck', 'whatif': 'Fenrir', 'engineering': 'Orus', 'roblox': 'Puck', 'stickman': 'Puck'}
@@ -49,9 +51,20 @@ class Later(RuntimeError):
 LIMIT = paths.DATA / 'voice_limit.json'
 
 
+def allow_spare(on):
+    """for the one film that is being read now: True or False as its user decided, None = as the settings say."""
+    global _spare; _spare = on
+
+
+def readers():
+    """the voices that may read a film, best first."""
+    from . import auto
+    return [m for m in MODELS if m != SPARE or (auto.settings()['spare_voice'] if _spare is None else _spare)]
+
+
 def resets():
     """when the first free voice comes back (Google's day starts at midnight in California), 0 when one is there."""
-    t = min(float(read_json(LIMIT, {}).get(m) or 0) for m in MODELS); return t if t > time.time() else 0
+    t = min(float(read_json(LIMIT, {}).get(m) or 0) for m in readers()); return t if t > time.time() else 0
 
 
 def style_note(fmt, lang, tone=''):
@@ -92,7 +105,7 @@ def used_up(model, key):
 
 def speak(text, wav, voice, style, key, timeout=None, models=None, patient=False):
     """writes wav (24 kHz mono) and returns the model used."""
-    models = [m for m in models or MODELS if not used_up(m, key)]                          # Google said when: no need to ask every model again
+    models = [m for m in models or readers() if not used_up(m, key)]                          # Google said when: no need to ask every model again
     if not models:
         raise DailyLimit("today's free Gemini voice limit is used up; it resets every day")
     errors = []; timeout = timeout or 45 + .45 * len(text.split()); waits = 3 if patient else 1          # a longer text takes longer to record
@@ -186,7 +199,7 @@ def record(texts, wav, voice, style, key, models=None):
     import numpy as np
     from concurrent.futures import ThreadPoolExecutor
     wav = Path(wav); errors = []; name = lambda m, i: wav.parent / f'part_{sha(m, voice, style, parts[i])[:16]}.wav'; todo = lambda m: [i for i in range(len(parts)) if not name(m, i).exists()]
-    order = sorted(models or MODELS, key=lambda m: len(todo(m)))                       # a model that has already read some of it goes first
+    order = sorted(models or readers(), key=lambda m: len(todo(m)))                       # a model that has already read some of it goes first
     for model in order:
         for again in range(3):
             if used_up(model, key) and todo(model):

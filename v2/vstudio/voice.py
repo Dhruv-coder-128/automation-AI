@@ -103,7 +103,7 @@ def _heard(lines, texts, wav, lang):
 def _gemini(texts, lines, wav, name, lang, fmt, art=None, only=None):
     """a directed take that says every word of the script -> (word times, how, model). A take that skips words is recorded again by the next model."""
     from . import config
-    art = art or {}; name = (art.get('narrator') if art.get('narrator') in voice_gemini.VOICES else voice_gemini.AUTO.get(fmt, 'Charon')) if name == 'auto' else name; raw = wav.with_suffix('.raw.wav'); models = [only] if only else list(voice_gemini.MODELS); kept = None
+    art = art or {}; name = (art.get('narrator') if art.get('narrator') in voice_gemini.VOICES else voice_gemini.AUTO.get(fmt, 'Charon')) if name == 'auto' else name; raw = wav.with_suffix('.raw.wav'); models = [only] if only else voice_gemini.readers(); kept = None
     try:
         for attempt in (0, 1):
             try:
@@ -490,7 +490,8 @@ def _synth_whole(project, storyboard, voice, result):
     fmt, lang = storyboard.get('format') or 'body', storyboard.get('language', 'en')
     art = storyboard.get('art') or {}; own = [art.get('narrator') if name == 'auto' else '', art.get('tone')] if art.get('narrator') or art.get('tone') else []; opts = storyboard.get('opts') or {}; own += [opts['pace']] if opts.get('pace') else []
     key = sha('whole', *texts, voice, SPEED.get(lang, 1.0), fmt, *own)[:20]; there = all(s['id'] in result and (adir / result[s['id']]['wav']).exists() for s in shots); bad = any(isinstance(v, dict) and v.get('bad') for v in result.values())
-    same = result.get('_take') == key and there and not plain(result) and not bad
+    weak = bool(read_json(project / 'request.json', {}).get('best_voice')) and result.get('_model') == voice_gemini.SPARE         # the user wants this film read by a better model
+    same = result.get('_take') == key and there and not plain(result) and not bad and not weak
     if same and result.get('_sync') == SYNC and result.get('_how') != 'estimated' and not doubled(result):
         return result
     full = adir / f'take_{key}.wav'; how = 'heard'; model = result.get('_model', '')
@@ -501,7 +502,7 @@ def _synth_whole(project, storyboard, voice, result):
         if how != 'heard':
             full.unlink(missing_ok=True); return result
     else:
-        part = _patch(project, shots, texts, lines, voice, name, result, key, lang, fmt, art) if result.get('_take') and not doubled(result) else None
+        part = _patch(project, shots, texts, lines, voice, name, result, key, lang, fmt, art) if result.get('_take') and not doubled(result) and not weak else None
         if part:
             write_json(project / 'words.json', part); _tidy(adir, part); return part
         log(f'voicing the whole script with {voice}', 'voice')
@@ -543,7 +544,7 @@ def synth(project: Path, storyboard: dict, voice: str = BEST):
     if not config.load().get('GEMINI_API_KEY'):
         raise RuntimeError('the voice needs the free Google key: open Settings and paste it there')
     try:
-        return _synth_whole(project, storyboard, choose(voice), read_json(project / 'words.json', {}))
+        r = read_json(project / 'request.json', {}); voice_gemini.allow_spare(True if r.get('spare_voice') else False if r.get('best_voice') else None); return _synth_whole(project, storyboard, choose(voice), read_json(project / 'words.json', {}))
     except voice_gemini.DailyLimit as e:
         raise voice_gemini.Later("Google's free voice is used up for today", voice_gemini.resets() or time.time() + 3600) from e
     except voice_gemini.WrongKey:
@@ -595,7 +596,9 @@ def better(project, used):
     """an older video that a plain voice still reads: the page offers the Google voice for it as soon as there is one."""
     from . import config
     key = config.load().get('GEMINI_API_KEY')
-    return bool(key) and (used.startswith(('edge:', 'kokoro:', 'eleven:', 'local:')) or plain(read_json(project / 'words.json', {}))) and any(not voice_gemini.used_up(m, key) for m in voice_gemini.MODELS)
+    if key and read_json(project / 'words.json', {}).get('_model') == voice_gemini.SPARE and used.startswith('gemini'):
+        return not any(x.get('state') == 'live' for x in read_json(project / 'posted.json', {}).values())                                                        # offered also while the good ones are used up: the video then waits for them
+    return bool(key) and (used.startswith(('edge:', 'kokoro:', 'eleven:', 'local:')) or plain(read_json(project / 'words.json', {}))) and any(not voice_gemini.used_up(m, key) for m in voice_gemini.readers())
 
 
 def timeline(storyboard: dict, words: dict, fps: int = 30) -> dict:

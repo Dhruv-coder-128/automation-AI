@@ -129,3 +129,9 @@ The same narrator sounds different in another voice model (one film dropped from
 ## The next part of a Short that did well (`hits.py`)
 
 A Short with at least 100 views and more than the channel's average (from four Shorts on; those younger than twelve hours only count once they have 100) gets one proposal for a further true story; the AI is asked once per hit and never repeats a story of the channel. `make` turns it into a series of two (`series.json`, the old video is part 1 with `video` and `url`), so the "Part 2/2" mark, title, links, last card and playlist are those of any series, and `series.told` gives the writer the text of the part before. If part 2 does well too, the series grows by one. Auto mode makes at most one a day, behind a series that is switched on (`sequels` in the settings).
+
+## The flat voice, subtitles, and other titles
+
+- `voice_gemini.readers()` are the models that may read a film. `SPARE` (gemini-2.5-flash-preview-tts) is flat next to the others and only reads when the user says so: for one film (`spare_voice` in its request, the button in the waiting box) or always (`spare_voice` in the channel settings). Otherwise the film waits for Google's next day. `best_voice` in a request records a film anew that `SPARE` has read. Limits are per Google project; keys of several accounts are not rotated, because Google's API terms forbid getting around its limits.
+- `subs.py` sends subtitles with every YouTube upload (own language from `speech`, English from `dub.translate`), at most eight files a day, and never makes an upload fail.
+- `titles.py` proposes three other titles for a long film with few views after two days; YouTube only changes when the user clicks one.

@@ -8,7 +8,7 @@ now = lambda: time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime())
 class Sites:
     def __init__(self):
         self.videos, self.sessions, self.boxes, self.media, self.calls, self.trouble, self.thumbs = {}, {}, {}, {}, [], [], []
-        self.stats, self.curves, self.comments, self.lists, self.asked = [], {}, [], {}, []; self.channel = True; self.pages = 1; self.scope = 'https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly'; self.granted = ['instagram_basic', 'instagram_content_publish', 'pages_show_list', 'pages_read_engagement']
+        self.stats, self.curves, self.comments, self.lists, self.asked = [], {}, [], {}, []; self.captions = []; self.channel = True; self.pages = 1; self.scope = 'https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly'; self.granted = ['instagram_basic', 'instagram_content_publish', 'pages_show_list', 'pages_read_engagement']
         me = self
 
         class H(BaseHTTPRequestHandler):
@@ -94,6 +94,12 @@ class Sites:
             if self.hit('lost answer'):
                 return h.drop()
             return h.out(200, {'id': s['id'], 'snippet': s['meta']['snippet'], 'status': {**s['meta']['status'], 'uploadStatus': 'uploaded'}})
+        if path == '/ytup/captions':
+            head, text = raw.decode().split('\r\n\r\n', 2)[1:]; s = json.loads(head.split('\r\n--')[0])['snippet']; self.captions.append((s['videoId'], s['language'], text)); return gerr(403, 'quotaExceeded') if self.hit('no captions') else h.out(200, {'id': 'c'})
+        if path == '/yt/videos' and h.command == 'PUT':
+            d = json.loads(raw); self.videos[d['id']]['snippet'] = d['snippet']; return h.out(200, d)
+        if path == '/yt/videos' and q['part'] == 'snippet':
+            return h.out(200, {'items': [{'id': v, 'snippet': self.videos[v]['snippet']} for v in q['id'].split(',') if v in self.videos]})
         if path == '/yt/videos':
             items = []
             for v in q['id'].split(','):

@@ -671,6 +671,8 @@ def publish(p: Path, only=None, privacy='public', at=0):
             r = {'youtube': youtube, 'instagram': instagram}[pf](p, t, st, save, privacy, aim)
             save(state='live', live=time.time(), **r); req = read_json(p / 'request.json', {})
             write_json(HISTORY, history() + [{'project': p.name, 'platform': pf, 'id': st['id'], 'url': st['url'], 'title': t['title'], 'idea': req.get('idea', ''), 'format': req.get('format', ''), 'wide': paths.is_wide(p), 'at': aim or time.time(), 'views': 0}])
+            if pf == 'youtube':
+                from . import subs; save(subs=subs.send(p, st['id']))
             if pf == 'youtube' and req.get('series'):
                 playlist(st['id'], req['series'])
             log(f'{NAMES[pf]}: {"it goes public at its time" if aim else "it is online"}, {st["url"]}' + (f' ({r["note"]})' if r['note'] else ''), pf, pct=100)

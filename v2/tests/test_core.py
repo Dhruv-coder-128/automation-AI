@@ -1371,10 +1371,24 @@ class LongFilms(unittest.TestCase):
             for _ in range(2):
                 with self.assertRaises(g.DailyLimit):
                     g.speak('one two', Path(d) / 'a.wav', 'Kore', '', 'key')
-            self.assertEqual(asked, g.MODELS); self.assertAlmostEqual(g.resets() - time.time(), 7290, delta=5)
+            self.assertEqual(asked, g.readers()); self.assertAlmostEqual(g.resets() - time.time(), 7290, delta=5)
             with self.assertRaises(g.DailyLimit):
                 g.speak('one two', Path(d) / 'a.wav', 'Kore', '', 'another key')
-            self.assertEqual(len(asked), 2 * len(g.MODELS))
+            self.assertEqual(len(asked), 2 * len(g.readers()))
+
+    def test_the_flat_voice_only_reads_when_the_user_wants_it(self):
+        from vstudio import auto, config, voice, voice_gemini as g
+        self.addCleanup(g.allow_spare, None); on = {**auto.DEFAULT, 'spare_voice': True}; asked = []
+        with mock.patch.object(auto, 'settings', lambda: auto.DEFAULT):
+            self.assertNotIn(g.SPARE, g.readers()); self.assertEqual(len(g.readers()), 3); g.allow_spare(True); self.assertIn(g.SPARE, g.readers())
+        with mock.patch.object(auto, 'settings', lambda: on):
+            g.allow_spare(None); self.assertIn(g.SPARE, g.readers()); g.allow_spare(False); self.assertNotIn(g.SPARE, g.readers()); g.allow_spare(None)
+        def take(texts, lines, wav, *a, **k):
+            asked.append(g.readers()); voice._write(wav, bytes(48000 * 4), 24000); return [[w, i * .3, i * .3 + .2] for i, w in enumerate(' '.join(lines).split())], 'heard', g.SPARE if len(asked) == 1 else g.MODELS[0]
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(voice, '_gemini', take), mock.patch.object(auto, 'settings', lambda: auto.DEFAULT), mock.patch.object(config, 'load', return_value={'GEMINI_API_KEY': 'k'}):
+            p = Path(d); sb = {'format': 'history', 'language': 'en', 'shots': [{'id': 's01', 'line': 'He cut the mountain alone.'}, {'id': 's02', 'line': 'Nobody helped him.'}]}; go = lambda **r: (util.write_json(p / 'request.json', {'length': 30, **r}), voice.synth(p, sb, 'gemini:auto'))
+            go(spare_voice=True); self.assertIn(g.SPARE, asked[0]); go(); self.assertEqual(len(asked), 1); self.assertTrue(voice.about(p)['better'])       # it stays as it is until the user asks
+            go(best_voice=True); self.assertEqual(len(asked), 2); self.assertNotIn(g.SPARE, asked[1]); go(best_voice=True); self.assertEqual(len(asked), 2); self.assertFalse(voice.about(p)['better'])
 
     def test_only_narrator_models_read_a_video(self):
         """the conversation models ("live") sounded flat and skipped words: they are never asked, and a take of theirs is recorded again."""

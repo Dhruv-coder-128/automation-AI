@@ -1,7 +1,7 @@
 """Local web server (127.0.0.1 only). Run: python -m vstudio.server"""
 import json, mimetypes, os, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import agy, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, series, shorts
+from . import agy, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts
 from .util import read_json, write_json
 
 IDEAS, PARTS = threading.Lock(), threading.Lock()
@@ -27,7 +27,7 @@ def project_info(p, full=False):
     req = read_json(p / 'request.json', {}); sb = read_json(p / 'storyboard.json')
     info = {'id': p.name, 'idea': req.get('idea', ''), 'style': req.get('style'), 'language': req.get('language'), 'mode': req.get('mode'), 'created': req.get('created'),
             'title': (sb or {}).get('title') or req.get('idea', '')[:60], 'state': pipeline.state(p), 'wide': bool(req.get('wide')), 'thumb': (p / 'thumb.jpg').exists(), 'mtime': p.stat().st_mtime,
-            'busy': jobs.busy(p.name), 'wait': {'job': w['id'], 'until': w['resume'], 'why': w['error']} if (w := jobs.waiting(p.name)) else None, 'posted': {k: v.get('url', '') for k, v in publish.posted(p).items() if v.get('state') == 'live'}}
+            'busy': jobs.busy(p.name), 'wait': {'job': w['id'], 'until': w['resume'], 'why': w['error'], 'spare': voice_gemini.SPARE not in voice_gemini.readers() and not voice_gemini.used_up(voice_gemini.SPARE, config.load().get('GEMINI_API_KEY') or '') and not (p / 'final.json').exists()} if (w := jobs.waiting(p.name)) else None, 'posted': {k: v.get('url', '') for k, v in publish.posted(p).items() if v.get('state') == 'live'}}
     if full:
         md = p / 'metadata.md'
         info.update(series=series.place(p, (read_json(p / 'final.json', {}) or {}).get('sign')), post=auto.card(p) if info['state'] == 'done' else None, sound=voice.about(p), check=doctor.about(p), quiz=quiz.answer(sb or {}), cuts=None if shorts.possible(p) else len(shorts.made(p)), thumbs=thumbs.info(p), dub=dub.about(p), file=paths.final(p).name, look=(looks.looks().get((sb or {}).get('look')) or {}).get('label', ''), request=req, storyboard=sb, qa=read_json(p / 'qa.json'), final=read_json(p / 'final.json'), media=read_json(p / 'media' / 'manifest.json', {}),
@@ -356,7 +356,13 @@ class H(BaseHTTPRequestHandler):
                 req = read_json(paths.OUTPUT / old / 'request.json', {}) if old else {}; p = series.again(m[1], k, bool(d.get('over')), mode='auto', clips=bool(req.get('clips')), voice=req.get('voice'), opts=req.get('opts') or {})
                 return self.send(200, {'project': p.name, 'job': jobs.add('build', ['build', p.name], p.name)})
             if path == '/api/channel/refresh':                                # look now instead of a few times a day
-                publish.refresh_numbers(); learn.refresh(True); viewers.refresh(True); hits.refresh(True); return self.send(200, {'learn': learn.card(), 'viewers': viewers.card(), 'hits': hits.card()})
+                publish.refresh_numbers(); learn.refresh(True); viewers.refresh(True); hits.refresh(True); titles.refresh(True); return self.send(200, {'learn': learn.card(), 'viewers': viewers.card(), 'hits': hits.card()})
+            if m := re.fullmatch(r'/api/titles/([\w-]{6,20})', path):                     # another title for a film few people click
+                if d.get('do') == 'use':
+                    titles.use(m[1], d.get('title'))
+                else:
+                    titles.dismiss(m[1])
+                return self.send(200, {'titles': titles.card()})
             if m := re.fullmatch(r'/api/hits/([\w-]{6,20})', path):                       # the next part of a video that did well: make it, another idea, or no
                 if d.get('do') == 'make':
                     p = hits.make(m[1], d.get('idea'), clips=bool(d.get('clips')), voice=d.get('voice'), opts=d.get('opts') if isinstance(d.get('opts'), dict) else {})
@@ -447,6 +453,10 @@ class H(BaseHTTPRequestHandler):
                     shutil.rmtree(p / 'scene', ignore_errors=True); shutil.rmtree(p / 'media', ignore_errors=True)
                 if step == 'real':                                       # 3D toy scenes -> real photos, clips and maps
                     pipeline.real_pictures(p, read_json(p / 'storyboard.json'))
+                if step in ('best', 'spare'):                            # record it with a better voice model, or do not wait for one
+                    r = read_json(p / 'request.json', {}); write_json(p / 'request.json', {**r, 'best_voice': step == 'best', 'spare_voice': step == 'spare'})
+                    if w := jobs.waiting(p.name):
+                        jobs.go_now(w['id']); return self.send(200, {'job': w['id']})
                 args = ['render', p.name] if step == 'render' else ['build', p.name]
                 return self.send(200, {'job': jobs.add(args[0], args, p.name)})
             self.send(404, {'error': 'not found'})
