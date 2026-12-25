@@ -27,6 +27,9 @@ class PostError(Exception):
         super().__init__(msg); self.retry, self.auth, self.code, self.reason, self.wait = retry, auth, code, reason, wait
 
 
+BLOCKED = 'Meta has blocked your app on its developer page. Connecting again does not help: open that page, look for a red notice and ask for a review'
+
+
 def _explain(code, raw):
     try:
         e = json.loads(raw or b'{}').get('error', {}) or {}
@@ -53,6 +56,8 @@ def _explain(code, raw):
         return PostError('the YouTube API is not switched on yet: open the link in step 3 of the YouTube steps and press Enable', code=code, reason='accessNotConfigured')
     if reason == 'youtubeSignupRequired':
         return PostError('this Google account has no YouTube channel yet: make one first', code=code, reason=reason)
+    if meta and (e.get('error_subcode') == 5258005 or 'api access blocked' in str(e.get('message')).lower()):     # code 200 like a missing permission, but connecting again cannot help
+        return PostError(BLOCKED, auth=True, code=code, reason='appBlocked')
     if meta and (e.get('code') in (4, 9, 17, 32) or e.get('error_subcode') == 2207042):
         return PostError('Instagram does not accept more posts right now; it is tried again later', retry=True, code=code, reason=reason, wait=6 * 3600)
     if meta and e.get('code') in (10, 200) or reason == 'insufficientPermissions':
@@ -221,7 +226,7 @@ def refresh_numbers():
                     except PostError as x:
                         if x.reason == '100':
                             mark_gone('instagram', [e['id']])
-                vault.put('instagram', {'followers': int(r.get('followers_count') or 0), 'posts': int(r.get('media_count') or 0), 'seen': time.time()})
+                vault.put('instagram', {'followers': int(r.get('followers_count') or 0), 'posts': int(r.get('media_count') or 0), 'seen': time.time(), **({'problem': ''} if a.get('problem') == BLOCKED else {})})
         except (PostError, ValueError, KeyError) as e:
             if getattr(e, 'auth', False):
                 vault.put(pf, {'problem': str(e)})

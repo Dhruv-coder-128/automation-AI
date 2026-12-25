@@ -88,7 +88,7 @@ def add(sb, rng=None, req=None):
             shots.insert(at, _shot('intro', rng.choice(INTRO[lang]), name, lang, {'title': sb['title']}, rng))
             for c in sb.get('chapters') or []:
                 c['shot'] += c['shot'] >= at
-    if not ASKS.search(' '.join(s['line'] for s in shots[-4:])):
+    if not sb.get('own') or not ASKS.search(' '.join(s['line'] for s in shots[-4:])):
         from . import series
         fmt = sb.get('format') if sb.get('format') in cta.WORDS['en'] else 'history'
         told = series.outro(req or {}, lang, rng); s = (req or {}).get('series'); also = None if told else other(sb, rng)

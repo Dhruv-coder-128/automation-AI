@@ -260,11 +260,18 @@ TONE: {TONES[tone][1] if tone else 'Choose what fits the idea best: comedy, fabl
 {f"WHAT IT LEAVES BEHIND: {t['lesson']}{chr(10)}" if t.get('lesson') else ''}{story.extra(req, fmt)}{story.manners(req) if hasattr(story, 'manners') else ''}
 {story.DECENT} Never make fun of religion, caste, skin colour, body or disability; nobody is beaten for a laugh. Suitable for children, funny for adults.
 
-HOW IT HOLDS PEOPLE
-- Shot 1 is the strangest, funniest or most dangerous moment, in the middle of the action, at most 10 words. No "ek baar ki baat hai", no greeting, no introduction of the characters.
-- Every shot is caused by the one before (because of that, but then) and makes the problem bigger. A small question stays open all the time.
-- One running detail from the beginning comes back at the end with another meaning.
-- A real twist at about three quarters, prepared fairly, that nobody expects. The last line is the shortest and strongest; it makes people laugh, swallow, or watch again from the beginning.
+THE STORY COMES FIRST
+{story.COMPLETE}
+HOW BIG IT IS: {story.room(req['length'])}
+- Every shot is caused by the one before (because of that, but then). If a shot can be taken out and nothing is missing, it is the wrong shot.
+- The hero wants one clear thing and DOES something for it; he pays a price, makes a mistake, decides. Somebody who only talks or waits is boring. Two people want opposite things and both are right.
+- Show the reason early. The viewer knows after ten seconds who these people are to each other and what is lost if it goes wrong.
+- A surprise or a new trouble every 6 to 8 seconds. The middle is where people leave: there the worst thing happens.
+- The twist at about two thirds is prepared fairly and changes what the beginning meant. After it the story is NOT over: we see what the hero understands, what he does now, and how the two stand to each other at the end.
+- The last line is the shortest and strongest of all.
+- The end is a real end: the last two shots close the question of shot 1 with a thing or a sentence from the beginning that now means something else. Nobody explains the lesson, nothing stays unclear.
+{story.HOOK}
+No "ek baar ki baat hai", no greeting, no introduction of the characters. After the opening the story goes on from there; it never jumps back to tell a "before" for longer than one shot.
 - Natural spoken language with rhythm: very short lines beside longer ones. Concrete things, no empty words.'''
 
 
@@ -273,6 +280,8 @@ def meta_rule(lang):
     return f'"title": "short title", {story.TITLE}, "description": "2 short sentences that make people curious, nothing given away", {story.FOUND}, "music": "playful | mystery | tense | cinematic | epic | lofi", {story.THUMB}'
 
 
+SPINE = '"spine": {"hero": "who, and what he is to the other one", "wants": "what, and WHY it matters to him", "against": "who or what is against it, and why that is right too", "steps": ["because of that ...", "but then ...", "the worst moment"], "turn": "what nobody expected, and which early shot prepared it", "end": "what the hero understands and does, how it ends for everybody", "last": "what from shot 1 comes back and what it means now"}'
+BEATS = ('hook', 'wish', 'trouble', 'worst', 'turn', 'end', 'last')
 SHOT = '{"line": "...", %s"speaker": "id or empty", "place": "...", "time": "...", "camera": "...", "who": [{"id": "...", "act": "...", "mood": "...", "then": "...", "feel": "...", "prop": ""}], "picture": "...", "fx": "", "set": "", "boom": ""}'
 BODY = '{"id": "short_latin_id", "name": "name in the language", "nature": "his one strong habit, 4 to 10 words", "looks": "20 to 35 English words for the illustrator: age, face, hair, body, clothes with their colours, one thing nobody else has", "kind": "...", "age": "...", "gender": "...", "build": "...", "skin": "...", "hair": "...", "haircolor": "...", "beard": "...", "moustache": "...", "outfit": "...", "hat": "...", "color": "#rrggbb", "accent": "#rrggbb", "legs": "#rrggbb"}'
 
@@ -327,7 +336,7 @@ def write(req, rows, mem):
     from . import story
     lang = req['language']; nat = story.native(lang) if lang != 'hi' and lang != 'gu' else None; before = earlier(req); t = req.get('toon') or {}; given = t.get('cast') or (before or {}).get('cast'); lo, hi = story.target(req, 'cartoon'); sp = '"speech": "...", ' if nat else ''
     if req.get('wide'):
-        meta, cast, shots = _long(req, given, lang, nat, lo, hi, sp)
+        meta, cast, shots = _long(req, given, lang, nat, lo, hi, sp); shots = edit(shots, cast, meta, req, lang, nat, lo, hi, sp)
     else:
         n = round((lo + hi) / 2 / 8.6); box = {}
         ask = f'''{head(req, 'cartoon', given, lang)}
@@ -340,14 +349,67 @@ LENGTH: {lo} to {hi} spoken words in all lines together, that is about {n} shots
 {tools()}
 {story.shown(lang)}
 Return ONLY JSON:
-{{{meta_rule(lang)},
+{{{SPINE},
+ {meta_rule(lang)},
  "cast": [{BODY}],
- "shots": [{SHOT % sp}]}}'''
+ "shots": [{SHOT % sp}]}}
+Write "spine" first and check it: is it a story somebody would tell at dinner? Every shot also has "beat": one of {", ".join(BEATS)}, in this order, each used at least once ("trouble" several times).'''
 
         def check(d, strict):
-            box['cast'] = read_cast(d.get('cast'), given, MOST[False]); box['shots'] = read_shots(d.get('shots'), box['cast'], lang, nat, lo, hi, strict); return d
+            box['cast'] = read_cast(d.get('cast'), given, MOST[False]); box['shots'] = read_shots(d.get('shots'), box['cast'], lang, nat, lo, hi, strict)
+            if strict and (gone := [b for b in BEATS if b not in [str(r.get('beat') or '').strip().lower() for r in d['shots'] if isinstance(r, dict)]]):
+                raise ValueError(f'the story is not complete, no shot has the beat {", ".join(gone)}')
+            return d
         log('writing the cartoon', 'plan', pct=7); meta = llm.complete_json(ask, _patient(check), fast='writer', stage='plan', repairs=2); cast, shots = box['cast'], box['shots']
+    shots = edit(shots, cast, meta, req, lang, nat, lo, hi, sp)
     return build(meta, cast, shots, req, rows, (before or {}).get('art'))
+
+
+def edit(shots, cast, meta, req, lang, nat, lo, hi, sp):
+    """the second pair of eyes for a cartoon: is it one complete story that somebody wants to see to the end? Only what is weak is written again. The draft stays when the editor fails."""
+    from . import story
+    n = sum(len(script.words(s['line'])) for s in shots); names = {c['id']: c['name'] for c in cast}; most = max(4, len(shots) // 2); box = {}
+    ask = f'''You are the toughest story editor for cartoon {"films" if req.get("wide") else "Shorts"}. Language of the lines: {LANGS[lang][0]}. IDEA: {req['idea']}
+CHARACTERS: {json.dumps([{k: c[k] for k in ('id', 'name', 'nature') if c.get(k)} for c in cast], ensure_ascii=False)}
+WHAT THE WRITER PLANNED: {json.dumps(meta.get('spine') or {}, ensure_ascii=False)[:1800]}
+THE LINES ({n} words, wanted {lo} to {hi}):
+{chr(10).join(f"{i + 1}. [{names.get(s['scene'].get('speaker'), 'storyteller')}] {s['line']}" for i, s in enumerate(shots))}
+
+Hear it once, like a stranger with a thumb on the screen, only the lines, nothing of the plan. {story.COMPLETE}
+Repair what fails:
+1. The opening: {story.HOOK}
+Write five openings into "openings" first (each: sentence 1 and 2, who says them), then give shots 1 and 2 again with the strongest. The storyteller or the hero speaking to the viewer may open, even when the story itself is all dialogue. The old opening stays only when it beats all five.
+2. A missing link: somebody says something the viewer cannot understand yet, a reason is missing, a jump in time without a word, an answer that does not fit the line before. Two speakers must sound like people who really answer each other.
+3. A dull middle: lines that repeat, only comment, or could be left out. Replace them by something that HAPPENS and makes it worse.
+4. The end: is the turn understood by everybody? Do we see what the hero does after it? Does the last line close the first one, and is it short, with something the viewer feels instead of an explanation? If not, write the missing shots.
+5. Bookish, translated or unnatural sentences.
+{story.manners(req)}
+Keep what is good. Change at most {most} lines and add at most {max(2, len(shots) // 6)}; {"make it longer, it is too short" if n < lo else "do not make it longer" if n > hi else "keep the length"}. A changed or new line needs its whole shot, with a "picture" that shows exactly this line.
+{shot_rule(req, nat)}
+{tools()}
+Return ONLY JSON: {{"openings": ["...", "...", "...", "...", "..."], "fixes": [{{"n": 3, "shot": {SHOT % sp}}}], "add": [{{"after": 12, "shot": {SHOT % sp}}}]}}; "fixes" and "add" are empty when nothing is wrong.{" In a film of chapters only change lines, add none." if req.get("wide") else ""}'''
+
+    def check(d, strict):
+        new = {}; F_, A = ([x for x in d.get(k) or [] if isinstance(x, dict) and isinstance(x.get('shot'), dict)] for k in ('fixes', 'add')); A = [] if req.get('wide') else A; raw = [x['shot'] for x in (*F_, *A)]; L = []
+        for x in raw:                                                             # one by one: read_shots wants a whole film
+            sc, b = scene(x, cast); line = schema.clean(re.sub(r'[*#\[\]]', '', str(x.get('line') or '')), 300); say = schema.clean(x.get('speech'), 500); ok = bool(line and sc['who'] and len(script.words(line)) <= 20 and (not nat or len(re.findall(nat[2], line)) >= 3 or re.search(nat[2], say)))
+            if not ok and strict:
+                raise ValueError(f'"{line[:40]}": the shot needs "line" (at most 13 words), "who" and "speech"')
+            L.append({'line': line if re.search(r'[.!?।…"”]$', line) else line + '.', 'scene': sc, **({'speech': say} if nat and re.search(nat[2], say) and len(re.findall(nat[2], line)) < 3 else {})} if ok else None)
+        for x, s in zip(F_, L):
+            if s and str(x.get('n')).isdigit() and 1 <= int(x['n']) <= len(shots):
+                new[int(x['n']) - 1] = s
+        out = []
+        for i, s in enumerate(shots):
+            out.append(new.get(i, s)); out += [s2 for x, s2 in zip(A, L[len(F_):]) if s2 and str(x.get('after')) == str(i + 1)]
+        k = sum(len(script.words(s['line'])) for s in out)
+        if not min(n, lo) * .9 <= k <= max(n, hi) * 1.12:
+            raise ValueError(f'with your changes the lines have {k} words, they must have {lo} to {hi}')
+        box['s'] = out; box['n'] = len(new) + len(out) - len(shots); return d
+    try:
+        llm.complete_json(ask, _patient(check), fast=True, stage='plan', repairs=1); log(f'story checked: {box["n"]} shots made better', 'plan', pct=9); return box['s']
+    except Exception as e:
+        log(f'story review skipped ({str(e)[:90]})', 'plan', 'warn'); return shots
 
 
 def _long(req, given, lang, nat, lo, hi, sp):
@@ -361,7 +423,7 @@ This is a cartoon FILM of {round(req['length'] / 60)} minutes in {n} chapters. N
 Every chapter: a goal, a new trouble and a turn that makes people stay for the next one; every chapter happens in two or three different places and no place carries more than a quarter of the film; the best gag is not at the beginning. The twist comes in chapter {max(2, n - 1)}.
 {story.shown(lang)}
 Return ONLY JSON:
-{{{meta_rule(lang)}, "cast": [{BODY}], "chapters": [{{"title": "2 to 4 words", "happens": "60 to 90 words: what happens, step by step, with the important lines and the places", "ends": "the exact situation at its end"}}]}}'''
+{{{SPINE}, {meta_rule(lang)}, "cast": [{BODY}], "chapters": [{{"title": "2 to 4 words", "happens": "60 to 90 words: what happens, step by step, with the important lines and the places", "ends": "the exact situation at its end"}}]}}'''
 
     def plan(d, strict):
         box['cast'] = read_cast(d.get('cast'), given, MOST[True]); C = [c for c in d.get('chapters') or [] if isinstance(c, dict) and c.get('happens')]

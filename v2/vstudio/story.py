@@ -692,6 +692,28 @@ def manners(req):
     return '\n'.join('- ' + x for x in (POLITE.get(req['language']), options.brief(req)) if x)
 
 
+HOOK = '''THE FIRST THREE SECONDS decide everything; most strangers leave there.
+- Sentence 1 has 5 to 9 words and is spoken in under three seconds. It drops the viewer into the one moment nobody can look away from: something concrete that should be impossible, is about to go wrong, or is shocking to hear somebody say. A picture, never a statement about the topic.
+- Sentence 2 (at most 10 words) makes it worse or stranger. It explains nothing and calms nobody. Neither begins with "he", "she" or "they" for somebody not named yet: say the name or who it is (a father, a pilot).
+- The question these two open is answered only in the last quarter.
+- Work it out: think of five different openings, throw away every one that would fit another video too, that needs knowledge the viewer does not have, or that could be answered with "so what?". Take the one that a bored person with no interest in the topic would stop for. It must be true to the story.
+- Weak, because it is only normal life: "Son, give me one rupee today." Strong, because it contradicts itself: "My father is rich. Every morning he begs me for one rupee." Never use this example.'''
+
+
+def room(secs):
+    """how big a story may be, so that it is told completely in this time."""
+    return next(t for most, t in (
+        (35, 'ONE moment: one person or thing, one wish or question, one obstacle, one turn, the end. No side fact at all.'),
+        (50, 'ONE small story: one person or thing, what they want and why, two steps that make it worse, one turn, the end and what it means.'),
+        (75, 'One story: the wish or question and its reason, three steps, each worse than the last, the turn, what happened then, the end and what it means.'),
+        (130, 'A full story: the reason behind it, a first try that fails, three to five steps, a low point, the turn, the decisive moment in detail, what became of everybody.'),
+        (200, 'A rich story in three acts: people the viewer gets to know, a plan, its failure, a new danger half way, the low point, the turn, the decisive moment in detail, what became of everybody.'),
+        (10 ** 6, 'A film in acts: every act has its own goal, trouble and turn, all of them push the ONE big question on; every thread that is opened is also closed, and the end is prepared from the beginning.')) if secs <= most)
+
+
+COMPLETE = 'A stranger who hears it once must be able to answer without guessing: Who is it about? What do they want, and why? What stands in the way? What happens because of that, step by step? What turns it around? How does it end for them? What does the end say about the beginning? Choose a story so small that all of this fits; never cut the end to save the middle. The last quarter of the words belongs to the turn, the end and its meaning.'
+
+
 def story_prompt(req, fmt, avoid, ref, shape, lo, hi):
     lang = LANGS[req['language']][0]; secs = req['length']; f = formats.FORMATS[fmt]; name, how = shape
     grow = {0: 'one or two sentences per part', 1: 'two to four sentences per part', 2: 'three to eight sentences per part, "rise" is the longest (three or more separate steps), and a fresh question or surprise every 20 to 25 seconds so nobody leaves. Change gear just as often: two or three quick short sentences, then one slow moment full of detail, then a question straight to the listener or a comparison with something they touched today. Never close a small question before the next one is open; the big one from the hook stays open until the climax'}[0 if secs <= 45 else 1 if secs <= 100 else 2]
@@ -702,9 +724,12 @@ KIND: {f['label']}. {CRAFT[fmt]}
 THIS VIDEO IS TOLD AS "{name}": {how}
 {extra(req, fmt)}NARRATION LANGUAGE: {lang}.{" Everyday spoken words of a top Indian YouTuber (lekin, dil, dimaag, paisa), never bookish words, never translated English." if native(req['language']) else ''}
 LENGTH: {secs} seconds, that is {lo} to {hi} words in total. Count them: a shorter text is an unfinished story and is rejected. {grow.capitalize()}.
+HOW BIG THE STORY IS: {room(secs)}
+{COMPLETE}
 {('REFERENCE (from Wikipedia; trust it for names, dates and numbers; ignore it if it is about something else):' + chr(10) + ref) if ref else ''}
+{HOOK}
 THE PARTS (all eight, in this order; a listener must never notice them)
-1 hook: one sentence of at most 12 words that stops a stranger's thumb within two seconds. Its first three words already carry the shock: a number, a danger, a name, something that should be impossible; then it leaves one question open. True, concrete, spoken to one person. No greeting, no "did you know", no "imagine", no date first, no "in this video".
+1 hook: the two sentences described above. Its first three words already carry the shock. No greeting, no "did you know", no "imagine", no date first, no "in this video".
 2 setup: who, where, when. The listener can now see the place and the person (or the body, the country, the money).
 3 stakes: what they want or need, and what is lost if it fails. Why should I care?
 4 rise: what happens next, step by step. Each step happens BECAUSE of the one before: "so", "but", "which is why", "and then".
@@ -766,8 +791,8 @@ def read_story(raw, lo, hi, strict=True):
         bad.append(f'the story is incomplete, these parts are missing or empty: {", ".join(missing)}')
     if n < lo * (.72 if strict else .5) or n > hi * 1.5:
         bad.append(f'the story has {n} words, it must have {lo} to {hi}')
-    if parts and len(script.words(script.sentences(parts[0]['text'])[0])) > 18:
-        bad.append('the hook is too long: one sentence, at most 13 words')
+    if parts and len(script.words(script.sentences(parts[0]['text'])[0])) > (13 if strict else 18):
+        bad.append('the first sentence of the hook is too long: 5 to 9 words')
     if bad:
         raise ValueError('; '.join(bad))
     return parts
@@ -785,9 +810,9 @@ NARRATION:
 
 {size}Then read it aloud as a stranger and rewrite only the parts with a real problem:
 1. A fact, date, age or number that is false or misleading: correct it. A famous, widely published estimate stays, called an estimate ("about", "an estimated"); never weaken a true number into "many" or "thousands". Something you have never heard of: replace it with something certain.
-2. A hole in the story: somebody or something appears without a word of introduction, a step does not follow from the one before, or the end leaves "and then what happened?" open.
+2. A hole in the story: somebody or something appears without a word of introduction, a step does not follow from the one before, or the end leaves "and then what happened?" open. {COMPLETE}
 3. Chopped fragments, robotic, bookish or translated phrasing, a sentence a native speaker would not say.
-4. A hook that would not stop a stranger, or a last line that does not answer it.{"""
+4. An opening that would not stop a bored stranger within three seconds (first sentence 5 to 9 words, a concrete moment, no general statement), or a last line that does not answer it.{(' Other openings the writer had: ' + ' | '.join(str(h)[:120] for h in meta['hooks'][:3]) + '. Use a better one if it is there.') if isinstance(meta.get('hooks'), list) else ''}{"""
 5. A stretch of about sixty words without anything unexpected and without an open question: viewers leave exactly there. Put its most surprising true detail first, or cut it. Three sentences in a row that begin or are built the same way: change one.""" if req['length'] >= 90 else ''}{"""
 6. The same fact, scene or phrase told in two chapters, a chapter that opens by repeating the end of the one before, or an ending that sums up chapter by chapter.""" if req.get('wide') else ''}
 Return ONLY JSON {{"fixes": [{{"n": 3, "text": "the whole new text of that part, in the narration language"}}]}} or {{"fixes": []}} when nothing is wrong. The texts beside the video must say exactly the same as the narration after your fixes (same ages, dates, numbers, names).
@@ -843,6 +868,7 @@ THIS FILM IS TOLD AS "{name}": {how}
 {('REFERENCE (from Wikipedia; trust it for names, dates and numbers; ignore it if it is about something else):' + chr(10) + ref) if ref else ''}
 RULES
 - One idea of your own runs through the whole film ("thesis"): a point of view or a connection nobody makes, not "the history of X". Every chapter proves a piece of it.
+- {COMPLETE}
 - Chapter 1 is a cold open: the most gripping moment or claim, the question of the film, and why it matters to the viewer. Never a greeting or a table of contents.
 - Every later chapter has its own place, person, event or experiment, its own surprise, and ends with something still open that only the next chapter answers. Nothing is told twice. About two thirds in everything turns over. The last chapter answers the question of chapter 1 and says what it means for us today.
 - No two chapters feel alike. Each one is told in its own way: {'; '.join(f'chapter {i + 2} "{w}": {WAYS[w]}' for i, w in enumerate(ways))} When a way does not suit the facts of its chapter, swap it with another chapter, but never use one twice. Order the chapters so that calm and tense, big and small, people and numbers take turns.
@@ -872,7 +898,7 @@ YOUR CHAPTER: {i + 1}. {c['title']}{chr(10) + 'TOLD AS "' + c['way'] + '": ' + W
 NARRATION LANGUAGE: {lang}.{" Everyday spoken words of a top Indian YouTuber (lekin, dil, dimaag, paisa), never bookish words, never translated English." if native(req['language']) else ''}
 LENGTH: {lo} to {hi} words. Count them.
 STYLE
-- {'The very first sentence has at most 12 words, its first three words carry the shock, and it stops a stranger: concrete, with an open question in it. No greeting, no "in this video". End the chapter with the promise of the film.' if i == 0 else 'Begin in the middle of the action, as the direct continuation of chapter ' + str(i) + ', without repeating it and without announcing the chapter.'}{' Answer the question of chapter 1, then the last sentence is one line people repeat to a friend. No summary, no "subscribe".' if i == n - 1 else ' End on the open question or a turn, told as part of the story, never "but more on that later".'}
+- {HOOK + ' No greeting, no "in this video". End the chapter with the promise of the film.' if i == 0 else 'Begin in the middle of the action, as the direct continuation of chapter ' + str(i) + ', without repeating it and without announcing the chapter.'}{' Answer the question of chapter 1, then the last sentence is one line people repeat to a friend. No summary, no "subscribe".' if i == n - 1 else ' End on the open question or a turn, told as part of the story, never "but more on that later".'}
 - Tell scenes, not lists: who, where, what they saw and did, then why it matters. Every sentence grows out of the one before; if two sentences could swap places, rewrite them. Full natural sentences of mixed length, mostly 9 to 18 words.
 - Somebody who knows nothing understands everything: explain each name or term in passing. A surprising concrete detail in every second sentence. No filler, no moralising.
 - A viewer decides every 20 seconds whether to stay. So a small question is always open, and the pace changes: a few quick short sentences, then one slow moment full of detail, once or twice a question straight to the viewer or a comparison with something from their own day.

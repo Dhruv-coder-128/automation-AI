@@ -1591,7 +1591,7 @@ class BeginningAndEnd(unittest.TestCase):
 
     def test_nothing_is_added_when_it_is_not_wanted(self):
         self.assertEqual(len(self.add(self.film(12, False), ends=False)['shots']), 12); self.assertEqual(len(self.add(self.film(12, False), name='')['shots']), 12)
-        self.assertEqual(len(self.add(self.film(12, False, last='Channel ko subscribe karein.'))['shots']), 12)
+        own = self.film(12, False, last='Channel ko subscribe karein.'); self.assertEqual(len(self.add({**own, 'own': True})['shots']), 12); self.assertEqual(len(self.add(self.film(12, False, last='Channel ko subscribe karein.'))['shots']), 13)        # only the user's own words are an outro already
 
     def test_the_end_stays_long_enough_and_nobody_is_asked_over_it(self):
         from vstudio import cta

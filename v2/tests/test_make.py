@@ -115,5 +115,30 @@ class Voices(unittest.TestCase):
         L = self.order(True, True); self.assertLess(L.index(g.DRAMA), L.index(g.HOME)); self.assertNotIn(L[0], g.AT_HOME)
 
 
+class Whole(unittest.TestCase):
+    """a cartoon is one complete story, and a blocked Instagram app is called by its name."""
+    def test_the_editor_repairs_and_never_breaks(self):
+        from unittest import mock
+        from vstudio import llm, toon
+        cast = [toon.character(c) for c in CAST]; who = [{'id': cast[0]['id'], 'act': 'talk', 'mood': 'happy'}]
+        shots = [{'line': f'Yeh line number {i} hai dosto.', 'speech': 'यह लाइन है दोस्तों।', 'scene': toon.scene({'who': who, 'place': 'home'}, cast)[0]} for i in range(8)]; new = lambda t: {'line': t, 'speech': 'यह नई लाइन है।', 'who': who, 'place': 'street'}
+        req = {'idea': 'x', 'language': 'hinglish', 'length': 45, 'toon': {}}; reply = {'fixes': [{'n': 1, 'shot': new('Papa ne mujhse kya chhupaya tha.')}], 'add': [{'after': 8, 'shot': new('Ab main roz rukta hoon.')}]}
+        with mock.patch.object(llm, 'complete_json', lambda ask, check, **k: check(reply)):
+            out = toon.edit(shots, cast, {}, req, 'hinglish', toon_native(), 40, 60, ''); self.assertEqual((out[0]['line'], out[-1]['line'], len(out)), ('Papa ne mujhse kya chhupaya tha.', 'Ab main roz rukta hoon.', 9))
+            self.assertEqual(len(toon.edit(shots, cast, {}, {**req, 'wide': True}, 'hinglish', toon_native(), 40, 60, '')), 8)
+        with mock.patch.object(llm, 'complete_json', side_effect=llm.LLMError('silent')):
+            self.assertEqual(toon.edit(shots, cast, {}, req, 'hinglish', toon_native(), 40, 60, ''), shots)
+
+    def test_a_blocked_app_is_not_a_missing_permission(self):
+        from vstudio import publish
+        e = publish._explain(400, json.dumps({'error': {'message': 'API access blocked.', 'type': 'OAuthException', 'code': 200, 'error_subcode': 5258005}}).encode()); self.assertEqual((str(e), e.auth), (publish.BLOCKED, True))
+        self.assertIn('permission', str(publish._explain(400, json.dumps({'error': {'message': 'x', 'type': 'OAuthException', 'code': 200}}).encode())))
+
+
+def toon_native():
+    from vstudio import story
+    return story.native('hinglish')
+
+
 if __name__ == '__main__':
     unittest.main()

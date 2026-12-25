@@ -666,6 +666,8 @@ def timeline(storyboard: dict, words: dict, fps: int = 30) -> dict:
         dur = max(1.3, lead + w['dur'] + w.get('gap', GAP)) + (0.9 if i == n - 1 else 0)
         if (s.get('scene') or {}).get('type') == 'outro':                       # the last card stays: the button is seen, and a film has room for YouTube's end screen
             from . import ends; dur = max(dur, ends.HOLD[bool(storyboard.get('wide'))])
+        if i + 1 < n and (storyboard['shots'][i + 1].get('scene') or {}).get('type') == 'outro':      # the last sentence of the story may sink in before the channel speaks
+            dur += 0.6
         if quiz.is_quiz(s):                                                     # three seconds to think, then the answer
             dur = lead + w['dur'] + quiz.hold(s)
         frames = max(1, round(dur * fps))

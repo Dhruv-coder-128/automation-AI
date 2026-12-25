@@ -172,6 +172,9 @@ A job of the kind `change`: copy the program to `data/workshop/<id>/app`, let `a
 - `toon.js` `painted()` shows a picture with camera moves, a cut to the face, dust, mist, rain and vignette. No picture: the drawn cartoon (`toon.PLAIN`).
 - **A new art:** one entry in `paint.LOOKS`, `toon.PAINTED`, `toon.PLAIN` and `PAINTED` of `toon.js`.
 
+## The story of a cartoon (`toon.py`)
+- `story.COMPLETE`, `story.room(seconds)` and `story.HOOK` are shared by all writers. A cartoon reply holds `spine` first, then shots with `beat` (`toon.BEATS`, all needed); `toon.edit` is the second request that repairs opening, missing links, middle and end. It never stops a video: without an answer the draft stays.
+
 ## Voices of the characters (`actors.py`)
 - `voice.roles` gives every character a person of `vox.py`; `actors.STARS` says which Google narrator plays that person, how many half tones up or down, and how. One request per person holds all his sentences, `cut()` parts them at the silences. A person Google cannot read is played by VoxCPM2.
 
