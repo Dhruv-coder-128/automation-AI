@@ -1,7 +1,7 @@
 """Local web server (127.0.0.1 only). Run: python -m vstudio.server"""
 import json, mimetypes, os, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import agy, chirp, home_voice, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts
+from . import agy, chirp, home_voice, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox
 from .util import read_json, write_json
 
 IDEAS, PARTS = threading.Lock(), threading.Lock()
@@ -27,7 +27,7 @@ def project_info(p, full=False):
     req = read_json(p / 'request.json', {}); sb = read_json(p / 'storyboard.json')
     info = {'id': p.name, 'idea': req.get('idea', ''), 'style': req.get('style'), 'language': req.get('language'), 'mode': req.get('mode'), 'created': req.get('created'),
             'title': (sb or {}).get('title') or req.get('idea', '')[:60], 'state': pipeline.state(p), 'wide': bool(req.get('wide')), 'thumb': (p / 'thumb.jpg').exists(), 'mtime': p.stat().st_mtime,
-            'busy': jobs.busy(p.name), 'wait': {'job': w['id'], 'until': w['resume'], 'why': w['error'], 'spare': home_voice.ready()} if (w := jobs.waiting(p.name)) else None, 'posted': {k: v.get('url', '') for k, v in publish.posted(p).items() if v.get('state') == 'live'}}
+            'busy': jobs.busy(p.name), 'wait': {'job': w['id'], 'until': w['resume'], 'why': w['error'], 'spare': home_voice.ready() or vox.usable()} if (w := jobs.waiting(p.name)) else None, 'posted': {k: v.get('url', '') for k, v in publish.posted(p).items() if v.get('state') == 'live'}}
     if full:
         md = p / 'metadata.md'
         info.update(series=series.place(p, (read_json(p / 'final.json', {}) or {}).get('sign')), post=auto.card(p) if info['state'] == 'done' else None, sound=voice.about(p), check=doctor.about(p), quiz=quiz.answer(sb or {}), cuts=None if shorts.possible(p) else len(shorts.made(p)), thumbs=thumbs.info(p), dub=dub.about(p), file=paths.final(p).name, insta=insta.FILE if insta.ready(p) else '', look=(looks.looks().get((sb or {}).get('look')) or {}).get('label', ''), request=req, storyboard=sb, qa=read_json(p / 'qa.json'), final=read_json(p / 'final.json'), media=read_json(p / 'media' / 'manifest.json', {}),
@@ -91,7 +91,7 @@ def save_storyboard(p, data):
     if len(data['shots']) < 3:
         raise ValueError('a video needs at least three lines')
     sb = schema.normalize(data, style['id'], req['language'], style['captions']['mode'])
-    sb.update({k: old[k] for k in ('format', 'engine', 'shape', 'own', 'wide', 'varied', 'sources', 'ways', *(k for k in ('art', 'thumb', 'hashtags', 'ask', 'also') if not sb.get(k))) + (() if sb.get('look') in looks.looks() else ('look',)) if old.get(k)})
+    sb.update({k: old[k] for k in ('format', 'engine', 'shape', 'own', 'wide', 'varied', 'sources', 'ways', 'toon', *(k for k in ('art', 'thumb', 'hashtags', 'ask', 'also') if not sb.get(k))) + (() if sb.get('look') in looks.looks() else ('look',)) if old.get(k)})
     if old.get('chapters'):                                             # lines were added or removed: a chapter still starts at its own first line
         where = {s['line']: i for i, s in reversed(list(enumerate(sb['shots'])))}; begins = [(c, old['shots'][c['shot']]['line']) for c in old['chapters'] if c['shot'] < len(old['shots'])]
         sb['chapters'] = [{**c, 'shot': where[line]} if c['shot'] >= len(sb['shots']) or sb['shots'][c['shot']]['line'] != line else c for c, line in begins if line in where]
@@ -101,6 +101,8 @@ def save_storyboard(p, data):
             if (s.get('scene') or {}).get('type') == 'custom' and s['line'] in built:      # an old film keeps what it has until its creator changes it
                 s['scene'] = {'type': 'custom'}; continue
             sc, bad = story.clean_scene(s.get('scene'), sb['format'], s.get('media_query'), sb.get('own')); s['scene'] = story.fallback({**s, 'scene': sc}, sb['format']) if bad else sc
+        if sb.get('toon'):
+            toon.heal(sb)
         renumber(p, {k: sb['shots'][i]['id'] for k, i in at.items()})
         looks.assign(sb, looks.history(p))
     if old.get('geo'):
@@ -200,12 +202,16 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/options':
                 st = [styles.load(s) for s in styles.ids()]
                 return self.send(200, {'styles': [{k: s[k] for k in ('id', 'name', 'tagline', 'dimension', 'thumb')} | {'palette': s['palette']} for s in st],
-                                       'voices': voice.VOICES, 'home': home_voice.ready(), 'languages': {k: v[0] for k, v in director.LANGS.items()}, 'formats': formats.listing(), 'looks': looks.listing(), 'moods': schema.MOODS, 'provider': llm.provider_name(), 'eta': pipeline.eta()})
+                                       'voices': voice.VOICES, 'home': home_voice.ready() or vox.ready(), 'drama': vox.ready(), 'languages': {k: v[0] for k, v in director.LANGS.items()}, 'formats': formats.listing(), 'looks': looks.listing(), 'moods': schema.MOODS, 'provider': llm.provider_name(), 'eta': pipeline.eta()})
             if path == '/api/ideas':
                 q = urllib.parse.parse_qs(self.path.partition('?')[2])
-                return self.send(200, trending.ideas((q.get('format') or ['body'])[0]))
+                k = (q.get('format') or ['body'])[0]; return self.send(200, presets.ideas(k[3:]) if k.startswith('my:') else trending.ideas(k))
             if path == '/api/series':
                 return self.send(200, series.listing())
+            if path == '/api/presets':                                      # everything the page "My styles" works with
+                return self.send(200, {'presets': presets.all_(), 'toon': toon.options(), 'themes': themes.options()})
+            if path == '/api/presets/export':
+                return self.send(200, presets.export())
             if path == '/api/trending':
                 return self.send(200, trending.load() or {'date': None, 'ideas': [], 'signals': {}})
             if path == '/api/health':
@@ -213,7 +219,7 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/ai':
                 return self.send(200, agy.status(0 if 'now=1' in self.path else 60))
             if path == '/api/home_voice':
-                return self.send(200, home_voice.card())
+                return self.send(200, {**home_voice.card(), 'drama': vox.card()})
             if path == '/api/chirp':
                 return self.send(200, chirp.card())
             if path == '/api/ai/switch':
@@ -251,6 +257,8 @@ class H(BaseHTTPRequestHandler):
                 return self.file(f) if f.suffix in SERVE else self.send(404, {'error': 'not found'})
             if m := re.fullmatch(r'/ui-fonts/((?:Newsreader|inter)-[A-Za-z0-9-]+\.woff2)', path):
                 return self.file(paths.safe_path(paths.KIT / 'fonts', m[1]))
+            if path == '/toon.js':                                          # the pencil of the cartoons draws the user's characters on the page too
+                return self.send(200, (paths.ENGINE / 'kit' / 'toon.js').read_bytes(), 'text/javascript; charset=utf-8')
             if m := re.fullmatch(r'/voice-samples/([\w-]+\.mp3)', path):
                 return self.file(paths.safe_path(paths.DATA / 'voice_samples', m[1]))
             if m := re.fullmatch(r'/thumbs/([^/]+\.(?:jpg|mp4))', path):
@@ -341,7 +349,13 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/change':                                       # the app changes itself, see workshop.py
                 return self.send(200, workshop.install(d['install']) if d.get('install') else workshop.undo(d['undo']) if d.get('undo') else workshop.drop(d['drop']) if d.get('drop') else workshop.new(d.get('wish'), bool(d.get('trouble'))))
             if path == '/api/home_voice':                                   # get the narrator that lives on this PC
-                home_voice.start(); return self.send(200, home_voice.card())
+                (vox if d.get('what') == 'drama' else home_voice).start(); return self.send(200, {**home_voice.card(), 'drama': vox.card()})
+            if path == '/api/presets':
+                return self.send(200, presets.keep(d['save']) if isinstance(d.get('save'), dict) else presets.dream(d['dream']) if d.get('dream') else {'n': presets.bring(d['bring'])} if d.get('bring') else presets.forget(str(d.get('delete'))) or {'ok': True})
+            if path == '/api/characters':
+                return self.send(200, toon.keep(d['save']) if isinstance(d.get('save'), dict) else toon.forget(str(d.get('delete'))) or {'ok': True})
+            if path == '/api/themes':
+                return self.send(200, themes.keep(d['save']) if isinstance(d.get('save'), dict) else themes.forget(str(d.get('delete'))) or {'ok': True})
             if path == '/api/chirp':                                        # Google Cloud's narrator: key, switch, choices, a sentence to hear
                 if d.get('sample'):
                     return self.send(200, {'url': '/voice-samples/' + chirp.sample(str(d['sample'])).name, **chirp.card()})
@@ -367,7 +381,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {'project': p.name, 'job': jobs.add('build', ['build', p.name], p.name)})
             if path == '/api/series':                                      # plan a new one with the AI
                 with PARTS:
-                    return self.send(200, series.plan(d.get('wish'), d.get('format'), d.get('language') if d.get('language') in director.LANGS else 'hinglish', int(d.get('length') or 60), d.get('parts')))
+                    return self.send(200, series.plan(d.get('wish'), d.get('format'), d.get('language') if d.get('language') in director.LANGS else 'hinglish', int(d.get('length') or 60), d.get('parts'), str(d.get('preset') or ''), d.get('toon')))
             if m := re.fullmatch(r'/api/series/([0-9a-f]{8})', path):
                 return self.send(200, {'series': series.change(m[1], **{k: d[k] for k in ('on', 'name', 'parts', 'delete') if k in d})})
             if m := re.fullmatch(r'/api/series/([0-9a-f]{8})/next', path):
@@ -412,6 +426,12 @@ class H(BaseHTTPRequestHandler):
                 if d.get('language') in director.LANGS:
                     args += ['--language', d['language']]
                 return self.send(200, {'job': jobs.add('daily', args)})
+            if path in ('/api/ideas/more', '/api/ideas/fill') and str(d.get('format')).startswith('my:'):
+                mine = d['format'][3:]
+                if path.endswith('more'):
+                    return self.send(200, presets.ideas(mine, more=True))
+                with IDEAS:
+                    return self.send(200, {'new': presets.fill(mine) if presets.ideas(mine)['low'] else 0})
             if path in ('/api/ideas/more', '/api/ideas/fill'):
                 fmt = d.get('format') if d.get('format') in formats.FORMATS else 'body'
                 if path.endswith('more'):

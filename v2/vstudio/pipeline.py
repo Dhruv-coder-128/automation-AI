@@ -1,7 +1,7 @@
 """Stages. Every stage is idempotent and resumable: it reads project files, writes project files."""
 import datetime, json, random, re, shutil, time, unicodedata
 from pathlib import Path
-from . import clips, hits, insta, jobs, voice_gemini, paths, styles, story, script, looks, thumbs, series, shorts, director, schema, voice, coder, media, critic, render, llm, formats, trending, options
+from . import clips, hits, insta, jobs, voice_gemini, paths, styles, story, script, looks, thumbs, series, shorts, director, schema, voice, coder, media, critic, render, llm, formats, trending, options, presets, toon
 from .util import log, read_json, write_json
 
 LENGTHS = (30, 45, 60, 90, 120, 180)             # three minutes is the limit for YouTube Shorts and Instagram Reels
@@ -32,7 +32,7 @@ def _narrator():
 
 
 def new(req: dict, auto=None) -> Path:
-    text = script.tidy(req.get('script'))
+    req = presets.apply(req); text = script.tidy(req.get('script'))
     if len(text) > 45000:
         raise ValueError('the text is too long: at most 45,000 characters, about fifteen minutes of video')
     if text:                                                    # the user's own script: its language and length decide, its words are never changed
@@ -61,7 +61,7 @@ def new(req: dict, auto=None) -> Path:
     length = int(req.get('length') or 30); wide = pro and fmt not in formats.SHORT_ONLY and (bool(req.get('wide')) or length > 180); length = min(900 if text else 600, max(60 if text else 300, length)) if wide else min(180, max(15, length))
     r = {'idea': idea, 'style': style['id'], 'language': lang, 'voice': req.get('voice') if req.get('voice') in voices else 'home:auto' if auto and _narrator() == 'home' else voice.default_voice(lang),
          'length': length, 'mode': 'auto' if req.get('mode') == 'auto' else 'guided',
-         'format': fmt, 'engine': 'scenes' if pro else 'custom', 'allow_template': bool(req.get('allow_template')), 'created': datetime.datetime.now().isoformat(timespec='seconds'), **({'wide': True} if wide else {}), **({'script': text} if text else {}), **({'auto': auto} if auto else {}), **({'clips': True} if req.get('clips') and pro else {}), **({'opts': o} if (o := options.clean(req['opts'] if isinstance(req.get('opts'), dict) else read_json(paths.DATA / 'auto.json', {}).get('opts') if auto else None)) and pro else {}), **({'series': req['series']} if isinstance(req.get('series'), dict) and not text else {})}
+         'format': fmt, 'engine': 'scenes' if pro else 'custom', 'allow_template': bool(req.get('allow_template')), 'created': datetime.datetime.now().isoformat(timespec='seconds'), **({'wide': True} if wide else {}), **({'script': text} if text else {}), **({'auto': auto} if auto else {}), **({'clips': True} if req.get('clips') and pro and fmt != 'cartoon' else {}), **({'opts': o} if (o := options.clean(req['opts'] if isinstance(req.get('opts'), dict) else read_json(paths.DATA / 'auto.json', {}).get('opts') if auto else None)) and pro else {}), **({'preset': req['preset']} if isinstance(req.get('preset'), dict) else {}), **({'toon': t} if fmt == 'cartoon' and (t := toon.wishes(req.get('toon'))) else {}), **({'series': req['series']} if isinstance(req.get('series'), dict) and not text else {})}
     pid = f'{datetime.date.today():%Y-%m-%d}-{slugify(idea)}-{random.randrange(1 << 24):06x}'
     p = paths.OUTPUT / pid; p.mkdir(parents=True)
     write_json(p / 'request.json', r)
@@ -369,6 +369,7 @@ def daily(count=3, language='en', length=60, style_ids=None, only=(), day=None, 
                     return 'failed'
                 time.sleep(20)
 
+    own = [presets.get(x[3:]) for x in only if x.startswith('my:')]; own = [x for x in own if x]; only = [x for x in only if not x.startswith('my:')]; turn = [*own, *only]; random.shuffle(turn)
     while kinds and n < count + 2:
         if kinds[0] == 'short' and part:                      # first the next part of the series people wait for; one that was left unfinished before a new one
             s, part = part, None
@@ -382,6 +383,19 @@ def daily(count=3, language='en', length=60, style_ids=None, only=(), day=None, 
             if got != 'failed':
                 kinds.pop(0)
             continue
+        mine = turn[n % len(turn)] if turn else None                 # the user's presets and the built-in kinds he ticked take turns
+        if isinstance(mine, dict) and (idea := presets.take(mine['id'])) and idea not in tried:
+            if mine['base'] in formats.SHORT_ONLY and kinds[0] == 'long' and 'short' in kinds:
+                kinds.sort(reverse=True)
+            wide = kinds[0] == 'long' and mine['base'] not in formats.SHORT_ONLY; tried.append(idea); n += 1; p = new({'idea': idea, 'preset': mine['id'], 'language': language, 'length': long_length if wide else length, 'mode': 'auto', 'wide': wide, 'clips': clips_}, auto=day)
+            log(f'video {len(made) + 1}/{count}: [{mine["name"]}] {idea}', 'daily', project=p.name); got = work(p)
+            if got == 'later' and day:
+                return made
+            if got != 'failed':
+                kinds.pop(0)
+            continue
+        if own and not only:
+            n += 1; continue
         picks = trending.take(len(kinds), tried, only)
         if not picks:
             log('no new topic could be found right now', 'daily', 'warn'); break

@@ -105,7 +105,7 @@ def look(p, sb, tl):
         got = frames(p, tl, d); out += [('blank', i, '') for i, f in got.items() if blank(f)]
         if llm.provider_name() == 'offline':
             return out
-        ids = [i for i in got if i not in {x[1] for x in out} and not quiz.is_quiz(shots[i])]; size = 12
+        ids = [i for i in got if i not in {x[1] for x in out} and not quiz.is_quiz(shots[i]) and (shots[i].get('scene') or {}).get('type') != 'toon']; size = 12
         def ask(n):
             part = ids[n:n + size]; sheet = critic.labelled_sheet([(got[i], i) for i in part], Path(d) / f'sheet{n}.jpg'); rows = '\n'.join(f'{i}: "{shots[i]["line"]}"' for i in part)
             r = llm.complete_json(f'''Last look at a finished video, one frame per scene, each labelled with its id (the thin red rectangle and the label are ours, not part of the video). This is what the narrator says in each scene:

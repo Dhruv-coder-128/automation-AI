@@ -27,37 +27,39 @@ def _save(L):
     write_json(FILE, L)
 
 
-def plan(wish, fmt, language, length, parts):
+def plan(wish, fmt, language, length, parts, own='', toon_=None):
     """asks the AI for the parts of a new series. Nothing is made yet."""
-    from . import pipeline, trending
-    parts = min(6, max(3, int(parts or 4))); wish = schema.clean(wish, 300); used = [i[:70] for i in trending._used()[-60:]]
+    from . import pipeline, presets, trending
+    toons = fmt == 'cartoon' or own and (presets.get(own) or {}).get('base') == 'cartoon'; parts = min(6, max(3, int(parts or 4))); wish = schema.clean(wish, 300); used = [i[:70] for i in trending._used()[-60:]]
     if len(wish) < 3:
         raise ValueError('say what the series should be about')
+    own = presets.get(own) if own else None; fmt = own['base'] if own else fmt
     if fmt not in formats.PRO:
         raise ValueError('unknown kind of video')
     from . import story
     nat = story.native(language); say = f' "teaser_speech": the same words in {nat[1]} script, numbers as words.' if nat else ''
-    f = formats.FORMATS[fmt]; ask = f'''Plan a series of {parts} short videos ({length} seconds each) for a YouTube channel of true stories and explainers with a mostly Indian audience.
+    from . import toon
+    f = formats.FORMATS[fmt]; ask = f'''Plan a series of {parts} short videos ({length} seconds each) for a YouTube channel {'of original cartoon stories' if toons else 'of true stories and explainers'} with a mostly Indian audience.
 SUBJECT OF THE SERIES: {wish}
 KIND: {f['label']} ({f['blurb']})
-- "name": 2 to 5 words in {LANGS[language][0]}, the promise of the whole series.
-- Every part is ONE concrete person, place, event, thing or question of its own, true and checkable, strong enough to work for somebody who saw no other part. No overview part, no summary part.
+{presets.brief({'preset': own}) if own else ''}- "name": 2 to 5 words in {LANGS[language][0]}, the promise of the whole series.
+{'- The same two to four characters live through all parts (name them in the ideas). Every part is a complete little story with its own trouble and its own ending, and one big open question runs through all parts until the last one answers it.' if toons else '- Every part is ONE concrete person, place, event, thing or question of its own, true and checkable, strong enough to work for somebody who saw no other part. No overview part, no summary part.'}
 - The order builds up: part 1 is the one most people click, each following part is more surprising, the last one is the strongest.
 - "teaser": the question with which the part BEFORE it makes people wait for this one, one short sentence of 6 to 13 words in {LANGS[language][0]}, understandable without the plan and without the answer.{say}
 - Already made on this channel, do not repeat: {'; '.join(used) or 'nothing yet'}
-Return ONLY JSON: {{"name": "...", "parts": [{{"idea": "the part as one specific, curious English sentence", "subject": "exact English Wikipedia article title", "teaser": "..."{', "teaser_speech": "..."' if nat else ''}}}]}}'''
+Return ONLY JSON: {{"name": "...", "parts": [{{"idea": "the part as one specific, curious English sentence", "subject": "{"" if toons else "exact English Wikipedia article title"}", "teaser": "..."{', "teaser_speech": "..."' if nat else ''}}}]}}'''
 
     def ok(d):
         L = [{'idea': schema.clean(x.get('idea'), 200), 'subject': schema.clean(x.get('subject'), 90), 'teaser': schema.clean(x.get('teaser'), 160), 'say': schema.clean(x.get('teaser_speech'), 260)} for x in d.get('parts') or [] if isinstance(x, dict) and x.get('idea')]
         if len(L) < parts or not schema.clean(d.get('name'), 60):
             raise ValueError(f'"name" and exactly {parts} parts are needed')
-        if any(trending.similar(a['idea'], b['idea']) for i, a in enumerate(L) for b in L[:i]):
+        if not toons and any(trending.similar(a['idea'], b['idea']) for i, a in enumerate(L) for b in L[:i]):
             raise ValueError('two parts are about the same thing')
         if any(len(x['teaser'].split()) > 18 or len(x['teaser'].split()) < 3 or nat and not re.search(nat[2], x['teaser'] + x['say']) for x in L[1:parts]):
             raise ValueError('every "teaser" is one sentence of 6 to 13 words' + (' and has a "teaser_speech"' if nat else ''))
         return {'name': schema.clean(d['name'], 60), 'parts': L[:parts]}
     d = llm.complete_json(ask, ok, fast='writer', stage='series', repairs=2)
-    s = {'id': sha(d['name'], time.time())[:8], 'name': d['name'], 'format': fmt, 'language': language, 'length': int(length) if int(length) in pipeline.LENGTHS else 60, 'on': False, 'at': time.time(), 'parts': [{**x, 'project': ''} for x in d['parts']]}
+    s = {'id': sha(d['name'], time.time())[:8], 'name': d['name'], 'format': fmt, 'language': language, 'length': int(length) if int(length) in pipeline.LENGTHS else 60, 'on': False, 'at': time.time(), **({'preset': own['id']} if own else {}), **({'toon': t} if toons and (t := toon.wishes(toon_)) else {}), 'parts': [{**x, 'project': ''} for x in d['parts']]}
     with _lock:
         _save([s, *all_()][:40])
     return s
@@ -94,7 +96,7 @@ def upcoming(s):
 def request(s, i):
     """what the project of a part is made from."""
     nxt = s['parts'][i + 1] if i + 1 < len(s['parts']) else None
-    return {'idea': s['parts'][i]['idea'], 'format': s['format'], 'language': s['language'], 'length': s['length'], 'series': {'id': s['id'], 'name': s['name'], 'part': i + 1, 'of': len(s['parts']), 'before': s['parts'][i - 1]['idea'] if i else '', 'next': nxt['idea'] if nxt else '', 'teaser': nxt.get('teaser', '') if nxt else '', 'say': nxt.get('say', '') if nxt else ''}}
+    return {**{k: s[k] for k in ('preset', 'toon') if s.get(k)}, 'idea': s['parts'][i]['idea'], 'format': s['format'], 'language': s['language'], 'length': s['length'], 'series': {'id': s['id'], 'name': s['name'], 'part': i + 1, 'of': len(s['parts']), 'before': s['parts'][i - 1]['idea'] if i else '', 'next': nxt['idea'] if nxt else '', 'teaser': nxt.get('teaser', '') if nxt else '', 'say': nxt.get('say', '') if nxt else ''}}
 
 
 def start(sid, auto=None, **own):

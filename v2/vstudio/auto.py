@@ -25,7 +25,8 @@ def times_for(n):
 
 
 def settings():
-    return {**DEFAULT, **{k: v for k, v in read_json(SETTINGS, {}).items() if k in DEFAULT}}
+    from . import vox
+    return {**DEFAULT, 'narrator': 'both' if vox.ready() else DEFAULT.get('narrator', 'google'), **{k: v for k, v in read_json(SETTINGS, {}).items() if k in DEFAULT}}
 
 
 def save(d):
@@ -47,7 +48,8 @@ def save(d):
             s['cuts'] = min(2, max(0, int(d['cuts'])))
         s['long'] = min(s['long'], s['count'], 2)                  # of the videos of a day, not on top of them
         if isinstance(d.get('formats'), list):
-            s['formats'] = [f for f in formats.PRO if f in d['formats']]
+            from . import presets
+            s['formats'] = [f for f in formats.PRO if f in d['formats']] + [f for f in dict.fromkeys(map(str, d['formats'])) if f.startswith('my:') and presets.get(f[3:])]
         if _clock(d.get('start')):
             s['start'] = _clock(d['start'])
         if isinstance(d.get('times'), list) and (t := sorted({_clock(x) for x in d['times']} - {None})):

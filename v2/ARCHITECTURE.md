@@ -157,3 +157,23 @@ The server listens on 127.0.0.1 only. `tailscale serve --http` forwards the priv
 ## The app changes itself (`workshop.py`, `rescue.py`)
 
 A job of the kind `change`: copy the program to `data/workshop/<id>/app`, let `agy` work there with file tools only (no commands; every path outside is refused by Antigravity), then `gate`: syntax, a start on a free port, the locks of the server (`_door`), all tests; tests that already fail in the app as it is do not count. A failed gate goes back to the AI twice. `install` needs the user's click, an idle queue and unchanged originals, and keeps the replaced files in `before/`. `workshop.py`, `rescue.py` and `phone.py` cannot be changed this way. `rescue.py` uses only the standard library, so `undo_last_change.bat` also works when the program does not start.
+
+## Cartoons (`toon.py`, `engine/kit/toon.js`)
+- Format `cartoon`, one scene type `toon`. `toon.js` draws everything on the flat canvas: `ARTS` (5 styles), `PL` places, `TIME`, `ACT` poses, `MOOD` faces, `BEAST`, `THING`, `PROP`, `SET`, `FX`. The same words stand in `toon.py` (`PLACES`, `ACTS`, ...), where the writer reads them; `tests/test_make.py` compares both.
+- `toon.write` asks once for a Short (story, cast and pictures together), a long film in pieces. `film` is the cutter (camera never stays, first picture leaves room for the headline), `heal` fills a shot without anybody, `complete` handles typed lines, `again` is the button for another picture. `storyboard.toon = {art, cast, told}` goes to the page as `KIT.data.toon`.
+- `KIT.toon.portrait(canvas, character, {t, act, mood})` draws one character; the page uses it (`/toon.js`).
+
+## What the user makes (`presets.py`, `themes.py`, `toon.keep`)
+- Files `data/presets.json`, `themes.json`, `characters.json`, `preset_ideas.json`. `pipeline.new` calls `presets.apply` (what is chosen for the video wins over the preset) and stores a copy of the preset in `request.json`, so an old video keeps its recipe. `presets.brief` goes into the writer's prompt. Daily mode: `my:<id>` in `settings.formats`.
+
+## The dramatic voices of this PC (`vox.py`)
+- VoxCPM2 as GGUF in `_repos/voices/voxcpm2`, run by `llama-server` (Vulkan) only while a voice is recorded, then stopped. `PEOPLE` and `ROLES` are descriptions plus one short take in `engine/voices/*.mp3` that the model itself invented; the take keeps a person the same. `_good` refuses takes that are too short or murmur on; `max_tokens` limits each one.
+- `voice.roles` gives every cartoon character its person; `vox.play` records sentence by sentence. `voice_gemini.AT_HOME = (DRAMA, HOME)`.
+
+## Adding an animation
+One at a time; the old ones stay. After it `python -m unittest tests.test_studio tests.test_make` must pass.
+- **A number, comparison, process or map:** a flat staging in `engine/kit/variants_flat.js`: `KIT.variant('<scene type>', '<name>', {...}, build)` and the name in its one-line `LIST` at the top. `build(K, p)` gets the scene's params and returns `(t, k) => {}`, called for every frame with seconds and 0..1. Look at a neighbour in the same file and use its helpers and colours (`KIT.ui.T`). `looks.py` finds the name by itself and never uses one staging twice in a film.
+- **An opening, the end, or like and subscribe:** `engine/kit/variants_brand.js` (openings and ends) or `vstudio/cta.py` (the like and subscribe moment is a small HTML page drawn there); every one needs the words of the film and must leave the subtitles free.
+- **A cartoon place, pose, face, thing or effect:** one entry in `PL`, `ACT`, `MOOD`, `PROP`, `SET` or `FX` of `engine/kit/toon.js`, and the same word in the matching list of `vstudio/toon.py`.
+- **A change between scenes:** the transition list in `engine/runtime.js` and `TRANSITIONS` in `vstudio/schema.py`.
+- Rules: no rings, no toy models, no pink, blue or purple themes; readable on a phone; upright and wide; nothing over the subtitles; the same frame must look the same every time (no `Math.random`, use `K.seed`).

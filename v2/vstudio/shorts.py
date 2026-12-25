@@ -108,6 +108,8 @@ def _project(p, sb, words, x, n, auto):
         first['scene'] = story.fallback({'line': x['hook'], 'scene': {}}, sb['format'])
     out = schema.normalize({'title': x.get('title'), 'yt_title': x.get('yt_title') or x.get('title'), 'description': x.get('description'), 'tags': x.get('tags') or sb.get('tags'), 'hashtags': x.get('hashtags') or sb.get('hashtags'), 'ask': x.get('ask'), 'sources': sb.get('sources'), 'music': sb.get('music'),
                             'shots': [first, *shots], 'format': sb['format'], 'engine': 'scenes', 'shape': 'from a film'}, sb['style'], lang, '2-3-word')
+    if sb.get('toon'):
+        out['toon'] = sb['toon']; first['scene'] = out['shots'][0]['scene'] = {**next(s['scene'] for s in shots if s['scene'].get('type') == 'toon'), 'camera': 'close'}
     wish = (sb.get('thumb') or {}).get('pictures') or []; out['thumb'] = story.cover_words({'words': x.get('thumb_words'), 'pictures': wish}, [s['line'] for s in out['shots']]); story.vary(out)
     for k, m in man.items():                                                 # the cover photos were found and checked for the film already
         if k.startswith('front') and (p / m['file']).exists():

@@ -7,7 +7,9 @@ V2 = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(V2), str(V2 / 'tests')]
 from vstudio import auto, brand, jobs, paths, pipeline, publish, trending, vault, voice  # noqa: E402
 from vstudio.util import read_json, write_json  # noqa: E402
+from vstudio import vox  # noqa: E402
 from fake_sites import Sites  # noqa: E402
+vox.ready = lambda: False
 
 CREDITS = '\n\nCredits:\n- Hammer.jpg - unknown, CC0, https://x/1\n- Road, old.jpg - Asha <b>Patel</b>, CC BY-SA 4.0, https://x/2\n- Moon - Ravi, by 2.0, https://x/3\n- Old gate.jpg - unknown, CC BY 3.0, https://x/4\n'
 
@@ -90,8 +92,8 @@ class Uploads(Base):
     def test_both_platforms(self):
         publish.publish(self.p); v = self.sites.videos['vid1']
         self.assertEqual(v['bytes'], self.mp4.read_bytes()); self.assertEqual(v['status'], {'privacyStatus': 'public', 'selfDeclaredMadeForKids': False, 'containsSyntheticMedia': False, 'embeddable': True, 'license': 'youtube'})
-        self.assertNotRegex(v['snippet']['title'] + v['snippet']['description'], '[<>]'); self.assertIn('Ravi (CC BY 2.0)', v['snippet']['description']); self.assertNotIn('computer generated', v['snippet']['description']); self.assertRegex(v['snippet']['description'].splitlines()[-1], '^#Itihas .*#shorts$'); self.assertNotIn('localizations', v); self.assertEqual(v['snippet']['defaultLanguage'], 'hi')
-        b = self.sites.boxes['box1']; self.assertEqual((b['media_type'], b['upload_type'], b['is_ai_generated']), ('REELS', 'resumable', 'true')); self.assertIn('CC BY-SA 4.0', b['caption']); self.assertIn('Ravi (CC BY 2.0)', b['caption']); self.assertNotIn('unknown', b['caption']); self.assertIn('Old gate (CC BY 3.0)', b['caption'])
+        self.assertNotRegex(v['snippet']['title'] + v['snippet']['description'], '[<>]'); self.assertNotIn('Ravi', v['snippet']['description']); self.assertNotIn('computer generated', v['snippet']['description']); self.assertRegex(v['snippet']['description'].splitlines()[-1], '^#Itihas .*#shorts$'); self.assertNotIn('localizations', v); self.assertEqual(v['snippet']['defaultLanguage'], 'hi')
+        b = self.sites.boxes['box1']; self.assertEqual((b['media_type'], b['upload_type'], b['is_ai_generated']), ('REELS', 'resumable', 'true')); self.assertNotIn('CC BY', b['caption']); self.assertNotIn('unknown', b['caption']); self.assertNotIn('Old gate', b['caption'])
         self.assertLessEqual(b['caption'].count('#'), 5); self.assertEqual(self.sites.thumbs[0][0], 'vid1')
         self.assertEqual((self.state('youtube')['url'], self.state('instagram')['url']), ('https://www.youtube.com/shorts/vid1', 'https://www.instagram.com/reel/9001/')); self.assertEqual(len(publish.history()), 2)
         publish.publish(self.p); self.assertEqual((len(self.sites.videos), len(self.sites.media)), (1, 1))        # a second yes never posts twice

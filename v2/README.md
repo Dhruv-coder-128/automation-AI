@@ -46,6 +46,20 @@ Two kinds of their own next to the first six.
 - **Quiz:** a dare, then questions with three answers and a 3 second countdown. A second AI solves every question blind with Wikipedia open; when it does not find the same answer, the question is thrown away. The last question stays open, so people write their guess. Its answer stands on the page of the video: post it a day later as a pinned comment. A quiz is always a Short, and no question is asked twice on your channel.
 - **This vs That:** two things against each other, with a race of the real numbers. Six different stagings.
 
+## Cartoon stories
+Pick **Cartoon Story** or one of the cartoon presets (Jungle Kahani, Raja aur Chatur Mantri, Ghar Ghar ki Comedy, Funny Bhoot, Dil Chhu Lene Wali, Bolti Cheezein, Cartoon Suspense). People, animals, things and ghosts act, talk with moving lips and feel, on thirty painted places and in five drawing styles. The studio draws them itself, so a Short needs one Antigravity request and no picture limit.
+- **Cartoon** (the box under the topics): drawing style, kind of story, whether the characters speak themselves or one storyteller tells it, the lesson, and your own characters.
+- In parts: open **Series**, choose Cartoon Story or a preset. The characters stay the same through all parts.
+- Your own script works too: write the names in front of the lines or simply tell the story.
+
+## My styles: new kinds of video without a programmer
+Open **My styles**. Everything here belongs to you, needs no Claude, and stays through every update.
+- **Presets:** write one sentence ("Gujarati gaam na be kaka ni comedy") and press **Make preset**. The studio writes the recipe: how it is told, sixteen topics, style, music. Change what you like and save. It appears on the start page, in Series, and under **Kinds of video** in My channel, so the daily mode can use it. New topics are found when the list runs low.
+- **Characters:** put together a person, an animal, a thing or a ghost, watch it move, give it a habit and a voice. Tick it in any cartoon.
+- **Colours:** background, strong colour, letters. Choose the theme under Customize or inside a preset. Colours that could not be read are corrected.
+- **New animation:** describe it; Antigravity programs it in a copy of the app, tests it and shows it. It goes in only when you say so.
+- **Save mine as a file** and **Import a file** carry all of it to another PC.
+
 ## A series in parts
 Home > **Series**: write one big subject, choose the kind and 3 to 6 parts, press **Plan the parts**. You can change every part before it is made. Each part is a full story of its own; its last sentence asks the question of the next part, and the last card says to subscribe for it. The title says "Part 1", "Part 2" ...
 Press **Make part 1**, or tick **Auto mode makes one part a day**. With the extra permission (see My channel) the parts also go into one playlist.
@@ -122,7 +136,8 @@ Wrong sentences are recorded again, wrong scenes are replaced, and the video is 
 ## Voice
 Two narrators, both free. You choose under **Voice** when you make a video, and for the daily videos under **My channel > Narrator**: Google only (waits when the daily limit is used up), Google first and then this PC, or always this PC. One film is always read by one voice.
 - **Google Gemini:** the most expressive one. It needs your free Gemini key (Settings) and has a daily limit.
-- **This PC (Supertonic 3):** ten people, men and women, without a key, a limit or the internet. Hindi, Hinglish and English; Gujarati has a Hindi accent. Downloaded once in Settings (about 400 MB, into `_repos/voices`). Its licence (OpenRAIL-M) allows commercial use and wants viewers to know that the voice is made by a machine; the description of the video says so.
+- **This PC, dramatic (VoxCPM2):** seven storytellers with real feeling (a gravelly man, an epic one, a thriller one, a warm one, a young one, an emotional woman, a lively woman) and nine character voices for cartoons (boy, girl, grandfather, grandmother, beast, small animal, villain, sarcastic woman, funny uncle). Free, without a key, a limit or the internet, licence Apache 2.0. Hindi, Hinglish and English; Gujarati with a Hindi accent. Needs a graphics card with 6 GB; while a game uses it the simple voices read. Download it once in Settings: 3.6 GB, about 2.7 GB stay in `_repos/voices`. No voice imitates a real person: the model invented all of them.
+- **This PC, simple (Supertonic 3):** ten people, men and women, without a key, a limit or the internet. Hindi, Hinglish and English; Gujarati has a Hindi accent. Downloaded once in Settings (about 400 MB, into `_repos/voices`). Its licence (OpenRAIL-M) allows commercial use and wants viewers to know that the voice is made by a machine; the description of the video says so.
 - A video that waits for Google has the button **Make it now with the voice of this PC**.
 
 How Google's voice is used:
@@ -238,7 +253,7 @@ The **Channel kit** at the bottom of the page suggests names (and looks up which
 - Views in the Shorts feed do not count as watched hours. That is why one long film a day is in the plan; films of 8 minutes or more can also carry ads in the middle.
 - People at YouTube then look at the whole channel. Channels with repetitive or template-like videos are refused; using AI is allowed. So watch the videos, choose good topics and correct what is wrong: "Ask me first" is the better mode for this.
 - **Instagram** has no fixed share for everybody; most accounts earn with brand deals and links.
-- Photos come only under licences that allow earning (public domain, CC0, CC BY, CC BY-SA, GODL-India). The names those licences ask for are added to every upload as one short line; leave it there.
+- Photos come only under licences that allow earning (public domain, CC0, CC BY, CC BY-SA, GODL-India). The names those licences ask for stand small in the last picture of the film, not in the description.
 - Instagram uploads carry the AI label, because Meta requires it for realistic AI voices.
 - Facts in AI scripts can be wrong. Look at the video before you say yes.
 

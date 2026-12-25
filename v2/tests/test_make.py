@@ -1,0 +1,104 @@
+"""Cartoons, and everything the user makes without a programmer: presets, characters, themes, and the voices of this PC."""
+import json, re, sys, tempfile, unittest
+from pathlib import Path
+from unittest import mock
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from vstudio import auto, home_voice, llm, looks, paths, pipeline, presets, publish, render, story, themes, toon, trending, vox, voice, voice_gemini as g
+
+vox.ready = lambda: False
+CAST = [{'id': 'kaka', 'name': 'Kaka', 'kind': 'human', 'age': 'old', 'gender': 'male'}, {'id': 'gadhedo', 'name': 'Gadhedo', 'kind': 'donkey'}]
+
+
+class Own(unittest.TestCase):
+    def setUp(self):
+        self.t = tempfile.TemporaryDirectory(); d = Path(self.t.name); (d / 'data').mkdir()
+        self.p = [mock.patch.object(presets, 'FILE', d / 'data/presets.json'), mock.patch.object(presets, 'USED', d / 'data/preset_ideas.json'), mock.patch.object(themes, 'FILE', d / 'data/themes.json'), mock.patch.object(toon, 'FILE', d / 'data/characters.json'), mock.patch.object(paths, 'OUTPUT', d / 'out')]
+        (d / 'out').mkdir(); [x.start() for x in self.p]
+
+    def tearDown(self):
+        [x.stop() for x in self.p]; self.t.cleanup()
+
+    def test_a_preset_shapes_the_video(self):
+        p = presets.keep({'name': 'Mari Comedy', 'base': 'cartoon', 'how': 'Two uncles quarrel about a phone. ' * 3, 'ideas': ['The phone rings in the well', 'The goat eats the charger'], 'length': 60, 'language': 'gu', 'toon': {'art': 'comic', 'tone': 'funny', 'told': 'narrator'}, 'opts': {'music': 'playful', 'nonsense': 'x'}})
+        r = presets.apply({'preset': p['id'], 'idea': 'x', 'toon': {'art': 'soft'}}); self.assertEqual((r['format'], r['toon']['art'], r['toon']['tone'], r['opts']['music']), ('cartoon', 'soft', 'funny', 'playful')); self.assertIn('Two uncles', presets.brief(r)); self.assertNotIn('nonsense', r['opts'])
+        q = pipeline.new({**r, 'language': 'gu', 'length': 30}); d = json.loads((q / 'request.json').read_text(encoding='utf-8')); self.assertEqual((d['format'], d['toon']['told'], d['preset']['name']), ('cartoon', 'narrator', 'Mari Comedy'))
+        presets.forget(p['id']); self.assertIsNone(presets.get(p['id'])); self.assertIn('Two uncles', presets.brief(d))          # the video keeps its recipe
+
+    def test_presets_travel_and_built_ones_stay(self):
+        n = len(presets.all_()); presets.keep({'name': 'A', 'base': 'money', 'how': 'x' * 60, 'ideas': ['How salt became money']}); toon.keep({'name': 'Kaka', 'kind': 'human'}); themes.keep({'name': 'Neem', 'bg': '#1f3d2b', 'accent': '#ff9f2e'}); box = json.dumps(presets.export())
+        for x in [*presets.all_()]:
+            presets.forget(x['id'])
+        self.assertEqual(len(presets.all_()), n); toon.forget(toon.mine()[0]['id']); self.assertGreaterEqual(presets.bring(box), 2); self.assertEqual(len(presets.all_()), n + 1); self.assertEqual(len(toon.mine()), 1)
+        for bad in ('', '[]', '{"presets": [{"name": 5}]}', 'x'):
+            with self.assertRaises(ValueError):
+                presets.bring(bad)
+
+    def test_ideas_of_a_preset(self):
+        self.enterContext(mock.patch.object(llm, 'complete_json', side_effect=llm.LLMError('no'))); i = presets.ideas('jungle'); self.assertEqual(len(i['ideas']), 8); self.assertTrue(all(x['preset'] == 'jungle' for x in i['ideas'])); self.assertNotEqual(presets.ideas('jungle', more=True)['ideas'][:3], i['ideas'][:3]); self.assertTrue(presets.take('jungle'))
+        self.assertEqual(presets.ideas('gone'), {'ideas': [], 'low': False})
+
+    def test_a_theme_can_always_be_read(self):
+        for bg, ink, acc in (('#ffffff', '#ffffff', '#ffff00'), ('#000000', '#111111', '#000033'), ('#808080', '#808080', '#808080')):
+            t = themes.look(themes.clean({'name': 'x', 'bg': bg, 'ink': ink, 'accent': acc})); lum = lambda c: sum(k * int(c[i:i + 2], 16) for k, i in ((.3, 1), (.59, 3), (.11, 5))) / 255
+            self.assertGreater(abs(lum(t['ink']) - lum(t['th']['in'])), .3, (bg, ink))
+        k = themes.keep({'name': 'Mine', 'bg': '#1f3d2b', 'accent': '#ff9f2e'}); self.assertTrue([x for x in looks.looks() if k['id'] in x])
+
+    def test_the_daily_mode_can_use_presets(self):
+        self.assertNotIn('cartoon', trending.formats.TRUE)
+        with mock.patch.object(auto, 'SETTINGS', Path(self.t.name) / 'data/auto.json'):
+            s = auto.save({'formats': ['my:jungle', 'history', 'my:nothing', 'bad']}); self.assertIn('my:jungle', auto.settings()['formats']); self.assertNotIn('bad', auto.settings()['formats'])
+
+
+class Cartoon(unittest.TestCase):
+    JS = (paths.ENGINE / 'kit' / 'toon.js').read_text(encoding='utf-8')
+
+    def test_everything_offered_can_be_drawn(self):
+        for name, words in (('kinds', toon.kinds()), ('places', toon.PLACES), ('acts', toon.ACTS), ('moods', toon.MOODS), ('props', toon.PROPS), ('sets', toon.SETS), ('fx', toon.FX), ('arts', toon.ARTS), *toon.LOOK.items()):
+            self.assertEqual([w for w in words if w not in ('human', 'male', 'normal') and not re.search(rf'\b{re.escape(w)}\b', self.JS)], [], name)
+
+    def test_nonsense_becomes_a_scene(self):
+        sc, bad = toon.scene({'place': 'moon base', 'camera': 'x', 'who': [{'id': 'kaka', 'act': 'fly', 'mood': 'zzz'}, {'id': 'nobody'}], 'fx': 'x'}, CAST); self.assertEqual([w['id'] for w in sc['who']], ['kaka']); self.assertIn(sc['who'][0]['act'], toon.ACTS); self.assertIn(sc['place'], toon.PLACES); self.assertNotIn('fx', sc)
+
+    def shots(self, n=12):
+        return [{'id': f's{i:02}', 'line': f'line {i}', 'transition': 'cut', 'scene': toon.scene({'place': 'home', 'camera': 'close', 'boom': 'ARRE', 'speaker': 'kaka', 'who': [{'id': 'kaka', 'act': 'talk'}, *([{'id': 'gadhedo', 'act': 'laugh'}] if i % 3 else [])]}, CAST)[0]} for i in range(n)]
+
+    def test_the_camera_never_stays(self):
+        L = toon.film(self.shots()); c = [s['scene']['camera'] for s in L]; self.assertNotIn(c[0], ('close', 'extreme', 'medium')); self.assertNotIn('boom', L[0]['scene']); self.assertFalse(any(c[i] == c[i + 1] == c[i + 2] == c[i + 3] for i in range(len(c) - 3))); self.assertFalse(any(a['scene'] == b['scene'] for a, b in zip(L, L[1:])))
+
+    def test_typed_lines_get_a_picture_even_without_the_ai(self):
+        sb = {'title': 'T', 'format': 'cartoon', 'language': 'hinglish', 'toon': {'art': 'bold', 'cast': CAST}, 'shots': self.shots(5)}
+        for s in sb['shots']:
+            s['speech'] = 'एक'
+        sb['shots'][2].update(line='Kaka so gaye', fresh='new', scene={'type': 'toon', 'who': []}); sb['shots'][2].pop('speech')
+        with mock.patch.object(llm, 'complete_json', side_effect=llm.LLMError('quota')):
+            story.complete(sb)
+        s = sb['shots'][2]; self.assertTrue(s['scene']['who']); self.assertNotIn('fresh', s); self.assertEqual(s['line'], 'Kaka so gaye')
+        sb['shots'][2].update(fresh='new', scene={'type': 'toon', 'who': []}); say = {'shots': [{'n': 3, 'speech': 'काका सो गए', 'place': 'bedroom', 'who': [{'id': 'kaka', 'act': 'sleep', 'mood': 'tired'}]}]}
+        with mock.patch.object(llm, 'complete_json', lambda p, ok, **k: ok(say)):
+            story.complete(sb)
+        self.assertEqual((sb['shots'][2]['scene']['place'], sb['shots'][2]['speech']), ('bedroom', 'काका सो गए'))
+
+    def test_every_character_has_a_voice_of_its_own(self):
+        P = vox.cast([*CAST, {'id': 'ben', 'kind': 'human', 'gender': 'female'}, {'id': 'dikri', 'kind': 'human', 'age': 'kid', 'gender': 'female'}], 'Algieba'); self.assertEqual(len(set(P.values())), 4); self.assertTrue(all(vox.who(v) == v for v in P.values())); self.assertTrue(all((vox.REFS / f'{v}.mp3').exists() for v in P.values()))
+        sb = {'toon': {'art': 'bold', 'cast': CAST}, 'art': {}, 'shots': self.shots(3)}
+        with mock.patch.object(vox, 'ready', lambda: True):
+            self.assertEqual(len(voice.roles(None, sb, 'gemini:auto')), 3); self.assertEqual(voice.roles(None, sb, 'gemini:Charon'), {}); self.assertEqual(voice.roles(None, {**sb, 'toon': {**sb['toon'], 'told': 'narrator'}}, 'gemini:auto'), {})
+        self.assertEqual(voice.roles(None, sb, 'gemini:auto'), {})
+
+
+class Voices(unittest.TestCase):
+    def order(self, spare, drama, simple=True):
+        with mock.patch.object(vox, 'usable', lambda: drama), mock.patch.object(home_voice, 'ready', lambda: simple):
+            g.allow_spare(spare)
+            try:
+                return g.readers()
+            finally:
+                g.allow_spare(None)
+
+    def test_who_reads(self):
+        self.assertEqual(self.order('only', True), [g.DRAMA, g.HOME]); self.assertEqual(self.order('only', False), [g.HOME]); self.assertEqual(self.order('plain', True), [g.HOME]); self.assertEqual(self.order('play', True)[0], g.DRAMA); self.assertNotIn(g.DRAMA, self.order('play', False))
+        L = self.order(True, True); self.assertLess(L.index(g.DRAMA), L.index(g.HOME)); self.assertNotIn(L[0], g.AT_HOME)
+
+
+if __name__ == '__main__':
+    unittest.main()

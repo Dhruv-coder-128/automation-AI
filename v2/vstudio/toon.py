@@ -1,0 +1,490 @@
+"""Cartoon stories. The AI writes only words: who plays, what is said, and for every shot the stage, what each character does and feels, and the camera.
+Drawing, acting and lip movement are engine/kit/toon.js on this PC, so a cartoon costs one request (a long film: one plan and a few chapters) and no picture
+quota. The user can bring own characters and choose the art, the tone and the lesson; in a series the characters of part 1 come back unchanged."""
+import json, re
+from concurrent.futures import ThreadPoolExecutor
+from . import llm, paths, schema, script
+from .director import LANGS
+from .util import log, read_json, sha, write_json
+
+ARTS = {'bold': 'Bold cartoon (thick outlines)', 'comic': 'Comic book (dots)', 'soft': 'Picture book (soft, no lines)', 'paper': 'Paper cut-out', 'sketch': 'Pencil sketch'}
+TONES = {
+    'funny': ('Comedy', 'A comedy of everyday Indian life: one small wish or lie that grows into a bigger and bigger mess. Running gag, comic misunderstanding, the punchline turns the first line upside down. Funny because it is true, never because somebody is mocked.'),
+    'moral': ('Moral story', 'A fable like the Panchatantra: clear wish, clever obstacle, a choice, the price of that choice. The lesson is SHOWN by what happens and said in one short, surprising sentence at the end, never preached.'),
+    'wit': ('Clever minister', 'A riddle or an unfair order in front of everybody, in the spirit of Birbal and Tenali Rama but with your own characters. The clever one answers with a trick that makes the whole court laugh; the viewer should try to solve it first.'),
+    'spooky': ('Spooky comedy', 'A ghost story told with a smile: quiet beginning, one strange detail after another, a real shiver, and a twist that explains everything or makes it funny. No blood, no gore.'),
+    'heart': ('Emotional', 'A small, quiet story about family, friendship or kindness that brings a tear: one object or habit from the beginning comes back at the end and means something else now.'),
+    'adventure': ('Adventure', 'A quest: a goal, a way full of dangers, a helper nobody took seriously, a moment when all is lost, a brave idea.'),
+    'suspense': ('Suspense', 'A mystery in a small world: something is gone or somebody lies. Every shot gives one clue, the viewer suspects the wrong one, the last clue changes everything.'),
+}
+PEOPLE = ('human',)
+ANIMALS = ('lion', 'tiger', 'cat', 'dog', 'fox', 'rabbit', 'monkey', 'mouse', 'elephant', 'cow', 'donkey', 'bear', 'crow', 'parrot', 'owl', 'frog', 'crocodile', 'snake')
+THINGS = ('mango', 'tomato', 'potato', 'onion', 'chilli', 'banana', 'egg', 'apple', 'phone', 'book', 'money', 'cloud', 'pot', 'brain', 'tooth')
+ODD = ('ghost', 'robot', 'alien', 'skeleton')
+LOOK = {'age': ('kid', 'adult', 'old'), 'gender': ('male', 'female'), 'build': ('normal', 'thin', 'big'), 'skin': ('fair', 'light', 'medium', 'brown', 'dark'), 'hair': ('short', 'spiky', 'curly', 'long', 'braid', 'ponytail', 'bun', 'bob', 'veil', 'bald'),
+        'haircolor': ('black', 'brown', 'grey', 'white', 'red', 'blond'), 'beard': ('none', 'short', 'long'), 'moustache': ('none', 'small', 'big'), 'outfit': ('shirt', 'tshirt', 'hoodie', 'kurta', 'dhoti', 'saree', 'dress', 'school', 'suit', 'coat', 'uniform', 'robe', 'armor', 'vest'),
+        'hat': ('none', 'turban', 'crown', 'cap', 'police', 'topi', 'helmet', 'straw'), 'face': ('round', 'long', 'wide', 'square')}
+FLAGS = ('glasses', 'scarf', 'tilak')
+PLACES = ('home', 'kitchen', 'bedroom', 'school', 'office', 'shop', 'hospital', 'palace', 'jail', 'lab', 'street', 'village', 'market', 'forest', 'farm', 'river', 'beach', 'mountain', 'desert', 'city', 'road', 'temple', 'fort', 'graveyard', 'cave', 'space', 'rooftop', 'playground', 'station', 'snow')
+TIMES = ('day', 'morning', 'evening', 'night', 'rain')
+ACTS = ('stand', 'talk', 'explain', 'point', 'up', 'wave', 'cheer', 'think', 'hips', 'cross', 'walk', 'run', 'sneak', 'jump', 'dance', 'sit', 'kneel', 'sleep', 'fall', 'cry', 'facepalm', 'shiver', 'back', 'give', 'hold', 'push', 'fight', 'bow', 'dig')
+MOODS = ('neutral', 'happy', 'laugh', 'proud', 'sad', 'cry', 'angry', 'evil', 'shock', 'scared', 'think', 'confused', 'smug', 'love', 'sleepy', 'tired')
+PROPS = ('stick', 'book', 'phone', 'bag', 'cash', 'letter', 'key', 'flower', 'sword', 'lamp', 'cup', 'food', 'gem', 'umbrella', 'laptop', 'magnifier', 'box', 'gift', 'flag', 'pot')
+SETS = ('table', 'chest', 'fire', 'tree', 'bed', 'door', 'car', 'auto', 'well', 'chair', 'rock', 'cart', 'boat', 'tv')
+FX = ('speed', 'burst', 'rays', 'gloom', 'hearts', 'stars', 'sparkle', 'question', 'alarm', 'anger', 'zzz', 'music', 'money', 'confetti', 'dust', 'flash')
+CAMS = ('wide', 'full', 'two', 'medium', 'close', 'extreme')
+SOUND = {'burst': 'impact', 'dust': 'impact', 'alarm': 'impact', 'flash': 'boom', 'gloom': 'heartbeat', 'speed': 'whoosh', 'sparkle': 'ding', 'money': 'ding', 'confetti': 'ding'}
+LIKE = {'jungle': 'forest', 'house': 'home', 'room': 'home', 'living room': 'home', 'classroom': 'school', 'field': 'farm', 'garden': 'playground', 'park': 'playground', 'court': 'palace', 'throne': 'palace', 'castle': 'fort', 'sea': 'beach', 'lake': 'river', 'pond': 'river', 'town': 'street', 'bazaar': 'market', 'moon': 'space', 'roof': 'rooftop', 'laboratory': 'lab', 'prison': 'jail', 'clinic': 'hospital', 'cemetery': 'graveyard', 'hill': 'mountain', 'highway': 'road', 'train station': 'station'}
+SAME = {'tears': 'cry', 'surprised': 'shock', 'shocked': 'shock', 'afraid': 'scared', 'fear': 'scared', 'nervous': 'scared', 'joy': 'happy', 'excited': 'laugh', 'worried': 'sad', 'curious': 'think', 'thinking': 'think', 'greedy': 'evil', 'sly': 'smug', 'angry': 'angry', 'furious': 'angry', 'calm': 'neutral', 'crying': 'cry', 'laughing': 'laugh'}
+FILE = paths.DATA / 'characters.json'                 # the user's own cast
+MOST = {False: 4, True: 6}                            # characters in one story
+
+
+# ---------------------------------------------------------------- characters
+def kinds():
+    return (*PEOPLE, *ANIMALS, *THINGS, *ODD)
+
+
+def character(c):
+    """whatever the AI or the page says about a character -> only what the pencil understands."""
+    c = c if isinstance(c, dict) else {}; name = schema.clean(c.get('name') or c.get('id'), 30); kind = str(c.get('kind') or 'human').lower().strip()
+    out = {'id': re.sub(r'[^a-z0-9]+', '_', str(c.get('id') or name).lower()).strip('_')[:20] or 'x' + sha(name)[:5], 'name': name, 'kind': kind if kind in kinds() else 'human'}
+    for k, L in LOOK.items():
+        if str(c.get(k) or '').lower() in L and str(c[k]).lower() not in ('none', 'normal'):
+            out[k] = str(c[k]).lower()
+    for k in ('color', 'color2', 'accent', 'legs'):
+        if re.fullmatch(r'#[0-9a-fA-F]{6}', str(c.get(k) or '')):
+            out[k] = c[k]
+    out.update({k: True for k in FLAGS if c.get(k) is True}); nature = schema.clean(c.get('nature') or c.get('role'), 120)
+    if nature:
+        out['nature'] = nature
+    if c.get('voice'):
+        out['voice'] = schema.clean(c['voice'], 24)
+    return out
+
+
+def mine():
+    return read_json(FILE, [])
+
+
+def keep(c):
+    """saves one of the user's characters (same id: replaced)."""
+    c = character(c)
+    if not c['name']:
+        raise ValueError('give the character a name')
+    L = [x for x in mine() if x['id'] != c['id']]; write_json(FILE, [c, *L][:60]); return c
+
+
+def forget(cid):
+    write_json(FILE, [x for x in mine() if x['id'] != cid])
+
+
+def wishes(raw):
+    """the choices of the page for one cartoon."""
+    raw = raw if isinstance(raw, dict) else {}; out = {}
+    if raw.get('art') in ARTS:
+        out['art'] = raw['art']
+    if raw.get('tone') in TONES:
+        out['tone'] = raw['tone']
+    if raw.get('told') in ('talk', 'narrator'):
+        out['told'] = raw['told']
+    if schema.clean(raw.get('lesson'), 160):
+        out['lesson'] = schema.clean(raw['lesson'], 160)
+    cast = [character(c) for c in raw.get('cast') or [] if isinstance(c, dict) and (c.get('name') or c.get('id'))][:6]
+    if cast:
+        out['cast'] = list({c['id']: c for c in cast}.values())
+    return out
+
+
+def options():
+    """everything the page offers."""
+    from . import vox
+    return {'arts': ARTS, 'tones': {k: v[0] for k, v in TONES.items()}, 'people': PEOPLE, 'animals': ANIMALS, 'things': THINGS, 'odd': ODD, 'look': LOOK, 'flags': FLAGS, 'mine': mine(), 'voices': {**{k: v[0] for k, v in vox.PEOPLE.items()}, **{k: v[0].upper() + v[1:] for k, v in ((k, re.sub(r'^an? ', '', v)) for k, v in vox.ROLES.items())}}}
+
+
+def earlier(req):
+    """the characters of the part before, so that a series keeps its faces."""
+    from . import series
+    r = req.get('series') or {}
+    if not r or r.get('part', 1) < 2:
+        return None
+    s = next((x for x in series.all_() if x['id'] == r.get('id')), None); t = None
+    for q in reversed((s or {}).get('parts', [])[:r['part'] - 1]):
+        t = t or read_json(paths.OUTPUT / (series.version(q) or '-') / 'storyboard.json', {}).get('toon')
+    return t
+
+
+# ---------------------------------------------------------------- one shot
+def _pick(x, L, d=None, near=None):
+    x = str(x or '').lower().strip(); x = (near or {}).get(x, x); return x if x in L else next((v for v in L if x and (x.startswith(v) or v.startswith(x) and len(x) > 3)), d)
+
+
+def scene(sc, cast=None):
+    """the picture of one shot, only with things that exist -> (scene, what was wrong)."""
+    sc = sc if isinstance(sc, dict) else {}; ids = {c['id']: c['id'] for c in cast or []} | {c['name'].lower(): c['id'] for c in cast or []}; who, bad = [], []
+    for w in sc.get('who') or []:
+        w = {'id': w} if isinstance(w, str) else w
+        if not isinstance(w, dict):
+            continue
+        i = str(w.get('id') or '').lower().strip(); i = ids.get(i, ids.get(i.replace(' ', '_'))) if cast is not None else i
+        if not i or i in [x['id'] for x in who]:
+            if not i:
+                bad.append(f'unknown character "{w.get("id")}"')
+            continue
+        x = {'id': i, 'act': _pick(w.get('act'), ACTS, 'stand'), 'mood': _pick(w.get('mood'), MOODS, 'neutral', SAME)}
+        for k, L, n in (('then', ACTS, None), ('feel', MOODS, SAME), ('prop', PROPS, None), ('enter', ('left', 'right', 'top', 'pop'), None), ('face', ('left', 'right'), None), ('look', ('camera',), None)):
+            if v := _pick(w.get(k), L, None, n):
+                x[k] = v
+        who.append(x)
+    out = {'type': 'toon', 'place': _pick(sc.get('place'), PLACES, 'street', LIKE), 'time': _pick(sc.get('time'), TIMES, 'day'), 'who': who[:4], 'camera': _pick(sc.get('camera'), CAMS, 'two')}; sp = str(sc.get('speaker') or '').lower().strip(); sp = ids.get(sp, ids.get(sp.replace(' ', '_'), '')) if cast is not None else sp
+    if sp in [w['id'] for w in who]:
+        out['speaker'] = sp
+    for k, L in (('fx', FX), ('set', SETS), ('move', ('push', 'pull', 'pan', 'rise', 'drift'))):
+        if v := _pick(sc.get(k), L):
+            out[k] = v
+    if schema.clean(sc.get('boom'), 16):
+        out['boom'] = schema.clean(sc['boom'], 16).upper()
+    if isinstance(sc.get('cut'), (int, float)):
+        out['cut'] = min(.8, max(.2, float(sc['cut'])))
+    return out, bad
+
+
+def is_toon(s):
+    return (s.get('scene') or {}).get('type') == 'toon'
+
+
+def film(shots):
+    """the rules of a cutter: whoever comes for the first time enters, the camera never stays the same for long, no picture comes twice in a row."""
+    inside, light = {'home', 'kitchen', 'bedroom', 'school', 'office', 'shop', 'hospital', 'palace', 'jail', 'lab', 'cave'}, None
+    for s in shots:                                      # rain stays outside: a room keeps the light it had, and the bed of a bedroom is there already
+        sc = s['scene']
+        if sc['place'] in inside:
+            if sc['time'] == 'rain':
+                sc['time'] = light or 'night'
+            light = sc['time']
+        if (sc['place'], sc.get('set')) in (('bedroom', 'bed'), ('home', 'sofa'), ('kitchen', 'stove')):
+            sc.pop('set')
+    seen, last, run, sides = set(), None, 0, ['left', 'right', 'pop']
+    for i, s in enumerate(shots):
+        sc = s['scene']; n = len(sc['who']); new = [w for w in sc['who'] if w['id'] not in seen]
+        for j, w in enumerate(sc['who']):
+            if w['id'] not in seen and i and 'enter' not in w and (len(new) < n or n < 2):
+                w['enter'] = 'right' if j >= n / 2 and n > 1 else sides[len(seen) % 3]
+            if w['id'] in seen and w.get('enter') == 'pop':
+                w.pop('enter')
+            seen.add(w['id'])
+        if n > 2 and sc['camera'] in ('close', 'extreme', 'medium') and not sc.get('speaker'):
+            sc['camera'] = 'full'
+        run = run + 1 if last and sc['camera'] == last['camera'] and sc['place'] == last['place'] else 0
+        if run >= (1 if n < 2 else 2) or last and all(sc.get(k) == last.get(k) for k in ('camera', 'place', 'who')):
+            order = ('medium', 'close', 'two', 'full') if n < 3 else ('full', 'two', 'wide'); sc['camera'] = next(c for c in order[i % 2:] + order[:i % 2] if c != sc['camera']); run = 0
+        if not i:                                       # the headline stands over the first picture: no second word there, and room above the heads
+            sc.pop('boom', None); sc['camera'] = 'full' if sc['camera'] not in ('two', 'wide') or n < 2 else sc['camera']
+        if last and sc.get('fx') and sc.get('fx') == last.get('fx'):
+            sc.pop('fx')
+        s['sfx'] = [{'name': SOUND[sc['fx']], 'at': .1}] if sc.get('fx') in SOUND else [{'name': 'footsteps', 'at': .1}] if any(w['act'] in ('run', 'sneak') for w in sc['who']) else []
+        s['transition'] = 'cut' if not last or last['place'] == sc['place'] and last['time'] == sc['time'] else s.get('transition') if s.get('transition') not in (None, 'cut') else ('whip', 'zoom')[i % 2]; last = sc
+    return shots
+
+
+def again(s):
+    """another camera for the same shot (the button "Other animation")."""
+    sc = s['scene']; order = [c for c in CAMS if len(sc.get('who') or []) < 3 or c not in ('close', 'extreme')]; k = order.index(sc['camera']) if sc.get('camera') in order else 0; moves = ('push', 'pan', 'rise', 'drift', 'pull')
+    sc['camera'] = order[(k + 1) % len(order)]; sc['move'] = moves[(moves.index(sc['move']) + 1 if sc.get('move') in moves else 0) % 5]; return f'{sc["camera"]} {sc["move"]}'
+
+
+# ---------------------------------------------------------------- the writer
+def tools():
+    """what the stage can show, for every prompt."""
+    return f'''THE STAGE (use only these words)
+place: {' '.join(PLACES)}
+time: {' '.join(TIMES)}
+act: {' '.join(ACTS)}
+mood: {' '.join(MOODS)}
+prop (in the hand): {' '.join(PROPS)}
+set (stands beside them): {' '.join(SETS)}
+fx: {' '.join(FX)}
+camera: wide full two medium close extreme'''
+
+
+def body_words():
+    return f'''kind: human | {' '.join(ANIMALS)} | {' '.join(THINGS)} | {' '.join(ODD)}
+{chr(10).join(f'{k}: {" ".join(L)}' for k, L in LOOK.items())}
+glasses, scarf, tilak: true or left out. color (main garment), accent, legs: "#rrggbb", strong clear colours that differ from character to character, no pink, no purple. Animals may wear an outfit, things wear none.'''
+
+
+def cast_rule(req, given):
+    if given:
+        return 'THE CHARACTERS ARE FIXED, use exactly these ids, names and natures and write them into "cast" unchanged:\n' + json.dumps([{k: c[k] for k in ('id', 'name', 'kind', 'age', 'gender', 'nature') if c.get(k)} for c in given], ensure_ascii=False) + ('\nYou may add at most one small side character, described in full with the words below.\n' + body_words() if len(given) < 3 else '')
+    return f'''CAST: 2 to {MOST[bool(req.get('wide'))] - 1} characters that are loved or hated at first sight, each with ONE strong habit that causes the story. Very different from each other in kind, size, colour and voice. Invented names that Indians find funny or warm; never a real person, never a known cartoon character, no gods.
+{body_words()}'''
+
+
+def shot_rule(req, nat):
+    talk = (req.get('toon') or {}).get('told') != 'narrator'
+    return f'''EVERY SHOT
+- "line": 4 to 13 words, spoken aloud. {"Mostly what one character SAYS, in the first person, short and lively like real talk; the storyteller speaks only where time or place jumps or a thought is needed (about every fourth line). One line belongs to ONE voice: never 'he said', never two speakers in one line." if talk else "The storyteller tells everything, warm and lively; what somebody says is quoted inside his sentence."}
+{f'- "speech": the same sentence, word for word, in {nat[1]} letters (English words stay in English letters, numbers as spoken words).' if nat else ''}
+- "speaker": the id of the character who says this line; "" for the storyteller. The speaker is in "who".
+- "who": 1 to 3 characters who are in the picture, from left to right, each with "act" and "mood" that SHOW the line even without sound. "then" and "feel": what he does and feels in the second half of the shot, whenever something turns; use them in most shots. "prop" when he holds something the story needs.
+- "place" and "time": change the stage often enough, at least {3 if req['length'] < 80 else 5} different places in the story if it allows that, but the same place always at the same time of day within one scene.
+- "camera": near for feelings (close, extreme for the shock), wide for a new place, never the same three times.
+- "fx": only where it hits, at most every third shot. "set" when a thing is part of the story. "boom": one comic word of at most 9 letters drawn large (DHADAM!, KYA?!, ARRE!) in at most every fifth shot, in the letters of the line.'''
+
+
+def head(req, fmt, given, lang):
+    from . import story
+    t = req.get('toon') or {}; tone = t.get('tone')
+    return f'''You write and direct cartoon Shorts that Indians of every age send to their family. Write ONE original cartoon in {LANGS[lang][0]}.
+STORY IDEA: {req['idea']}
+TONE: {TONES[tone][1] if tone else 'Choose what fits the idea best: comedy, fable, clever riddle, spooky comedy, emotional, adventure or suspense, and stay with it.'}
+{f"WHAT IT LEAVES BEHIND: {t['lesson']}{chr(10)}" if t.get('lesson') else ''}{story.extra(req, fmt)}{story.manners(req) if hasattr(story, 'manners') else ''}
+{story.DECENT} Never make fun of religion, caste, skin colour, body or disability; nobody is beaten for a laugh. Suitable for children, funny for adults.
+
+HOW IT HOLDS PEOPLE
+- Shot 1 is the strangest, funniest or most dangerous moment, in the middle of the action, at most 10 words. No "ek baar ki baat hai", no greeting, no introduction of the characters.
+- Every shot is caused by the one before (because of that, but then) and makes the problem bigger. A small question stays open all the time.
+- One running detail from the beginning comes back at the end with another meaning.
+- A real twist at about three quarters, prepared fairly, that nobody expects. The last line is the shortest and strongest; it makes people laugh, swallow, or watch again from the beginning.
+- Natural spoken language with rhythm: very short lines beside longer ones. Concrete things, no empty words.'''
+
+
+def meta_rule(lang):
+    from . import story
+    return f'"title": "short title", {story.TITLE}, "description": "2 short sentences that make people curious, nothing given away", {story.FOUND}, "music": "playful | mystery | tense | cinematic | epic | lofi", {story.THUMB}'
+
+
+SHOT = '{"line": "...", %s"speaker": "id or empty", "place": "...", "time": "...", "camera": "...", "who": [{"id": "...", "act": "...", "mood": "...", "then": "...", "feel": "...", "prop": ""}], "fx": "", "set": "", "boom": ""}'
+BODY = '{"id": "short_latin_id", "name": "name in the language", "nature": "his one strong habit, 4 to 10 words", "kind": "...", "age": "...", "gender": "...", "build": "...", "skin": "...", "hair": "...", "haircolor": "...", "beard": "...", "moustache": "...", "outfit": "...", "hat": "...", "color": "#rrggbb", "accent": "#rrggbb", "legs": "#rrggbb"}'
+
+
+def read_shots(raw, cast, lang, nat, lo=0, hi=0, strict=True):
+    """the shots of a reply, cleaned; ValueError with what has to be repaired."""
+    from . import story
+    out, bad = [], []
+    for i, r in enumerate(raw if isinstance(raw, list) else []):
+        if not isinstance(r, dict) or not schema.clean(r.get('line'), 300):
+            continue
+        line = schema.clean(re.sub(r'[*#\[\]]', '', str(r['line'])), 300); line = line if re.search(r'[.!?।…"”]$', line) else line + '.'; sc, b = scene(r, cast); s = {'line': line, 'scene': sc}
+        if nat and len(re.findall(nat[2], line)) < 3:
+            sp = schema.clean(r.get('speech'), 500); a, z = len(script.words(sp)), len(script.words(line))
+            if not re.search(nat[2], sp) or not .6 < a / max(1, z) < 1.7:
+                bad.append(f'shot {i + 1}: "speech" must be the same sentence in {nat[1]} letters')
+            else:
+                s['speech'] = sp
+        if not sc['who'] or b:
+            bad.append(f'shot {i + 1}: ' + ('; '.join(b) or '"who" is empty'))
+        if len(script.words(line)) > 20:
+            bad.append(f'shot {i + 1}: {len(script.words(line))} words, at most 13; make two shots of it')
+        out.append(s)
+    n = sum(len(script.words(s['line'])) for s in out)
+    if len(out) < 4:
+        raise ValueError('"shots" is missing or too short')
+    if lo and (n < lo * (.86 if strict else .6) or n > hi * 1.3):
+        bad.insert(0, f'the lines have {n} words together, they must have {lo} to {hi}: ' + ('add shots' if n < lo else 'take the weakest shots out'))
+    if bad and (strict or len(bad) > len(out) // 3):
+        raise ValueError('; '.join(bad[:8]))
+    return [s for s in out if s['scene']['who']]
+
+
+def read_cast(raw, given, most):
+    cast = [character(c) for c in raw if isinstance(c, dict)] if isinstance(raw, list) else []; have = {c['id'] for c in given or []}; cast = [*(given or []), *(c for c in cast if c['id'] not in have)]
+    if not cast:
+        raise ValueError('"cast" is missing')
+    return cast[:max(most, len(given or []))]
+
+
+def _patient(f):
+    """the third reply is repaired by hand instead of thrown away."""
+    n = [0]
+
+    def g(raw):
+        n[0] += 1; return f(raw, n[0] < 3)
+    return g
+
+
+def write(req, rows, mem):
+    """request -> storyboard without the cards of the channel."""
+    from . import story
+    lang = req['language']; nat = story.native(lang) if lang != 'hi' and lang != 'gu' else None; before = earlier(req); t = req.get('toon') or {}; given = t.get('cast') or (before or {}).get('cast'); lo, hi = story.target(req, 'cartoon'); sp = '"speech": "...", ' if nat else ''
+    if req.get('wide'):
+        meta, cast, shots = _long(req, given, lang, nat, lo, hi, sp)
+    else:
+        n = round((lo + hi) / 2 / 8.6); box = {}
+        ask = f'''{head(req, 'cartoon', given, lang)}
+
+LENGTH: {lo} to {hi} spoken words in all lines together, that is about {n} shots. Count them.
+{cast_rule(req, given)}
+
+{shot_rule(req, nat)}
+
+{tools()}
+{story.shown(lang)}
+Return ONLY JSON:
+{{{meta_rule(lang)},
+ "cast": [{BODY}],
+ "shots": [{SHOT % sp}]}}'''
+
+        def check(d, strict):
+            box['cast'] = read_cast(d.get('cast'), given, MOST[False]); box['shots'] = read_shots(d.get('shots'), box['cast'], lang, nat, lo, hi, strict); return d
+        log('writing the cartoon', 'plan', pct=7); meta = llm.complete_json(ask, _patient(check), fast='writer', stage='plan', repairs=2); cast, shots = box['cast'], box['shots']
+    return build(meta, cast, shots, req, rows, (before or {}).get('art'))
+
+
+def _long(req, given, lang, nat, lo, hi, sp):
+    """a film of several minutes: one plan with the cast, then its chapters side by side."""
+    from . import story
+    n = max(3, min(9, round(hi / 190))); each = (round(lo / n), round(hi / n)); box = {}
+    ask = f'''{head(req, 'cartoon', given, lang)}
+
+This is a cartoon FILM of {round(req['length'] / 60)} minutes in {n} chapters. Now write only its plan.
+{cast_rule(req, given)}
+Every chapter: a goal, a new trouble and a turn that makes people stay for the next one; every chapter happens in two or three different places and no place carries more than a quarter of the film; the best gag is not at the beginning. The twist comes in chapter {max(2, n - 1)}.
+{story.shown(lang)}
+Return ONLY JSON:
+{{{meta_rule(lang)}, "cast": [{BODY}], "chapters": [{{"title": "2 to 4 words", "happens": "60 to 90 words: what happens, step by step, with the important lines and the places", "ends": "the exact situation at its end"}}]}}'''
+
+    def plan(d, strict):
+        box['cast'] = read_cast(d.get('cast'), given, MOST[True]); C = [c for c in d.get('chapters') or [] if isinstance(c, dict) and c.get('happens')]
+        if len(C) < n:
+            raise ValueError(f'exactly {n} chapters with "title", "happens" and "ends" are needed')
+        d['chapters'] = C[:n]; return d
+    log('planning the cartoon film', 'plan', pct=5); meta = llm.complete_json(ask, _patient(plan), fast='writer', stage='plan', repairs=2); cast = box['cast']; C = meta['chapters']
+    whole = '\n'.join(f'{i + 1}. {schema.clean(c.get("title"), 60)}: {schema.clean(c["happens"], 900)} END: {schema.clean(c.get("ends"), 200)}' for i, c in enumerate(C))
+
+    def one(i):
+        q = f'''{head(req, 'cartoon', cast, lang)}
+
+THE PLAN OF THE WHOLE FILM
+{whole}
+Write now ONLY chapter {i + 1} of {n}, {each[0]} to {each[1]} spoken words, about {round(sum(each) / 2 / 8.6)} shots. {"It opens the film." if not i else "It goes on exactly where the chapter before ended, without repeating anything."} {"It ends the film: the payoff and the last strong line." if i == n - 1 else "Its last line makes people stay."}
+{cast_rule(req, cast)}
+
+{shot_rule(req, nat)}
+
+{tools()}
+Return ONLY JSON: {{"shots": [{SHOT % sp}]}}'''
+        got = {}
+
+        def check(d, strict):
+            got['s'] = read_shots(d.get('shots'), cast, lang, nat, *each, strict); return d
+        llm.complete_json(q, _patient(check), fast='writer', stage='plan', repairs=2); log(f'chapter {i + 1} of {n} is written', 'plan'); return got['s']
+    with ThreadPoolExecutor(3) as ex:
+        parts = list(ex.map(one, range(n)))
+    at, ch = 0, []
+    for c, p in zip(C, parts):
+        ch.append({'title': schema.clean(c.get('title'), 60), 'shot': at}); at += len(p)
+    meta['chapters'] = ch; return meta, cast, [s for p in parts for s in p]
+
+
+def stage(texts, meta, req, notes, rows):
+    """the user's own words, line by line unchanged, as a cartoon."""
+    from . import story
+    lang = req['language']; nat = story.native(lang) if lang != 'hi' and lang != 'gu' else None; before = earlier(req); given = (req.get('toon') or {}).get('cast') or (before or {}).get('cast'); box = {'cast': given}; out = []; size = 26; sp = '"speech": "...", ' if nat else ''
+    for a in range(0, len(texts), size):
+        part = texts[a:a + size]; ask = f'''You direct a cartoon. The words are finished and belong to the creator: never change them. Choose the characters and for every numbered line its picture.
+THE WHOLE TEXT: {' '.join(texts)[:6000]}
+{cast_rule(req, box['cast'])}
+
+FOR EVERY LINE
+- "who": 1 to 3 characters from left to right, "act" and "mood" that show this line without sound; "then" and "feel" for the second half when something turns; "prop" when needed.
+- "speaker": the id of the character whose own words this line is; "" when the storyteller speaks.
+{f'- "speech": the same sentence, word for word, in {nat[1]} letters.' if nat else ''}
+- "camera" near for feelings, wide for a new place; "fx" and "boom" (one drawn comic word) only where it hits.
+{tools()}
+LINES
+{chr(10).join(f"{i + 1}. {x}" + (f"   (the creator wants: {(notes or {})[a + i]})" if (notes or {}).get(a + i) else "") for i, x in enumerate(part))}
+Return ONLY JSON: {{"cast": [{BODY}], "shots": [{SHOT.replace('"line": "..."', '"n": 1') % sp}]}}'''
+
+        def check(d, strict):
+            cast = read_cast(d.get('cast') or box['cast'], box['cast'], 6); by = {r.get('n'): r for r in d.get('shots') or [] if isinstance(r, dict)}; miss = [i + 1 for i in range(len(part)) if i + 1 not in by]
+            if miss and (strict or len(miss) > len(part) // 3):
+                raise ValueError(f'these lines have no picture: {miss[:12]}')
+            L = []
+            for i, x in enumerate(part):
+                r = by.get(i + 1) or {'who': [cast[0]['id']]}; sc, b = scene(r, cast); s = {'line': x, 'scene': sc}
+                if not sc['who']:
+                    if strict:
+                        raise ValueError(f'line {i + 1}: ' + ('; '.join(b) or '"who" is empty'))
+                    sc['who'] = [{'id': cast[0]['id'], 'act': 'talk', 'mood': 'neutral'}]
+                if nat and len(re.findall(nat[2], x)) < 3:
+                    say = schema.clean(r.get('speech'), 500)
+                    if re.search(nat[2], say):
+                        s['speech'] = say
+                    elif strict:
+                        raise ValueError(f'line {i + 1}: "speech" is missing')
+                L.append(s)
+            box.update(cast=cast, shots=L); return d
+        log('staging your script as a cartoon', 'plan', pct=8); llm.complete_json(ask, _patient(check), fast='writer', stage='plan', repairs=2); out += box['shots']
+    return build(meta, box['cast'], out, req, rows, (before or {}).get('art'), own=True)
+
+
+def art_for(rows, title):
+    """the art used longest ago."""
+    used = [r.get('toon') for r in rows if r.get('toon')]; order = list(ARTS); return min(order, key=lambda a: (-(used.index(a) if a in used else 99), sha(title, a)))
+
+
+def build(meta, cast, shots, req, rows, art=None, own=False):
+    from . import formats, story
+    chapters = meta.pop('chapters', None) if isinstance(meta, dict) else None; meta = {k: meta.get(k) for k in (*story.KEEP, 'subject')}
+    sb = schema.normalize({**meta, 'shape': 'cartoon', 'shots': [{'line': 'x', **s} for s in film(shots)], 'format': 'cartoon', 'engine': 'scenes', 'wide': bool(req.get('wide'))}, formats.FORMATS['cartoon']['style'], req['language'], '2-3-word')
+    if own:
+        sb['own'] = True
+    used = {w['id'] for s in shots for w in s['scene']['who']}; sb['toon'] = {**({'told': 'narrator'} if (req.get('toon') or {}).get('told') == 'narrator' else {}), 'art': (req.get('toon') or {}).get('art') or art or art_for(rows, sb['title']), 'cast': [c for c in cast if c['id'] in used]}
+    if chapters:
+        sb['chapters'] = chapters
+    for k in ('hashtags', 'ask'):
+        if meta.get(k) and not sb.get(k):
+            sb[k] = meta[k]
+    story.spoken_numbers(sb); sb['thumb'] = story.cover_words(meta.get('thumb'), [s['line'] for s in sb['shots']]); sb['subject'] = ''; sb['sources'] = []; return sb
+
+
+def heal(sb):
+    """a shot of a cartoon without anybody in it (a line typed in by hand, a character that was taken out) borrows the picture of its neighbour."""
+    shots = [s for s in sb['shots'] if is_toon(s)]; ids = {c['id'] for c in (sb.get('toon') or {}).get('cast', [])}
+    for i, s in enumerate(shots):
+        sc = s['scene']; sc['who'] = [w for w in sc.get('who') or [] if w.get('id') in ids]
+        if not sc['who']:
+            near = next((x['scene'] for d in range(1, len(shots)) for x in (shots[i - d] if i >= d else None, shots[i + d] if i + d < len(shots) else None) if x and x['scene'].get('who')), None)
+            s['scene'] = {**near, 'camera': 'medium' if near['camera'] != 'medium' else 'full', 'who': [{**w, 'act': 'talk'} for w in near['who']]} if near else {**scene({})[0], 'who': [{'id': next(iter(ids), 'x'), 'act': 'talk', 'mood': 'neutral'}]}
+            for k in ('fx', 'boom', 'speaker', 'enter'):
+                s['scene'].pop(k, None)
+    return sb
+
+
+def complete(sb, todo):
+    """lines that were typed in or changed by hand: the text for the voice and, for new ones, their own picture. The words are never touched."""
+    from . import story
+    nat = story.native(sb['language']) if sb['language'] not in ('hi', 'gu') else None; cast = sb['toon']['cast']; rows = [(i, s) for i, s in enumerate(sb['shots']) if s in todo]; got = {}
+    ask = f'''A cartoon is finished; its creator typed some lines anew. Give each its picture. Never change the words.
+THE STORY: {' '.join(s['line'] for s in sb['shots'])[:5000]}
+CHARACTERS: {json.dumps([{k: c[k] for k in ('id', 'name', 'kind', 'nature') if c.get(k)} for c in cast], ensure_ascii=False)}
+{tools()}
+LINES
+{chr(10).join(f'{i + 1}. {s["line"]} (before it: {sb["shots"][i - 1]["scene"].get("place", "")})' for i, s in rows)}
+Return ONLY JSON: {{"shots": [{SHOT.replace('"line": "..."', '"n": 1') % ('"speech": "the same sentence, word for word, in ' + nat[1] + ' letters", ' if nat else '')}]}}'''
+
+    def check(d):
+        for r in d.get('shots') or []:
+            if isinstance(r, dict) and r.get('n') in [i + 1 for i, _ in rows]:
+                got[r['n'] - 1] = r
+        if len(got) < len(rows):
+            raise ValueError('every numbered line needs an entry')
+        return d
+    try:
+        llm.complete_json(ask, check, fast=True, stage='plan', repairs=1)
+    except llm.LLMError as e:
+        log(f'the AI did not answer ({str(e)[:100]}); the new lines borrow the picture beside them', 'plan', 'warn')
+    for i, s in rows:
+        r = got.get(i) or {}; sc, _ = scene(r, cast); say = schema.clean(r.get('speech'), 500)
+        if nat and not s.get('speech') and re.search(nat[2], say):
+            s['speech'] = say
+        if sc['who'] and (s['fresh'] == 'new' or not s['scene'].get('who')) and s['scene'].get('type') not in ('intro', 'outro'):
+            s['scene'] = sc
+        s.pop('fresh', None)
+    return heal(sb)
+
+
+def voices(sb):
+    """shot by shot who speaks: a character, or None for the storyteller."""
+    by = {c['id']: c for c in (sb.get('toon') or {}).get('cast', [])}; return [by.get((s.get('scene') or {}).get('speaker')) if is_toon(s) else None for s in sb['shots']]

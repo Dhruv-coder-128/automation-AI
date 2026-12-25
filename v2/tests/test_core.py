@@ -8,6 +8,8 @@ V2 = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(V2))
 from vstudio import paths, schema, voice, util, sandbox, llm, server  # noqa: E402
 from vstudio.util import read_json, write_json  # noqa: E402
+from vstudio import vox  # noqa: E402
+READY, vox.ready = vox.ready, lambda: False                     # the graphics card is not needed for the tests
 
 
 def board(lines):
@@ -669,7 +671,7 @@ class ProMode(unittest.TestCase):
         from vstudio import formats, story
         cat = story.catalogue()
         for fmt, scenes in story.SCENES.items():
-            self.assertIn(fmt, formats.FORMATS); self.assertEqual([x for x in scenes if x not in cat], [], fmt)
+            self.assertIn(fmt, formats.FORMATS); self.assertEqual([x for x in scenes if x not in cat and x != 'toon'], [], fmt)
         self.assertEqual(set(formats.PRO), set(story.SCENES))
         self.assertTrue(all(use and params for use, params in cat.values()))
 
@@ -790,7 +792,7 @@ class Stories(unittest.TestCase):
                 t = next(t for t in sorted(left, key=lambda t: -(len(left[t]) if isinstance(left[t], list) else left[t])) if left[t] and t in story.SCENES[sb['format']] and t not in near and t not in story.NEEDS_MEDIA)
                 sc = scene(t, random.Random(1)); sc.update(what=left[t].pop(0)) if isinstance(left[t], list) else left.update({t: left[t] - 1}); out[i] = story.clean_scene(sc, sb['format'])[0]
             return out
-        for fmt in story.SCENES:
+        for fmt in [k for k in story.SCENES if k != 'cartoon']:                    # a cartoon has its own rules: toon.film
             for n, wide in ((9, False), (24, False), (45, False), (108, True)):
                 r = random.Random(n); lazy = [*story.SCENES[fmt][:3], *['photo'] * 3]; sb = {'engine': 'scenes', 'format': fmt, 'language': 'en', 'title': 'T', 'music': 'tense', 'wide': wide, 'shots': [{'id': f's{i:03}', 'line': 'x', 'transition': 'cut', 'media_query': 'Red Fort', 'scene': story.clean_scene(scene(r.choice(lazy), r), fmt, 'Red Fort')[0]} for i in range(n)]}
                 for s in sb['shots']:                                             # as schema.normalize leaves a line without a wish of the creator
@@ -1133,7 +1135,7 @@ class HandMadeChanges(unittest.TestCase):
             seen.append(prompt); return validate(ok)
         with mock.patch.object(llm, 'complete_json', ask):
             story.complete(sb)
-        self.assertEqual(len(seen), 1); self.assertIn('so he took a hammer', seen[0]); self.assertEqual(sb['shots'][2]['scene']['type'], 'words'); self.assertEqual(sb['shots'][4]['scene']['year'], '1982'); self.assertIn('बाईस', sb['shots'][4]['speech']); self.assertFalse(any('fresh' in s for s in sb['shots'])); self.assertEqual([s['line'] for s in sb['shots']], self.LINES)
+        self.assertEqual(sum('THE SENTENCES' in x for x in seen), 1); self.assertIn('so he took a hammer', seen[0]); self.assertEqual(sb['shots'][2]['scene']['type'], 'words'); self.assertEqual(sb['shots'][4]['scene']['year'], '1982'); self.assertIn('बाईस', sb['shots'][4]['speech']); self.assertFalse(any('fresh' in s for s in sb['shots'])); self.assertEqual([s['line'] for s in sb['shots']], self.LINES)
         sb['shots'][1]['fresh'] = 'new'; sb['shots'][1].pop('speech')
         with mock.patch.object(llm, 'complete_json', side_effect=llm.LLMError('quota')):                      # no AI today: it still works
             story.complete(sb)

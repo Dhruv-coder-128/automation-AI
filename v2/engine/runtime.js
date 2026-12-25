@@ -27,7 +27,7 @@ window.VS = (() => {
 
   async function ready() {
     KIT.style = D.style; KIT.seed = D.seed; KIT.cast = Object.fromEntries((D.cast || []).map((c) => [c.id, c]));
-    KIT.data = { images: {}, main: D.main || null, focus: D.focus || {}, geo: D.geo || null, tone: D.tone || {} }; KIT.shots_info = D.shots; KIT.era = D.era || 0; KIT.brand = D.brand || null; KIT.look = D.style.art || null; KIT.ui.apply(KIT.look);
+    KIT.data = { images: {}, main: D.main || null, focus: D.focus || {}, geo: D.geo || null, tone: D.tone || {}, toon: D.toon || null }; KIT.shots_info = D.shots; KIT.era = D.era || 0; KIT.brand = D.brand || null; KIT.look = D.style.art || null; KIT.ui.apply(KIT.look);
     const lib = D.shots.map((s) => s.scene?.type).filter((x) => KIT.scenes[x]);
     await Promise.all(Object.entries(D.images || {}).map(([k, url]) => new Promise((ok) => { const i = new Image(); i.onload = () => { KIT.data.images[k] = k === '__world' ? greenSea(i) : i; ok(); }; i.onerror = () => { window.__errors.push('missing image ' + k); ok(); }; i.src = url; })));
     for (const f of ['800 60px Montserrat', '700 40px Inter', '500 40px Inter', "60px 'Archivo Black'", "500 30px 'JetBrains Mono'", '500 50px Newsreader', "700 50px 'Pixelify Sans'", '600 40px Poppins', "800 60px 'Inter Tight'"]) await document.fonts.load(f);
@@ -149,7 +149,7 @@ window.VS = (() => {
     if (cur?.scene) { cur.scene.background?.dispose?.(); cur.scene.traverse((o) => { if (!o.geometry?.userData?.shared) o.geometry?.dispose?.(); if (cur.lib) for (const m of [].concat(o.material || [])) if (!m.userData.keep) { if (m.map && !m.map.userData?.shared) m.map.dispose(); m.dispose(); } }); }
     MATS.forEach((m) => m.dispose()); MATS.clear();
     const shot = D.shots.find((s) => s.id === id), index = (dir = { ...(D.style.dir || {}), ...(D.shots.find((s) => s.id === id)?.dir || {}) }, D.shots.indexOf(shot)), type = (KIT.sceneMeta[shot.scene?.type]?.brand ? dir = {} : (KIT.sceneMeta[shot.scene?.type]?.whole || KIT.varMeta[`${shot.scene?.type}.${shot.scene?.v}`]?.whole) && (dir = { caption: dir.caption }), shot.scene?.type), lib = KIT.scenes[type] ? KIT.sceneMeta[type] : type === 'custom' && KIT.shots[id] ? { dim: '3d', shadows: true, own: true } : null, dim = lib ? KIT.varMeta[`${type}.${shot.scene?.v}`]?.dim || lib.dim || '3d' : D.style.dimension;
-    KIT.look = shot.look || D.style.art || null; KIT.ui.apply(KIT.look);          // a chapter may have colours and letters of its own
+    KIT.look = shot.look || D.style.art || null; if (D.toon && shot.scene?.type === 'toon') KIT.look = { ...(KIT.look || {}), light: false, cap: { ...(KIT.look?.cap || {}), color: '#ffffff', stroke: '#150d20', hi: '#ffd23c', pill: null } }; KIT.ui.apply(KIT.look);          // a chapter may have colours and letters of its own
     KIT.eye = EYES[D.shots.slice(0, index).filter((x) => TORSO.test(`${x.scene?.type}.${x.scene?.v || 'plain'}`)).length % EYES.length];
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 1080 / 1920, .1, 1200);
     const ctx = { shotId: id, scene, camera, people: [], fx: [], boxes: [], pips: [], art: art.getContext('2d'), hud: hud.getContext('2d'), top: top.getContext('2d'), dur: shot.dur, index, motion: dir.motion || 'glide', bounds: null, lit: false };
@@ -282,7 +282,7 @@ window.VS = (() => {
       const raw = c[k++] || [word, 0, 0], spoken = t >= raw[1] - .04, active = spoken && t < raw[2] + .08, w = g.measureText(word).width;
       if (st.pill && active) { g.fillStyle = st.pill; g.beginPath(); g.roundRect(x - 9, y - 4, w + 18, f.lh - 2, 10); g.fill(); }
       if (st.stroke) { g.lineWidth = f.size * .2; g.strokeStyle = st.stroke; g.strokeText(word, x, y); }
-      g.shadowColor = KIT.ui.T.light ? `rgba(${KIT.ui.T.halo},.9)` : 'rgba(0,0,0,.6)'; g.shadowBlur = st.stroke ? 10 : 20; g.shadowOffsetY = 3; g.fillStyle = hi(word) || active ? st.hi : st.color; g.globalAlpha = e * (spoken ? 1 : .6); g.fillText(word, x, y); g.globalAlpha = e; g.shadowColor = 'transparent'; x += g.measureText(word + ' ').width;
+      g.shadowColor = KIT.ui.T.light ? `rgba(${KIT.ui.T.halo},.9)` : 'rgba(0,0,0,.6)'; g.shadowBlur = st.stroke ? 10 : 20; g.shadowOffsetY = 3; g.fillStyle = hi(word) || active ? st.hi : st.color; g.globalAlpha = e * (spoken ? 1 : D.toon ? .88 : .6); g.fillText(word, x, y); g.globalAlpha = e; g.shadowColor = 'transparent'; x += g.measureText(word + ' ').width;
     }
     g.restore(); s.capBox = { x: C.x - f.width / 2, y, w: f.width, h: f.lh, kind: 'caption', text };
   }
@@ -299,7 +299,7 @@ window.VS = (() => {
   function cover(kind, k, seed, dir) {
     const T = KIT.ui.T, a = T.accent, b = T.light ? T.ink : '#0a0a0c', e = ease.inOut(k); out.save();
     if (kind === 'wipe') { [[b, 1], [a, .86]].forEach(([c, w], i) => { const v = clamp(e * 1.16 - i * .16) * (H + 420), side = seed % 2; out.fillStyle = i ? a : b; out.beginPath(); if ((dir > 0) !== !!side) { out.moveTo(0, H + 1); out.lineTo(W, H + 1); out.lineTo(W, H - v + 210); out.lineTo(0, H - v); } else { out.moveTo(0, -1); out.lineTo(W, -1); out.lineTo(W, v - 210); out.lineTo(0, v); } out.fill(); }); }
-    if (kind === 'iris') { out.fillStyle = b; out.beginPath(); out.rect(0, 0, W, H); out.arc(W / 2, H * .417, Math.max(.1, (1 - e) * 1420), 0, 7, true); out.fill('evenodd'); if (e < .98) { out.strokeStyle = a; out.lineWidth = 16; out.beginPath(); out.arc(W / 2, H * .417, Math.max(.1, (1 - e) * 1420), 0, 7); out.stroke(); } }
+    if (kind === 'iris') { out.fillStyle = b; out.beginPath(); out.rect(0, 0, W, H); out.moveTo(W / 2 + Math.max(.1, (1 - e) * 1420), H * .417); out.arc(W / 2, H * .417, Math.max(.1, (1 - e) * 1420), 0, Math.PI * 2); out.fill('evenodd'); }
     if (kind === 'blinds') { const N = 8, h = H / N; for (let i = 0; i < N; i++) { const q = clamp(e * 1.7 - (seed % 2 ? i : N - 1 - i) / N * .7); out.fillStyle = i % 3 === 1 ? a : b; out.fillRect(i % 2 ? W * (1 - q) : 0, i * h - 1, W * q, h + 2); } }
     if (kind === 'dots') { const g = 120, m = g * .78; for (let i = 0; i <= W / g; i++) for (let j = 0; j <= H / g; j++) { const q = clamp(e * 1.9 - (dir > 0 ? j * g / H : 1 - j * g / H) * .9); if (q <= 0) continue; out.fillStyle = (i + j) % 5 === 2 ? a : b; out.beginPath(); out.arc((i + (j % 2) * .5) * g, j * g, m * q, 0, 7); out.fill(); } if (e > .97) { out.fillStyle = b; out.fillRect(0, 0, W, H); } }
     if (kind === 'blocks') { const P = rng(41 + seed), nx = WIDE ? 12 : 7, ny = WIDE ? 7 : 12, w = W / nx, h = H / ny; for (let i = 0; i < nx * ny; i++) { const at = P() * .55, q = clamp((e - at) / .4), x = (i % nx) * w, y = Math.floor(i / nx) * h; if (q <= 0) continue; out.fillStyle = P() > .82 ? a : b; out.fillRect(x + w * (1 - q) / 2 - 1, y + h * (1 - q) / 2 - 1, w * q + 2, h * q + 2); } }
@@ -424,6 +424,12 @@ window.VS = (() => {
     if (L.letterbox) { out.fillStyle = '#000'; out.fillRect(0, 0, W, L.letterbox); out.fillRect(0, H - L.letterbox, W, L.letterbox); }
     u.setTransform(1, 0, 0, 1, 0, 0); if (WIDE) { subtitles(s, now); chapterTag(s, now); } else captions(s, now);
     if (first) hookText(s, now);
+    if (D.names && s.index === D.shots.length - 1) {           // whose photos were seen: the free licences ask for the names. Small, in the last picture of the film
+      out.save(); out.font = `500 ${WIDE ? 15 : 17}px Inter, 'Nirmala UI', sans-serif`; out.textAlign = 'center'; out.textBaseline = 'alphabetic'; const L = []; let cur = '';
+      for (const w of String(D.names).split(' ')) { const t = cur ? cur + ' ' + w : w; if (out.measureText(t).width > W - (WIDE ? 320 : 130) && cur) { L.push(cur); cur = w; } else cur = t; }
+      L.push(cur); const n = Math.min(L.length, WIDE ? 9 : 14), lh = WIDE ? 20 : 23; out.globalAlpha = .82 * clamp((now - .3) / .4); out.shadowColor = 'rgba(0,0,0,.85)'; out.shadowBlur = 5; out.fillStyle = '#fff';
+      for (let i = 0; i < n; i++) { out.fillText(L[i], W / 2, H - 22 - (n - 1 - i) * lh); out.fillText(L[i], W / 2, H - 22 - (n - 1 - i) * lh); } out.restore();
+    }
     out.drawImage(top, 0, 0);
     const tr = s.shot.transition, q = 1 - now / (COVER[tr] ? .3 : .22);
     if (q > 0 && s.index > 0) {

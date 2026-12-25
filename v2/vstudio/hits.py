@@ -36,7 +36,7 @@ def best():
     if not mean:
         return []
     for e in sorted(_shorts(), key=lambda e: -(e.get('views') or 0)):
-        if (e.get('views') or 0) < max(LEAST, mean) or e['id'] in d.get('no', []) or time.time() - (e.get('at') or 0) > DAYS * 86400 or e.get('format') not in formats.PRO or e.get('format') in formats.SHORT_ONLY:
+        if (e.get('views') or 0) < max(LEAST, mean) or e['id'] in d.get('no', []) or time.time() - (e.get('at') or 0) > DAYS * 86400 or e.get('format') not in formats.TRUE or e.get('format') in formats.SHORT_ONLY:
             continue
         s, i = series.of(e.get('project')); s = s or next((x for x in series.all_() if any(p.get('video') == e['id'] for p in x['parts'])), None); n = series.upcoming(s) if s else 1
         if s:

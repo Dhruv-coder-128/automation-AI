@@ -116,10 +116,21 @@ FORMATS.update({
         'beats': 'Open with an ability that sounds invented. Follow one animal or place through one dangerous moment and show how the trick works. Twist: what it pays for the gift. Payoff: what we learned or copied from it.',
         'ideas': ['The octopus has three hearts and nine brains', 'The frog that freezes and comes back to life', 'How an elephant finds water nobody can see', 'The bird that flies from Alaska to New Zealand without a stop', 'Why crows never forget a face', 'How ants build bridges out of themselves', 'The tree that is older than every empire',
                   'How the Asiatic lion came back from almost zero', 'The fish that lives where no light has ever been', 'Why flamingos stand on one leg', 'The animal that cannot die of old age', 'How a mongoose survives a cobra']},
+    'cartoon': {
+        'label': 'Cartoon Story', 'emoji': '🎭', 'style': 'graph',
+        'blurb': 'Funny, moral and spooky stories with characters', 'topics': 'village comedy, talking animals, clever riddles, family, school, friends, office, small lies, greed, kindness, funny ghosts, vegetables and phones that talk',
+        'hooks': ['The lion opened a shop. Nobody dared to ask the price.', 'My phone has started to lie to me.', 'Grandmother sold the haunted house to the ghost.'],
+        'beats': 'A wish or a lie, a mess that grows with every step, a twist nobody expects, a last line that turns the beginning around.',
+        'ideas': ['A lazy donkey becomes boss of the farm for one day', 'A miser hides his gold in a pot, and the pot begins to talk', 'A tomato runs away from the kitchen on the day of the wedding', 'A ghost rents a room and is afraid of the grandmother', 'A crow opens a school for lying', 'The boy who sold his shadow to a shopkeeper',
+                  'The village where nobody was allowed to laugh', 'A fox applies for the job of guarding the hens', 'The mobile phone that answers its owner back', 'A clever girl beats the king with one single question', 'The barber who knew the secret of the king', 'A robot learns to make tea like grandmother',
+                  'Two friends find one umbrella in the rain', 'The mouse who wanted a certificate of being a lion', 'The mango tree that asked for rent', 'The thief who stole from his own house by mistake']},
 })
 
 
-PRO = ('body', 'history', 'life', 'how', 'imagine', 'scale', 'nature', 'map', 'money', 'case', 'versus', 'quiz')          # made from the built-in scene library (story.py): fast and always polished
+PRO = ('body', 'history', 'life', 'how', 'imagine', 'scale', 'nature', 'map', 'money', 'case', 'versus', 'quiz', 'cartoon')          # made from the built-in scene library (story.py): fast and always polished
+
+
+TRUE = tuple(k for k in PRO if k != 'cartoon')                      # what the daily mode makes when no kind is chosen: a channel of true stories gets a cartoon only when its owner wants one
 
 
 NOW = {'engineering': 'how', 'whatif': 'imagine'}                   # kinds that are no longer offered (3D figures built by the AI) -> what is made instead; everything else becomes a history

@@ -5,10 +5,10 @@ import asyncio, json, re, shutil, subprocess, time, unicodedata, wave
 from pathlib import Path
 from . import paths
 from .util import log, run, sha, read_json, write_json, backoff, media_duration
-from . import chirp, home_voice, quiz, voice_gemini, voice_sync
+from . import chirp, home_voice, quiz, voice_gemini, voice_sync, vox
 
 BEST = 'auto:best'
-VOICES = {l: {BEST: 'Auto - best AI voice for this video', **{f'gemini:{k}': t for k, t in voice_gemini.VOICES.items()}, 'home:auto': 'Auto - the one that fits this video', **{f'home:{k}': f'{k} - {t}' for k, t in home_voice.NAMES.items()}} for l in ('en', 'hi', 'hinglish', 'gu')}
+VOICES = {l: {BEST: 'Auto - best AI voice for this video', **{f'gemini:{k}': t for k, t in voice_gemini.VOICES.items()}, 'home:auto': 'Auto - the one that fits this video', **{f'home:{k}': t for k, (t, _) in vox.PEOPLE.items()}, **{f'home:{k}': f'Simple: {t}' for k, t in home_voice.NAMES.items()}} for l in ('en', 'hi', 'hinglish', 'gu')}
 GAP = 0.10
 
 
@@ -18,7 +18,7 @@ def default_voice(lang):
 
 def choose(voice):
     """the voice of a request; older videos may still ask for one that is no longer offered."""
-    return voice if str(voice or '').startswith('gemini:') or str(voice or '') in ('home:auto', *(f'home:{p}' for p in home_voice.PEOPLE)) else 'gemini:auto'
+    return voice if str(voice or '').startswith('gemini:') or str(voice or '') in ('home:auto', *(f'home:{p}' for p in (*vox.PEOPLE, *home_voice.PEOPLE))) else 'gemini:auto'
 
 
 def _groups(texts, limit=70):
@@ -106,6 +106,7 @@ def _gemini(texts, lines, wav, name, lang, fmt, art=None, only=None):
     art = art or {}; name = (art.get('narrator') if art.get('narrator') in voice_gemini.VOICES else voice_gemini.AUTO.get(fmt, 'Charon')) if name == 'auto' else name; raw = wav.with_suffix('.raw.wav'); models = [only] if only else voice_gemini.readers(); kept = None
     try:
         for attempt in (0, 1):
+            vox.take = attempt
             try:
                 model = voice_gemini.record(texts, raw, name, voice_gemini.style_note(fmt, lang, art.get('tone')), config.load()['GEMINI_API_KEY'], models)
             except RuntimeError:
@@ -123,7 +124,7 @@ def _gemini(texts, lines, wav, name, lang, fmt, art=None, only=None):
             log(f'voice ready: {name}, {model}, {dur:.0f}s' + (f', {round(good * 100)}% of the words heard' if rows else ''), 'voice')
             if kept is None or good > kept[0]:
                 kept = (good, out, heard, how, gone, model)
-            models = [m for m in models if m != model]
+            models = [m for m in models if m != model or m == voice_gemini.DRAMA and not attempt]          # this one can simply try again: another take, the same person
             if not gone and good >= .8 or not models:
                 break
             if good >= .9 and len(rows) > 200 and sum(len(g.split()) for g in gone) < .12 * len(rows):
@@ -438,7 +439,7 @@ def _patch(project, shots, texts, lines, voice, name, result, key, lang, fmt, ar
     k = max(1.0, float(result.get('_speed') or 1)); gap = max([v.get('gap') or 0 for v in keep.values()] or [0]); out, model, rows = {}, result.get('_model', ''), []
     if ids:
         log(f'recording only the {len(ids)} changed {"line" if len(ids) == 1 else "lines"}, the rest of the voice stays', 'voice'); full = adir / f'take_{key}.part.wav'; T, L = [texts[i] for i in ids], [lines[i] for i in ids]
-        first = result.get('_model'); first = first if first in (*voice_gemini.MODELS, voice_gemini.CHIRP, voice_gemini.HOME) else None         # the model that read the film: another one would be heard as another narrator
+        first = result.get('_model'); first = first if first in (*voice_gemini.MODELS, voice_gemini.CHIRP, *voice_gemini.AT_HOME) else None         # the model that read the film: another one would be heard as another narrator
         try:
             try:
                 heard, how, model = _gemini(T, L, full, name, lang, fmt, art, first)
@@ -492,7 +493,7 @@ def _synth_whole(project, storyboard, voice, result):
     fmt, lang = storyboard.get('format') or 'body', storyboard.get('language', 'en')
     art = storyboard.get('art') or {}; own = [art.get('narrator') if name == 'auto' else '', art.get('tone')] if art.get('narrator') or art.get('tone') else []; opts = storyboard.get('opts') or {}; own += [opts['pace']] if opts.get('pace') else []
     key = sha('whole', *texts, voice, SPEED.get(lang, 1.0), fmt, *own)[:20]; there = all(s['id'] in result and (adir / result[s['id']]['wav']).exists() for s in shots); bad = any(isinstance(v, dict) and v.get('bad') for v in result.values())
-    weak = bool(read_json(project / 'request.json', {}).get('best_voice')) and result.get('_model') in (voice_gemini.SPARE, voice_gemini.HOME)         # the user wants this film read by a better model
+    weak = bool(read_json(project / 'request.json', {}).get('best_voice')) and result.get('_model') in (voice_gemini.SPARE, *voice_gemini.AT_HOME) and not vox.roles         # the user wants this film read by a better model
     same = result.get('_take') == key and there and not plain(result) and not bad and not weak
     if same and result.get('_sync') == SYNC and result.get('_how') != 'estimated' and not doubled(result):
         return result
@@ -544,12 +545,14 @@ def synth(project: Path, storyboard: dict, voice: str = BEST):
     if all((project / 'custom_voice' / f'{s["id"]}.wav').exists() for s in storyboard['shots']):
         return _own_voice(project, storyboard)
     r = read_json(project / 'request.json', {}); voice = choose(voice); key = config.load().get('GEMINI_API_KEY')
-    if voice.startswith('home:') and not home_voice.ready():
+    plainly = voice[5:] in home_voice.PEOPLE and voice.startswith('home:'); here = home_voice.ready() or vox.usable() and not plainly
+    if voice.startswith('home:') and not here:
         raise RuntimeError('the voice of this PC is not downloaded yet: open Settings and press Download there, or choose a Google voice')
-    if not key and not home_voice.ready():
+    if not key and not here:
         raise RuntimeError('the voice needs the free Google key: open Settings and paste it there')
     try:
-        voice_gemini.allow_spare('only' if voice.startswith('home:') or not key else True if r.get('spare_voice') else False if r.get('best_voice') else None); return _synth_whole(project, storyboard, voice, read_json(project / 'words.json', {}))
+        vox.take = 0; vox.roles = roles(project, storyboard, voice)
+        voice_gemini.allow_spare('play' if vox.roles and not voice.startswith('home:') else 'plain' if plainly else 'only' if voice.startswith('home:') or not key else True if r.get('spare_voice') else False if r.get('best_voice') else None); return _synth_whole(project, storyboard, voice, read_json(project / 'words.json', {}))
     except voice_gemini.DailyLimit as e:
         raise voice_gemini.Later("Google's free voice is used up for today", voice_gemini.resets() or time.time() + 3600) from e
     except voice_gemini.WrongKey:
@@ -559,7 +562,15 @@ def synth(project: Path, storyboard: dict, voice: str = BEST):
             raise
         raise voice_gemini.Later(f"Google's voice did not answer properly ({str(e)[:140]})") from e
     finally:
-        voice_gemini.allow_spare(None)
+        voice_gemini.allow_spare(None); vox.roles = {}; vox.take = 0; vox.stop()
+
+
+def roles(project, sb, voice):
+    """cartoon: sentence -> person of vox.py. Empty when one storyteller tells it, when the user picked a certain voice, or when this PC cannot do it."""
+    from . import toon
+    if not sb.get('toon') or sb['toon'].get('told') == 'narrator' or not vox.usable() or voice.startswith('gemini:') and voice != 'gemini:auto' or voice[5:] in home_voice.PEOPLE:
+        return {}
+    art = (sb.get('art') or {}).get('narrator') or voice_gemini.AUTO['cartoon']; who = toon.voices(sb); P = vox.cast(sb['toon']['cast'], art if voice in ('gemini:auto', 'home:auto') else voice[5:]); return {spoken(s): P[c['id']] for s, c in zip(sb['shots'], who) if c}
 
 
 def _own_voice(project, storyboard):
@@ -574,6 +585,7 @@ def _own_voice(project, storyboard):
 
 
 SAMPLE = {'en': 'At two in the morning, your brain makes one very strange decision.', 'hi': 'रात के दो बजे, आपका दिमाग एक बहुत अजीब फैसला लेता है।', 'gu': 'રાત્રે બે વાગ્યે, તમારું મગજ એક બહુ અજીબ નિર્ણય લે છે.'}
+DRAMA = {'en': 'Nobody came back from that lake. But that night... one light was still burning.', 'hi': 'उस झील से कोई लौटकर नहीं आया। लेकिन उस रात... एक दिया अब भी जल रहा था।', 'gu': 'એ તળાવમાંથી કોઈ પાછું ન આવ્યું. પણ એ રાતે... એક દીવો હજી સળગતો હતો.'}; DRAMA['hinglish'] = DRAMA['hi']          # a line that shows what a storyteller can do
 SAMPLE['hinglish'] = 'रात के दो बजे, आपका brain एक बहुत अजीब decision लेता है।'
 
 
@@ -582,11 +594,19 @@ def sample(voice, lang, fmt='body'):
     from . import config
     if voice not in VOICES.get(lang, {}):
         raise ValueError('unknown voice')
-    home = voice.startswith('home:'); name = choose(voice).split(':', 1)[1]; name = voice_gemini.AUTO.get(fmt, 'Charon') if name == 'auto' else name
-    d = paths.DATA / 'voice_samples'; d.mkdir(parents=True, exist_ok=True); f = d / (re.sub(r'[^\w-]', '_', f'{lang}-{"home" if home else "gemini"}-{name}') + '.mp3')
+    home = voice.startswith('home:'); name = choose(voice).split(':', 1)[1]; deep = home and name not in home_voice.PEOPLE and vox.usable(); name = voice_gemini.AUTO.get(fmt, 'Charon') if name == 'auto' else name
+    d = paths.DATA / 'voice_samples'; d.mkdir(parents=True, exist_ok=True); f = d / (re.sub(r'[^\w-]', '_', f'{lang}-{"drama" if deep else "home" if home else "gemini"}-{name}') + '.mp3')
     if not f.exists():
         raw = f.with_suffix('.tmp.wav')
-        if home:
+        if deep:                                                                 # the listen button never keeps anybody waiting: when a video is using the voice, the take in which this person was made is played
+            vox.WAIT['s'] = 0
+            try:
+                vox.speak(DRAMA[lang], raw, name); run(['ffmpeg', '-v', 'error', '-y', '-i', raw, '-b:a', '96k', f]); return f
+            except RuntimeError:
+                src = next(vox.REFS.glob(vox.who(name) + '.*')); own = d / f'first-{src.name}'; own.write_bytes(src.read_bytes()); return own
+            finally:
+                vox.WAIT['s'] = 240; raw.unlink(missing_ok=True)
+        if home and not deep:
             from . import speed
             speed.once()
         try:
@@ -601,6 +621,8 @@ def about(project):
     w = read_json(project / 'words.json', {}); v = str(w.get('_voice') or '')
     name = 'Gemini AI voice' + (f' ({w["_name"]})' if w.get('_name') else '') if v.startswith('gemini') else 'your own voice' if v == 'own' else 'an older plain voice' if v else ''
     name = f'the voice of this PC ({home_voice.who(w.get("_name"))})' if w.get('_model') == voice_gemini.HOME else name
+    if w.get('_model') == voice_gemini.DRAMA:
+        k = vox.who(w.get('_name')); name = 'the voice of this PC (' + (vox.PEOPLE.get(k) or (vox.ROLES.get(k, k),))[0] + ')'
     name = f'Google Chirp 3 HD ({w.get("_chirp") or ""})' if w.get('_model') == voice_gemini.CHIRP else name
     sync = '' if not w else 'ok' if '_take' not in w else 'old' if w.get('_sync') != SYNC else 'twice' if doubled(w) else 'ok' if w.get('_how') == 'heard' else 'estimated'
     return {'voice': name, 'sync': sync, 'heard': round(100 * (w.get('_heard') or 0)), 'better': better(project, v)}
@@ -610,7 +632,7 @@ def better(project, used):
     """an older video that a plain voice still reads: the page offers the Google voice for it as soon as there is one."""
     from . import config
     key = config.load().get('GEMINI_API_KEY')
-    if key and read_json(project / 'words.json', {}).get('_model') in (voice_gemini.SPARE, voice_gemini.HOME) and used.startswith(('gemini', 'home')):
+    if key and read_json(project / 'words.json', {}).get('_model') in (voice_gemini.SPARE, *voice_gemini.AT_HOME) and used.startswith(('gemini', 'home')):
         return not any(x.get('state') == 'live' for x in read_json(project / 'posted.json', {}).values())                                                        # offered also while the good ones are used up: the video then waits for them
     return bool(key) and (used.startswith(('edge:', 'kokoro:', 'eleven:', 'local:')) or plain(read_json(project / 'words.json', {}))) and any(not voice_gemini.used_up(m, key) for m in voice_gemini.readers())
 

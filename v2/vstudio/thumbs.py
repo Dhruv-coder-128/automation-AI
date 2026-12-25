@@ -8,14 +8,14 @@ from .util import log, read_json, run, sha, write_json
 
 STRONG = {'portrait': 10, 'organ': 9, 'photo': 8.5, 'organ_compare': 7, 'habit': 7, 'object': 7, 'diagram': 6.5, 'map_zone': 7, 'body_scan': 6.5, 'money': 6.5, 'depth': 1, 'scale': 6, 'travel': 6, 'globe': 6, 'place': 6.5, 'nature': 6.5, 'move': 6, 'crowd': 5.5, 'duel': 6.5, 'cells': 5, 'neurons': 5, 'blood': 5, 'map_route': 5, 'flow': 4, 'board': 3, 'split': 3, 'body_clock': 2}
 PLAIN = {'depth': 'plain', 'scale': 'plain', 'money': 'storm', 'map_zone': 'plain', 'globe': 'plain'}                    # stagings without writing in the picture
-WORDS = ('kicker', 'title', 'value', 'label', 'sub', 'years', 'unit')
+WORDS = ('kicker', 'title', 'value', 'label', 'sub', 'years', 'unit', 'boom')
 OWN = {'body': ('organ', 'organ_compare', 'body_scan', 'habit', 'cells', 'neurons', 'blood'), 'money': ('money',), 'scale': ('depth', 'scale'), 'map': ('map_zone', 'map_route', 'globe'), 'versus': ('duel', 'versus', 'scale', 'bars'), 'how': ('diagram',)}      # drawings that show their own kind of topic
 NEED = {'number': 'number', 'split': 'two', 'strip': 'two'}
 
 
 def cover_shots(sb):
     """the wish for up to three photos made only for the thumbnails. Films about the body keep their 3D organs."""
-    L = [q for q in (sb.get('thumb') or {}).get('pictures') or [] if q] if sb.get('format') != 'body' else []
+    L = [q for q in (sb.get('thumb') or {}).get('pictures') or [] if q] if sb.get('format') not in ('body', 'cartoon') else []
     return [{'id': f'front{i + 1}', 'line': f'{sb.get("yt_title") or sb.get("title")} ({q})', 'media_query': q, 'scene': {'type': 'photo'}} for i, q in enumerate(L[:3])]
 
 
@@ -30,6 +30,8 @@ def pictures(p, sb, tl, wide, out):
     names = lambda *t: {w for w in re.findall(r'[^\W\d_]{4,}', ' '.join(str(x or '') for x in t).lower())} - {'video', 'kahani', 'story', 'kaise', 'kyun', 'what', 'when', 'with', 'from', 'that', 'this', 'mein', 'hota'}; fits = (sb.get('thumb') or {}).get('fits') or None; topic = names(sb.get('title'), sb.get('yt_title'), sb.get('subject'), *(sb.get('sources') or [])[:1])
     for i, s in enumerate(shots):
         sc = s.get('scene') or {}; t = sc.get('type'); m = man.get(s['id'], {}); f = p / m['file'] if m.get('file') else None; pic = t in ('photo', 'portrait') and f and f.exists()
+        if t == 'toon':                                                            # a cartoon: big faces with a strong feeling, and the moment in the middle, not the end
+            mood = {w.get('feel') or w.get('mood') for w in sc.get('who') or []}; q = 5 + {'extreme': 1, 'close': 2.5, 'medium': 2.5, 'two': 2}.get(sc.get('camera'), 0) + 2.5 * bool(mood & {'shock', 'scared', 'angry', 'laugh', 'cry', 'love'}) + (1 if len(sc.get('who') or []) > 1 else 0) - (3 if i > n * .8 else 0); rows.append((q, i, s, None, [.5, .5], True)); continue
         if t not in STRONG or t in ('photo', 'portrait') and not pic:
             continue
         who = str(f) if pic else str(sc.get('organ') or sc.get('object') or t); q = STRONG[t] + (2.5 if i == 0 else 1.2 if abs(i / n - .7) < .12 else 0) - (3 if who in seen else 0); seen.add(who)
@@ -47,7 +49,7 @@ def pictures(p, sb, tl, wide, out):
     rows.sort(key=lambda r: -r[0]); best, kinds = [], []
     for r in rows:                                                                # not four times the same kind of picture
         t = r[2]['scene']['type']
-        if kinds.count(t) < 2 or r[2]['id'].startswith('front'):
+        if kinds.count(t) < (4 if t == 'toon' else 2) and not (t == 'toon' and any(abs(r[1] - b[1]) < 2 for b in best)) or r[2]['id'].startswith('front'):
             best.append(r); kinds.append(t)
         if len(best) == 4:
             break

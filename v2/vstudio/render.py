@@ -63,9 +63,10 @@ def page_data(project: Path, sb, tl, style, geo=None, media=None):
             if w and sc.get('type') in ('photo', 'portrait') and sc.get('title') and not sc.get('value') and (looks.variants().get(sc['type'], {}).get(sc.get('v')) or {}).get('needs') != 'title':
                 out['scene'] = {**sc, 'title': '', 'sub': ''}           # one large line is stronger than two
         return out
-    from . import clips
+    from . import clips, publish
     film = clips.frames(project, sb, tl, media or {})
     return {
+        'names': publish.names([v.get('credit') or '' for v in (media or {}).values()] + ([read_json(paths.ASSETS / 'anatomy' / 'body.json', {}).get('credit', '')] if any((s.get('scene') or {}).get('type') in ('organ', 'body_scan', 'travel', 'organ_compare', 'body_graph', 'body_clock') for s in sb['shots']) else [])) if sb.get('engine') == 'scenes' else '', 'toon': sb.get('toon'),
         'title': sb['title'], 'era': era(sb), 'brand': {'name': cta.channel()[0], 'end': images.get('__end', '')}, 'wide': bool(sb.get('wide')), 'fps': tl['fps'], 'seed': seed, 'cast': sb['cast'], 'geo': geo, 'images': images, 'main': main_pictures(sb, media), 'focus': {k: v.get('focus') for k, v in (media or {}).items()},
         'tone': {k: 'new' if re.search(r'cc[ -]?by|, by(-sa)? \d|cc0', v.get('credit', ''), re.I) else 'old' for k, v in (media or {}).items()}, 'scripts': scripts,
         'style': {k: style[k] for k in ('id', 'name', 'dimension', 'look', 'palette', 'captions')} | ({'format': sb.get('format'), 'art': L, 'dir': {k: art[k] for k in ('layout', 'medium', 'caption', 'motion', 'backdrop', 'panel') if art.get(k)}} if sb.get('engine') == 'scenes' else {}),

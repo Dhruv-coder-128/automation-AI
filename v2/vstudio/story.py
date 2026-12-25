@@ -29,6 +29,7 @@ for _k, _v in SCENES.items():
     _v += [x for x in (['object'] if _k in ('body', 'history') else []) + (['photo', 'portrait', 'chart', 'bars', 'versus', 'document', 'year'] if _k == 'body' else []) + ANY if x not in _v]
 for _v in SCENES.values():
     _v[:] = [x for x in _v if x not in looks.GONE]
+SCENES['cartoon'] = ['toon']                                         # drawn by toon.js, written by toon.py; none of the scenes above
 WHAT_ELSE = {'town': 'city', 'street': 'city', 'skyline': 'city', 'castle': 'fort', 'palace': 'fort', 'harbour': 'port', 'harbor': 'port', 'bazaar': 'market', 'shop': 'market', 'field': 'farm', 'laboratory': 'lab', 'classroom': 'school', 'clinic': 'hospital', 'station': 'railway',
              'fence': 'border', 'wall': 'border', 'tunnel': 'mine', 'ocean': 'sea', 'wave': 'sea', 'waves': 'sea', 'flood': 'river', 'tsunami': 'sea', 'rain': 'storm', 'cyclone': 'storm', 'lightning': 'storm', 'ice': 'snow', 'winter': 'snow', 'mountains': 'mountain', 'stars': 'night', 'moon': 'night',
              'jungle': 'forest', 'trees': 'forest', 'earthquake': 'quake', 'protest': 'march', 'parade': 'march', 'line': 'queue', 'escape': 'panic', 'running': 'panic', 'celebration': 'cheer', 'audience': 'cheer', 'workers': 'work', 'construction': 'work', 'office': 'meeting', 'army': 'soldiers', 'war': 'soldiers',
@@ -47,6 +48,7 @@ CRAFT = {        # what the story is made of
     'how': 'An honest explanation for a curious friend who knows nothing about it. Begin with what nearly everybody gets wrong. Then the true chain of causes, one small step at a time, every step with something the viewer has seen or touched (a kettle, a bicycle, a swing); every technical word is explained in the same breath. Exact and correct like a good physics teacher: name the parts and what moves through them. End with the moment it clicks.',
     'imagine': 'Exactly one thing changes, everything else obeys real science. Go forward in time: the first second, hour, day, month, year. Every consequence is caused by the one before and is what scientists really expect; say "probably" where nobody knows. The viewer is standing in it. End with what this says about the world as it is.',
     'life': 'One real person from childhood to the end or today. What they wanted, who laughed, what it cost, the decision that cannot be taken back, one small human detail (a letter, a habit, a last sentence that is documented). Only what is known; no invented dialogue. The listener feels it could have been them.',
+    'cartoon': 'A made-up story with characters: a wish, a mess that grows, a twist, a last line that turns the beginning around.',
     'nature': 'One animal, plant or place and the thing it can do that sounds invented. Tell one dangerous moment of its life like a thriller, then how the trick really works inside its body, and what it has to pay for it. True behaviour only, never human feelings as facts.',
 }
 TRUE = ('Use what is real: "photo" for every place, thing, animal, machine, group of people or event (a village, a night, scientists at work, the sleeping valley), "portrait" for a named person, a map scene for where it is or where something moves, '
@@ -65,6 +67,7 @@ PICTURES = {     # what it is shown with
     'case': 'Photos of the real place, people and clues carry it; the map where it happened, the document that proves it.',
     'scale': 'For depth or height, "depth" (submarine, rocket or drill with a live counter) carries the film: use it 2 times, each time going further.',
     'versus': '"duel" is the scene for every round in which two numbers are spoken; between the rounds real photos of both sides, and the people and reasons behind them.',
+    'cartoon': 'Drawn characters on a stage.',
     'quiz': 'These lines are the dare at the start and the answers of a quiz; show the answer itself: a real photo of the thing, person or place, the country on the map, or one strong number.',
     'how': '"diagram" is the heart: use it 2 or 3 times (long film: once in every part), each time for another stretch of the explanation, its items in the order they are spoken. Between them real photos of the real machine, place or thing, and a number as "bars", "duel" or "ratio".',
     'imagine': 'Real photos of the places and things that would change carry it; "diagram" for a chain of consequences or a process, the map for where, "depth", "bars" or "meter" for the number that runs away.',
@@ -246,6 +249,9 @@ def clean_scene(sc, fmt, media_query='', own=False):
     if not isinstance(sc, dict):
         sc = {}
     t = str(sc.get('type') or '').strip()
+    if t == 'toon':
+        from . import toon
+        return toon.scene(sc)[0], []
     if t in ends.TYPES:                                 # not offered to the AI; it comes from ends.py and only its words can be edited
         return {'type': t, **{k: schema.clean(sc[k], 90) for k in ('title', 'next', 'over') if sc.get(k)}, **{k: min(9, max(1, int(sc[k]))) for k in ('part', 'of') if str(sc.get(k) or '').isdigit()}, **({'v': sc['v']} if sc.get('v') in looks.variants()[t] else {})}, []
     if t == 'quiz':
@@ -354,6 +360,8 @@ def fallback(shot, fmt):
     """a scene that always works, used when a picture is missing or a scene fails."""
     sc = shot.get('scene') or {}
     keep = {k: sc[k] for k in ('kicker', 'title', 'value', 'unit', 'label') if sc.get(k)}
+    if fmt == 'cartoon':                                # who stands there is filled in by toon.heal()
+        return {'type': 'toon', 'who': []}
     if fmt == 'body':
         return {**keep, 'type': 'body_scan', 'mood': 'calm'}
     y = str(sc.get('year') or sc.get('value') or '').strip()
@@ -370,6 +378,9 @@ def other_scene(sb, shot_id):
     fmt = sb['format']; s = next(x for x in sb['shots'] if x['id'] == shot_id)
     if ends.is_card(s):                                 # the channel's own card only has other stagings
         looks.restage(sb, shot_id); return sb
+    if s['scene'].get('type') == 'toon':                # the same characters in another picture: no request needed
+        from . import toon
+        toon.again(s); return sb
     i = sb['shots'].index(s); cat = catalogue()
     ban = {s['scene']['type']} | {x['scene']['type'] for x in sb['shots'][max(0, i - 1):i + 2] if x is not s}; own = bool(sb.get('own')); free = looks.room(sb, {shot_id}); ban |= {k for k, n in free.items() if not n}; lib = '\n'.join(card(k, cat, free.get(k)) for k in library(fmt, own) if k not in ban and k in cat)
 
@@ -451,6 +462,9 @@ def complete(sb):
             quiz.reread(s)
     if not todo:
         return sb
+    if fmt == 'cartoon':
+        from . import toon
+        return toon.complete(sb, todo)
     log(f'{len(todo)} new or changed {"line" if len(todo) == 1 else "lines"}: writing the voice text and choosing the scene', 'plan', pct=10)
     for n in range(0, len(todo), 12):
         part = todo[n:n + 12]; ids = {s['id'] for s in part}; at = {s['id']: i for i, s in enumerate(shots)}; cat = catalogue(); free = looks.room(sb, ids); own = bool(sb.get('own')); kinds = [k for k in library(fmt, own) if k in cat and free.get(k)]
@@ -604,8 +618,8 @@ def target(req, fmt):
 # ---------------------------------------------------------------- 1. the story
 def extra(req, fmt):
     """what this one video has to know besides its topic: its place in a series, and what the viewers of the channel did so far."""
-    from . import learn, series
-    return ''.join(x + '\n' for x in (series.brief(req), learn.brief(fmt)) if x)
+    from . import learn, presets, series
+    return ''.join(x + '\n' for x in (series.brief(req), presets.brief(req), '' if fmt == 'cartoon' else learn.brief(fmt)) if x)
 
 
 def native(lang):
@@ -1059,8 +1073,14 @@ def write(req, avoid=(), ref=None, exclude=None):
     rows = looks.history(exclude)
     if req['format'] == 'quiz' and not req.get('script'):
         return finish(quiz.write(req, rows, looks.memory('quiz', rows)), req, rows)
+    if req['format'] == 'cartoon' and not req.get('script'):
+        from . import toon
+        return finish(toon.write(req, rows, looks.memory('cartoon', rows)), req, rows)
     if req.get('script'):
         fmt, meta, texts, notes = own_script(req); own = True
+        if fmt == 'cartoon':
+            from . import toon
+            return finish(toon.stage(texts, meta, req, notes, rows), req, rows)
     else:
         fmt, own, notes = req['format'], False, None; ref = facts(req['idea'], 5200 if req['length'] <= 60 else 9000) if ref is None else ref
         if req.get('wide'):
@@ -1106,7 +1126,7 @@ TEXT
 >>>
 {shown(req['language'])}
 Return ONLY JSON:
-{{"format": "{'|'.join(k for k in SCENES if k != 'quiz')}", "subject": "English Wikipedia article title it is about, or empty", "title": "short title in the language of the text", {TITLE}, "description": "2 sentences", {FOUND}, "music": "{'|'.join(MOODS)}", {THUMB}{', "shots": [{"line": "spoken words", "note": "wanted picture"}]' if need else ''}}}
+{{"format": "{'|'.join(k for k in SCENES if k not in ('quiz', 'cartoon'))}", "subject": "English Wikipedia article title it is about, or empty", "title": "short title in the language of the text", {TITLE}, "description": "2 sentences", {FOUND}, "music": "{'|'.join(MOODS)}", {THUMB}{', "shots": [{"line": "spoken words", "note": "wanted picture"}]' if need else ''}}}
 - format: body = health and organs; history = past events and people; map = countries and places; money = business and finance; case = crime and mysteries; versus = two things compared all the way through; scale = sizes, space, nature and everything else.{"""
 - shots: go through the text from top to bottom, one entry per scene. "line" = the words the narrator speaks, COPIED CHARACTER BY CHARACTER from the text: never correct, translate, shorten or complete them; leave out labels, scene numbers and time codes; "" when that scene has no narration. "note" = everything the creator says about the picture, camera, mood and text on screen of that scene, in his words; "" when nothing. Orders about the whole video (style, length, "make a video") belong to no scene.""" if need else ''}'''
 

@@ -151,7 +151,7 @@ Propose {n} DIFFERENT video ideas for today. Rules:
 - "subject" is the exact English Wikipedia article title of the one person, thing, place or event the idea is about; no two ideas share it.
 - "why" says which signal inspired it (or "evergreen"). "hook" is the exact first line the narrator says (max 14 words).
 Variation seed {random.randrange(10**9)}.
-Reply JSON only: {{"ideas": [{{"idea": "...", "subject": "...", "format": "{"|".join(only or formats.PRO)}", "why": "...", "hook": "..."}}]}}'''
+Reply JSON only: {{"ideas": [{{"idea": "...", "subject": "...", "format": "{"|".join(only or formats.TRUE)}", "why": "...", "hook": "..."}}]}}'''
 
 
 def shown_before():
@@ -214,7 +214,7 @@ def refresh(n=9, only=()):
             log(f'AI idea planning failed ({str(e)[:100]}); using the idea bank', 'trending', 'warn')
     if not ideas:
         source = 'bank'
-        for k in random.sample(formats.PRO, len(formats.PRO)):
+        for k in random.sample(formats.TRUE, len(formats.TRUE)):
             ideas.append({'idea': random.choice(formats.FORMATS[k]['ideas']), 'format': k, 'why': 'evergreen', 'hook': ''})
     out = {'date': datetime.date.today().isoformat(), 'source': source, 'signals': {k: [x['topic'] if isinstance(x, dict) else x for x in v][:8] for k, v in sig.items()},
            'ideas': [{'idea': schema.clean(i['idea'], 200), 'format': i['format'], 'style': formats.FORMATS[i['format']]['style'], 'why': schema.clean(i.get('why'), 120), 'hook': schema.clean(i.get('hook'), 140), **({'subject': schema.clean(i['subject'], 90)} if i.get('subject') else {})} for i in fresh(ideas, _used())[:12]]}
@@ -240,12 +240,12 @@ def take(count, used=None, only=()):
     """unused ideas for the daily batch, one per format where possible. Asks for new ones when today's list has too few left."""
     from . import viewers
     used = [*(used or []), *_used()]; only = tuple(only); asked = fresh([{**i, 'style': formats.FORMATS[i['format']]['style']} for i in viewers.ideas() if not only or i['format'] in only], used)[:1]      # one wish of a viewer a day
-    pick = lambda d: fresh(sorted((i for i in (d or {}).get('ideas', []) if (i['format'] in only if only else i['format'] in formats.PRO)), key=lambda i: i.get('why') == 'evergreen'), used)
+    pick = lambda d: fresh(sorted((i for i in (d or {}).get('ideas', []) if (i['format'] in only if only else i['format'] in formats.TRUE)), key=lambda i: i.get('why') == 'evergreen'), used)
     pool = pick(load(auto_refresh=True))
     if len(pool) < count and llm.provider_name() != 'offline':
-        pool = pick(refresh(count * 2 + 4, only or formats.PRO))
+        pool = pick(refresh(count * 2 + 4, only or formats.TRUE))
     if len(pool) < count:                                                          # the AI is not reachable: the idea bank, but never a repeat
-        bank = [{'idea': x, 'format': k, 'style': formats.FORMATS[k]['style'], 'why': 'evergreen'} for k in (only or formats.PRO) for x in formats.FORMATS[k]['ideas']]; random.shuffle(bank)
+        bank = [{'idea': x, 'format': k, 'style': formats.FORMATS[k]['style'], 'why': 'evergreen'} for k in (only or formats.TRUE) for x in formats.FORMATS[k]['ideas']]; random.shuffle(bank)
         pool = fresh([*pool, *bank], used)
     pool = asked + [i for i in pool if not any(similar(i['idea'], a['idea']) for a in asked)]; seen, picked = set(), []
     for i in pool:
