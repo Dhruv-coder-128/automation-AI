@@ -1,7 +1,7 @@
 """Stages. Every stage is idempotent and resumable: it reads project files, writes project files."""
 import datetime, json, random, re, shutil, time, unicodedata
 from pathlib import Path
-from . import clips, hits, insta, jobs, voice_gemini, paths, styles, story, script, looks, thumbs, series, shorts, director, schema, voice, coder, media, critic, render, llm, formats, trending, options, presets, toon
+from . import clips, hits, insta, jobs, voice_gemini, paths, styles, story, script, looks, thumbs, series, shorts, director, schema, voice, coder, media, critic, render, llm, formats, trending, options, presets, toon, paint
 from .util import log, read_json, write_json
 
 LENGTHS = (30, 45, 60, 90, 120, 180)             # three minutes is the limit for YouTube Shorts and Instagram Reels
@@ -157,6 +157,19 @@ def do_voice(p: Path):
 
 def assets(p: Path):
     sb = _need(p, 'storyboard.json', 'plan')
+    if sb.get('toon'):
+        if toon.painted(sb):
+            log('painting the pictures of the cartoon', 'assets', pct=28); t0 = time.time()
+
+            def say(i, n):
+                left = (time.time() - t0) / i * (n - i); log(f'picture {i} of {n} is painted' + (f', about {max(1, round(left / 60))} min left' if left > 45 else ''), 'assets', pct=28 + round(14 * i / n))
+            try:
+                paint.film(p, sb, say)
+            except RuntimeError as e:
+                if read_json(p / 'request.json', {}).get('mode') != 'auto':
+                    raise RuntimeError(f'{e}. Close games and other AI programs, then press the button again: what is painted stays. Or choose one of the drawn styles') from e
+                log(f'{str(e)[:140]}; this cartoon is drawn in the simple style', 'assets', 'warn'); sb['toon']['art'] = toon.PLAIN[sb['toon']['art']]; write_json(p / 'storyboard.json', sb)
+        return
     if sb.get('engine') == 'scenes':
         cover = thumbs.cover_shots(sb)                             # the thumbnails get photos of their own, chosen and checked together with the others
         if cover or any(s.get('media_query') for s in sb['shots']):
@@ -328,10 +341,13 @@ def build(p: Path, auto=None):
     complete(p); vary_old(p)
     # the voice and the image search run at the same time
     from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(2) as pool:
-        both = [pool.submit(do_voice, p), pool.submit(assets, p)]
-        for j in both:
-            j.result()
+    if toon.painted(read_json(p / 'storyboard.json')):                      # both need the graphics card: first the voices, then the pictures
+        do_voice(p); assets(p)
+    else:
+        with ThreadPoolExecutor(2) as pool:
+            both = [pool.submit(do_voice, p), pool.submit(assets, p)]
+            for j in both:
+                j.result()
     if read_json(p / 'storyboard.json').get('engine') == 'scenes':
         build_video(p, started=started)
         return 'done'

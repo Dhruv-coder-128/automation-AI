@@ -295,7 +295,7 @@ def extras(project: Path, sb, tl, media):
     n = 8; dur = tl['duration']
     run(['ffmpeg', '-v', 'error', '-y', '-i', final, '-vf', f'fps={n}/{dur:.3f},scale={size},tile=4x2:padding=6', '-frames:v', '1', '-q:v', '3', project / 'sheet.jpg'])
     run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{min(1.2, dur / 3):.2f}', '-i', final, '-frames:v', '1', '-vf', f'scale={size}', '-q:v', '3', project / 'thumb.jpg'])
-    credits = ''.join(f'- {c}\n' for c in dict.fromkeys(m['credit'] for m in (media or {}).values()))
+    credits = ''.join(f'- {c}\n' for c in dict.fromkeys(m['credit'] for m in (media or {}).values() if m.get('credit')))
     types = {(s.get('scene') or {}).get('type') for s in sb['shots']} if sb.get('engine') == 'scenes' else set()
     if types & {'body_scan', 'organ', 'travel', 'body_graph', 'body_clock', 'organ_compare', 'habit'}:
         credits += f'- {read_json(paths.ASSETS / "anatomy" / "body.json", {}).get("credit", "")}\n'

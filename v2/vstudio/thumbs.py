@@ -31,7 +31,7 @@ def pictures(p, sb, tl, wide, out):
     for i, s in enumerate(shots):
         sc = s.get('scene') or {}; t = sc.get('type'); m = man.get(s['id'], {}); f = p / m['file'] if m.get('file') else None; pic = t in ('photo', 'portrait') and f and f.exists()
         if t == 'toon':                                                            # a cartoon: big faces with a strong feeling, and the moment in the middle, not the end
-            mood = {w.get('feel') or w.get('mood') for w in sc.get('who') or []}; q = 5 + {'extreme': 1, 'close': 2.5, 'medium': 2.5, 'two': 2}.get(sc.get('camera'), 0) + 2.5 * bool(mood & {'shock', 'scared', 'angry', 'laugh', 'cry', 'love'}) + (1 if len(sc.get('who') or []) > 1 else 0) - (3 if i > n * .8 else 0); rows.append((q, i, s, None, [.5, .5], True)); continue
+            mood = {w.get('feel') or w.get('mood') for w in sc.get('who') or []}; q = 5 + {'extreme': 1, 'close': 2.5, 'medium': 2.5, 'two': 2}.get(sc.get('camera'), 0) + 2.5 * bool(mood & {'shock', 'scared', 'angry', 'laugh', 'cry', 'love'}) + (1 if len(sc.get('who') or []) > 1 else 0) - (3 if i > n * .8 else 0); own = m.get('kind') == 'painted' and f and f.exists(); rows.append((q, i, s, f if own else None, m.get('focus') or [.5, .4] if own else [.5, .5], True)); continue
         if t not in STRONG or t in ('photo', 'portrait') and not pic:
             continue
         who = str(f) if pic else str(sc.get('organ') or sc.get('object') or t); q = STRONG[t] + (2.5 if i == 0 else 1.2 if abs(i / n - .7) < .12 else 0) - (3 if who in seen else 0); seen.add(who)
@@ -68,7 +68,7 @@ def pictures(p, sb, tl, wide, out):
         best = [(q, i, s, f or got.get(s['id']), [.66, .5] if not f and wide else [.5, .5] if not f else fo) for q, i, s, f, fo in best]
     good = [r for r in best if r[3] and (r[2]['scene']['type'] in ('photo', 'portrait') or not dull(r[3]))]; best = [r for r in good if r[0] > 0] or good
     best = [(q, i, s, f, [fo[0], min(fo[1], .31)] if s['scene']['type'] == 'portrait' else fo) for q, i, s, f, fo in best]
-    return [{'file': f, 'focus': fo, 'photo': s['scene']['type'] in ('photo', 'portrait'), 'type': s['scene']['type'], 'id': s['id']} for _, _, s, f, fo in best if f]
+    return [{'file': f, 'focus': fo, 'photo': s['scene']['type'] in ('photo', 'portrait') or s['scene']['type'] == 'toon' and man.get(s['id'], {}).get('kind') == 'painted', 'type': s['scene']['type'], 'id': s['id']} for _, _, s, f, fo in best if f]
 
 
 def dull(f):
@@ -247,7 +247,7 @@ def make(p: Path, own=None, again=False, judge=True):
         if not pics:                                                                 # a film of coded scenes: its own frames
             for i, k in enumerate((.12, .5, .8)):
                 f = Path(d) / f'f{i}.jpg'; run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{tl["duration"] * k:.2f}', '-i', paths.final(p), '-frames:v', '1', '-q:v', '2', f]); pics.append({'file': f, 'focus': [.5, .4], 'photo': True, 'type': 'frame', 'id': str(i)})
-        kinds = [k for k in looks.AXES['thumb'] if (NEED.get(k) != 'number' or num) and (NEED.get(k) != 'two' or len(pics) > 1)]; used = [i['design'] for i in old.get('items', [])] if again else []
+        kinds = [k for k in looks.AXES['thumb'] if (NEED.get(k) != 'number' or num) and (NEED.get(k) != 'two' or len(pics) > 1) and not (sb.get('toon') and k in ('circle', 'question', 'strip') and any(q['photo'] for q in pics))]; used = [i['design'] for i in old.get('items', [])] if again else []
         first = art.get('thumb') if art.get('thumb') in kinds and not again else None; rest = [k for k in kinds if k != first]; rng.shuffle(rest); rest.sort(key=lambda k: k in used); picks = ([first] if first else []) + rest; picks = picks[:3]
         L = looks.looks().get(sb.get('look')) or {}; pal = [_vivid(c) for c in [(L.get('th') or {}).get('c') or '#ffc72c', *(L.get('pal') or []), '#ffd21f', '#ff3b30', '#19e3a1'] if re.fullmatch('#[0-9a-fA-F]{6}', c)]; hot = list(dict.fromkeys(pal))
         pages, items = [], []

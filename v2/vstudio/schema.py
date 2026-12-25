@@ -93,7 +93,7 @@ def normalize(raw: dict, style: str = '', language: str = 'en', caption_default:
     if isinstance(raw.get('chapters'), list):
         sb['chapters'] = [{'title': clean(c.get('title'), 60), 'shot': int(c['shot'])} for c in raw['chapters'] if isinstance(c, dict) and str(c.get('shot')).isdigit() and int(c['shot']) < len(shots)]
     if raw.get('hashtags'):                                     # what the description ends with; videos from before this keep the hashtags made from their tags
-        sb['hashtags'] = [t for t in (re.sub(r'[^\w]', '', x) for x in _list(raw['hashtags'], 3, 40)) if 2 < len(t) <= 26][:2]
+        sb['hashtags'] = [t for t in (re.sub(r'[^\w\u0900-\u0963\u0966-\u097f\u0a80-\u0aff]', '', x) for x in _list(raw['hashtags'], 24, 40)) if 2 < len(t) <= 26][:20]
     if raw.get('ask'):
         sb['ask'] = clean(raw['ask'], 160)
     if raw.get('sources'):

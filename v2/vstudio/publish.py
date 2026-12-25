@@ -240,7 +240,16 @@ def clean(t, n):
     return t if len(t) <= n else t[:n - 1].rsplit(' ', 1)[0].rstrip(' ,.;:-') + '…'
 
 
-BROAD = {'body': ('humanbody', 'health'), 'history': ('history', 'truestory'), 'map': ('geography', 'maps'), 'money': ('money', 'business'), 'case': ('mystery', 'truestory'), 'scale': ('science', 'space'), 'versus': ('comparison', 'facts'), 'quiz': ('quiz', 'generalknowledge'), 'cartoon': ('cartoon', 'story'), 'how': ('science', 'howitworks'), 'imagine': ('whatif', 'science'), 'life': ('biography', 'truestory'), 'nature': ('nature', 'animals')}
+# the feeds a video of each kind belongs to, the biggest first
+BROAD = {'body': ('humanbody', 'health', 'science', 'healthfacts', 'anatomy', 'bodyfacts', 'biology', 'healthtips'), 'history': ('history', 'truestory', 'indianhistory', 'historyfacts', 'itihas', 'documentary', 'storytelling', 'historical'),
+         'map': ('geography', 'maps', 'worldmap', 'geopolitics', 'geographyfacts', 'world', 'upsc', 'worldfacts'), 'money': ('money', 'business', 'finance', 'economy', 'businessstory', 'paisa', 'moneyfacts', 'businesscasestudy'),
+         'case': ('mystery', 'truestory', 'unsolved', 'rahasya', 'truecrime', 'unsolvedmystery', 'casestudy', 'suspense'), 'scale': ('science', 'space', 'universe', 'sciencefacts', 'astronomy', 'comparison', 'antariksh', 'brahmand'),
+         'versus': ('comparison', 'facts', 'versus', 'vs', 'thenandnow', 'factsinhindi', 'interestingfacts', 'compare'), 'quiz': ('quiz', 'generalknowledge', 'gk', 'gkquiz', 'gkinhindi', 'quiztime', 'brainteaser', 'upsc'),
+         'cartoon': ('cartoon', 'animation', 'animatedstory', 'cartoonstory', 'kahani', 'hindikahani', 'hindistory', 'animatedshorts', 'storytime', 'cartoonvideo'), 'how': ('howitworks', 'science', 'engineering', 'sciencefacts', 'technology', 'explained', 'knowledge', 'education'),
+         'imagine': ('whatif', 'science', 'sciencefacts', 'kyahogaagar', 'imagination', 'universe', 'knowledge', 'facts'), 'life': ('biography', 'inspiration', 'truestory', 'lifestory', 'motivation', 'indianheroes', 'realstory', 'inspiring'),
+         'nature': ('wildlife', 'nature', 'animals', 'animalfacts', 'wildlifefacts', 'junglelife', 'amazinganimals', 'naturefacts')}
+EVERYWHERE = {'hindi': ('hindishorts', 'factsinhindi', 'hindifacts', 'india', 'kahani'), 'gujarati': ('gujaratishorts', 'gujarat', 'gujju', 'india', 'varta'), None: ('facts', 'learn', 'storytime', 'explained', 'didyouknow')}
+MOST = 25                                              # hashtags under a YouTube video. Above 60 YouTube ignores all of them (support.google.com/youtube/answer/6390658)
 FILM = {'en': 'Full film', 'hinglish': 'Poori film', 'hi': 'पूरी फ़िल्म', 'gu': 'આખી ફિલ્મ'}
 MORE = {'en': 'More stories like this', 'hinglish': 'Aisi aur kahaniyan', 'hi': 'ऐसी और कहानियाँ', 'gu': 'આવી વધુ વાર્તાઓ'}
 
@@ -251,17 +260,20 @@ SEND = {'en': ('Follow {h} for the next story, and send this one to a friend who
         'gu': ('આગળની વાત માટે {h} ને ફોલો કરો, અને આ વિડિયો એ મિત્રને મોકલો જેને આ ખબર હોવી જોઈએ.', 'આ વિડિયો એને મોકલો જેને આ હજી ખબર નથી. વધુ વાતો માટે {h} ને ફોલો કરો.')}
 
 
-def hashtags(sb, end):
-    """at most five, all about this video: YouTube shows up to three beside the title, and ignores or punishes long and unrelated lists
-    (support.google.com/youtube/answer/6390658). First what the video is about, then its subject, then the kind of feed."""
-    tags = [''.join(w[:1].upper() + w[1:] if ' ' in str(t).strip() else w for w in re.findall(r'\w+', str(t))) for t in sb.get('tags') or []]; low = set(); out = []; broad = BROAD.get(sb.get('format'), ('facts',)); lang = {'hi': 'hindi', 'hinglish': 'hindi', 'gu': 'gujarati'}.get(sb.get('language'))
-    own = [t for t in tags if 2 < len(t) <= 22 and t.lower() not in ('shorts', 'reels', 'viral', 'trending', 'fyp', 'explained', *broad, lang)]
-    if sb.get('hashtags'):                                       # chosen for this video: the subject and the bigger feed it belongs to
-        own = [*sb['hashtags'], *own]; own = own[:1] + [t for t in own[1:] if not (t.lower() in own[0].lower() or own[0].lower() in t.lower())]
-    for t in (*own[:2], broad[0], *([lang] if lang else own[2:3] or broad[1:2]), end):
-        if t and t.lower() not in low:
-            low.add(t.lower()); out.append('#' + t)
-    return out[:5]
+def hashtags(sb, end, most=MOST):
+    """20 to 25 for YouTube, all of them about this video: first its subject and its topic (the first three are shown beside the title), then its searches in one
+    word, then the feeds of its kind and language. Instagram takes five and shows no more, so it gets the best five."""
+    lang = {'hi': 'hindi', 'hinglish': 'hindi', 'gu': 'gujarati'}.get(sb.get('language')); join = lambda t: ''.join(w[:1].upper() + w[1:] if ' ' in str(t).strip() else w for w in re.findall(r'[\w\u0900-\u097f\u0a80-\u0aff]+', str(t)))
+    broad = BROAD.get(sb.get('format'), ('facts',)); film = [x for x in (lang, *EVERYWHERE[lang]) if x and not (sb.get('format') == 'cartoon' and 'fact' in x)]; bad = ('reels', 'viral', 'trending', 'fyp', 'foryou'); own = [t for t in map(join, [*(sb.get('hashtags') or []), *(sb.get('tags') or [])]) if 2 < len(t) <= 26 and t.lower() not in bad]
+    if most <= 5:                                      # no two that say the same
+        own = own[:1] + [t for t in own[1:] if not (t.lower() in own[0].lower() or own[0].lower() in t.lower()) and t.lower() not in ('shorts', *broad, lang)]; pool = [*own[:2], broad[0], lang, end, *own[2:], *broad[1:]]
+    else:
+        pool = [*own[:2], end, broad[0], lang, *own[2:most - 11], *broad[1:], *film, *own[most - 11:], *(['ytshorts', 'youtubeshorts'] if end == 'shorts' else [])]
+    out = []
+    for t in pool:
+        if t and '#' + t.lower() not in [x.lower() for x in out]:
+            out.append('#' + t)
+    return out[:most]
 
 
 def names(credits):
@@ -301,7 +313,7 @@ def texts(p: Path):
         return '\n\n'.join(x for x in (clean_lines(first, 1500), rest, clean(who, max(0, room)), end) if x)
     # Instagram: the first line is all people see before "more"; then the story, a question, one line that asks to follow and to send it on (reshares count most there)
     me = str((vault.info('instagram') or {}).get('handle') or ''); go = SEND.get(lang, SEND['en'])[int(sha(p.name)[:4], 16) % 2].format(h=me) if me.startswith('@') else ''; head = re.sub(r'\s*#\S+', '', title).strip(); text1 = clean_lines(text, 1200)
-    low = [x for x in ('\n'.join(series.lines(p, read_json(p / 'request.json', {}), lang, False)), '' if ask and ask in text1 else ask, go, clean(who, 800), ' '.join(hashtags(sb, ''))) if x]
+    low = [x for x in ('\n'.join(series.lines(p, read_json(p / 'request.json', {}), lang, False)), '' if ask and ask in text1 else ask, go, clean(who, 800), ' '.join(hashtags(sb, '', 5))) if x]
     cap = '\n\n'.join(x for x in ('' if text1.lower().startswith(head.lower()[:30]) else head, clean_lines(text, max(200, 2100 - len(head) - sum(len(x) + 2 for x in low))) if len(text1) + len(head) + sum(len(x) + 2 for x in low) > 2100 else text1, *low) if x)
     used, keep = 0, []
     for t in dict.fromkeys(clean(str(t).lstrip('#'), 60) for t in sb.get('tags') or []):      # YouTube: all tags together at most 500 characters, those with spaces count two more

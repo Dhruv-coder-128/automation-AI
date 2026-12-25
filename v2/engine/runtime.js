@@ -129,10 +129,11 @@ window.VS = (() => {
   }
 
   /** the question of the film in very large letters, there from the first frame: most people see a Short without sound first */
+  const painting = (s) => s.shot.scene?.type === 'toon' && (KIT.PAINTED || []).includes(D.toon?.art) && !!D.images?.[s.shot.id];      // a painted cartoon keeps its own colours: no drawing effect, no lines over it
   function hookText(s, t) {
     if (s.hookFree === false) return; const T = KIT.ui.T, g = top.getContext('2d'), X = WIDE ? 96 : 100, Y = WIDE ? 92 : 236, w = WIDE ? 1080 : 860, end = Math.min(s.shot.dur - .15, 2.7), o = ease.in(clamp((t - end + .22) / .22)); if (o >= 1) return;
-    const v = s.shot.hook.v, up = v % 3 !== 1, f = fitText(g, up ? String(s.shot.hook.text).toUpperCase() : s.shot.hook.text, w, WIDE ? 132 : 138, 3, T.weight || 800, T.head), n = f.lines.length, lh = f.size * 1.12, dark = lum1(T.accent) > .45 ? '#0b0b0d' : '#ffffff', E = (d) => ease.out(clamp((t + .17 - d) / .26));
-    g.save(); g.globalAlpha = 1 - o; g.font = f.font; g.textBaseline = 'middle'; g.textAlign = 'left'; g.lineJoin = 'round'; g.translate(X, Y - o * 60);
+    const v = s.shot.hook.v, up = v % 3 !== 1, f = fitText(g, up ? String(s.shot.hook.text).toUpperCase() : s.shot.hook.text, w, WIDE ? 132 : 138, 3, T.weight || 800, T.head), n = f.lines.length, lh = f.size * 1.12, dark = lum1(T.accent) > .45 ? '#0b0b0d' : '#ffffff', top_ = !WIDE && painting(s) ? 1330 - n * lh : Y, E = (d) => ease.out(clamp((t + .17 - d) / .26));
+    g.save(); g.globalAlpha = 1 - o; g.font = f.font; g.textBaseline = 'middle'; g.textAlign = 'left'; g.lineJoin = 'round'; g.translate(X, top_ - o * 60);
     if (v % 4 === 0) { const z = 1 + .3 * (1 - E(0)); g.translate(w / 2, n * lh / 2); g.rotate(-.022); g.scale(z, z); g.translate(-w / 2, -n * lh / 2); }
     if (v % 4 === 3) g.rotate(.014);
     f.lines.forEach((line, i) => {
@@ -366,7 +367,7 @@ window.VS = (() => {
 
   function render(id, frame) {
     const s = open(id), now = frame / D.fps, k_ = clamp(now / s.shot.dur), L = s.lib ? { vignette: .42, grain: .05, ...(s.lib.look || {}), ...(KIT.look?.grade || {}) } : D.style.look, F = s.fr;
-    const first = s.lib && s.shot.hook, stop = s.lib && dir.motion === 'stop', t0 = stop ? Math.floor(now * 12) / 12 : now, t = first ? Math.min(s.shot.dur, t0 + .55 * clamp(1 - now / 1.8)) : t0, k = stop || first ? clamp(t / s.shot.dur) : k_, medium = s.lib && dir.medium && dir.medium !== 'film' ? dir.medium : '', T = KIT.ui.T;
+    const first = s.lib && s.shot.hook, stop = s.lib && dir.motion === 'stop', t0 = stop ? Math.floor(now * 12) / 12 : now, t = first ? Math.min(s.shot.dur, t0 + .55 * clamp(1 - now / 1.8)) : t0, k = stop || first ? clamp(t / s.shot.dur) : k_, medium = s.lib && dir.medium && dir.medium !== 'film' && !painting(s) ? dir.medium : '', T = KIT.ui.T;
     const a = art.getContext('2d'), h = hud.getContext('2d'), u = top.getContext('2d');
     KIT.ctx = s.ctx; KIT.words = s.shot.words; s.ctx.boxes = []; s.ctx.pips = []; s.capBox = null; KIT.fr = F; if (WIDE) KIT.wide = F;
     if (s.lib && !s.fitted) { art.plain = s.uses3d; fit(s, (x) => { art.texts = []; a.globalAlpha = h.globalAlpha = 1; onPicture(a, F); onPicture(h, F); const y = first ? Math.min(s.shot.dur, x + .55 * clamp(1 - x / 1.8)) : x; s.ctx.fx.forEach((e) => e.update(y)); s.scene.traverse((o) => { if (o.userData.tick) o.userData.tick(y); if (o.userData.spin) o.rotation.y = y * 1.6; }); s.update(y, clamp(y / s.shot.dur)); s.ctx.boxes = []; s.ctx.pips = []; return y; }); art.plain = true; }
@@ -409,7 +410,7 @@ window.VS = (() => {
       out.save(); out.globalAlpha = ease.out(p.k); out.shadowColor = 'rgba(0,0,0,.6)'; out.shadowBlur = 30; out.fillStyle = '#fff'; out.beginPath(); out.roundRect(p.x - 6, p.y - 6, p.w + 12, p.h + 12, 20); out.fill(); out.shadowColor = 'transparent'; out.beginPath(); out.roundRect(p.x, p.y, p.w, p.h, 16); out.clip(); out.drawImage(gl, 0, 0, p.w, p.h, p.x, p.y, p.w, p.h); out.restore();
     }
     out.restore();
-    if (L.scanlines) { out.fillStyle = 'rgba(0,0,0,.16)'; for (let y = 0; y < H; y += 6) out.fillRect(0, y, W, 2); }
+    if (L.scanlines && !painting(s)) { out.fillStyle = 'rgba(0,0,0,.16)'; for (let y = 0; y < H; y += 6) out.fillRect(0, y, W, 2); }
     if (L.vignette && medium !== 'pencil') { const r0 = Math.min(620, R[3] * .5), v = out.createRadialGradient(cx, cy, r0, cx, cy, Math.hypot(R[2], R[3]) * .568); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, `rgba(0,0,0,${L.vignette * (F.rect ? .7 : 1)})`); out.fillStyle = v; out.fillRect(0, 0, W, H); }
     out.save(); if (m.s !== 1 || m.r || m.x || m.y) { const z = 1 + (m.s - 1) * .5; out.translate(cx + m.x, cy + m.y); out.rotate(m.r * .5); out.scale(z, z); out.translate(-cx, -cy); } s.hudM = out.getTransform(); if (!CLEAN) out.drawImage(hud, 0, 0); out.restore();
     out.restore();

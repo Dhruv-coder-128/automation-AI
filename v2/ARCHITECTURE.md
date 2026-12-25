@@ -166,6 +166,18 @@ A job of the kind `change`: copy the program to `data/workshop/<id>/app`, let `a
 ## What the user makes (`presets.py`, `themes.py`, `toon.keep`)
 - Files `data/presets.json`, `themes.json`, `characters.json`, `preset_ideas.json`. `pipeline.new` calls `presets.apply` (what is chosen for the video wins over the preset) and stores a copy of the preset in `request.json`, so an old video keeps its recipe. `presets.brief` goes into the writer's prompt. Daily mode: `my:<id>` in `settings.formats`.
 
+## Painted cartoons (`paint.py`)
+- FLUX.2 klein 4B (GGUF, Apache 2.0) in `_repos/pictures`, run by `sd-server.exe` of stable-diffusion.cpp (Vulkan) only while pictures are painted. It takes the gate of `vox.py`, so voice and painter never share the graphics card; `pipeline.build` records first, then paints.
+- One portrait per character and art (`data/faces`, kept for the next part), then one picture per shot with the portraits as references. The writer's field `picture` describes the shot, `paint.LOOKS` is the art, `paint.words` puts both together. The order is `RECIPE`, a small DGL program: the server's plain `img_gen` route enlarges every portrait to the size of the picture, which took 158 s instead of 13 s per scene on a 6 GB card. Pictures and keys: `media/manifest.json` (`kind: painted`); unchanged shots are not painted again, "other scene" raises `scene.take`.
+- `toon.js` `painted()` shows a picture with camera moves, a cut to the face, dust, mist, rain and vignette. No picture: the drawn cartoon (`toon.PLAIN`).
+- **A new art:** one entry in `paint.LOOKS`, `toon.PAINTED`, `toon.PLAIN` and `PAINTED` of `toon.js`.
+
+## Voices of the characters (`actors.py`)
+- `voice.roles` gives every character a person of `vox.py`; `actors.STARS` says which Google narrator plays that person, how many half tones up or down, and how. One request per person holds all his sentences, `cut()` parts them at the silences. A person Google cannot read is played by VoxCPM2.
+
+## The channel page (`front.py`)
+- Banner, description, keywords, trailer and Home sections. `put()` runs only after the click and first keeps the old state in `data/channel/before.json` and `before_banner.jpg` for `undo()`.
+
 ## The dramatic voices of this PC (`vox.py`)
 - VoxCPM2 as GGUF in `_repos/voices/voxcpm2`, run by `llama-server` (Vulkan) only while a voice is recorded, then stopped. `PEOPLE` and `ROLES` are descriptions plus one short take in `engine/voices/*.mp3` that the model itself invented; the take keeps a person the same. `_good` refuses takes that are too short or murmur on; `max_tokens` limits each one.
 - `voice.roles` gives every cartoon character its person; `vox.play` records sentence by sentence. `voice_gemini.AT_HOME = (DRAMA, HOME)`.

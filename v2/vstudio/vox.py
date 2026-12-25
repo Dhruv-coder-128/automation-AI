@@ -24,7 +24,7 @@ ROLES = {          # only for the characters of cartoons
     'boy': 'a cheeky child, playful', 'girl': 'a clever little girl, lively', 'dada': 'an old grandfather, warm, very expressive', 'dadi': 'an old grandmother, strict but loving', 'beast': 'a huge proud beast, growling', 'squeak': 'a tiny nervous cartoon animal, panicking', 'sly': 'a sly trickster, smug', 'lady': 'a confident funny woman', 'uncle': 'a loud funny uncle, exaggerated',
 }
 LIKE = {'Algenib': 'gravel', 'Charon': 'saga', 'Orus': 'epic', 'Algieba': 'story', 'Fenrir': 'fresh', 'Puck': 'fresh', 'Sulafat': 'amma', 'Kore': 'bright', 'Aoede': 'bright', 'Leda': 'bright'}
-roles, take = {}, 0                                   # for the film that is being read: sentence -> person (a cartoon whose characters speak); which take, so that a second try sounds different
+roles, moods, lang, take = {}, {}, 'hinglish', 0                                   # for the film that is being read: sentence -> person (a cartoon whose characters speak); which take, so that a second try sounds different
 PAUSE, IDLE = .2, 40                                  # silence between two pieces; the memory is given back after so many quiet seconds
 _lock, _srv, _get = threading.RLock(), {'p': None, 'port': 0, 'used': 0.0, 'broken': '', 'when': 0.0}, {'share': 0, 'on': False, 'error': ''}
 
@@ -210,6 +210,12 @@ def _say(text, person, seed, direct=''):
         return np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float64) / 32768, w.getframerate()
 
 
+def direct(person, text):
+    """how this person says this sentence: who he is, and what he feels in it."""
+    from .actors import MOOD
+    k = who(person); m = MOOD.get(moods.get(text), ''); return (PEOPLE[k][1] if k in PEOPLE else ROLES[k]) + (f', {m}' if m else '') if m else ''
+
+
 def letters(t):
     """how much there is to say: Indian vowel signs belong to their letter."""
     return len(re.findall(r'[^\W_]', t))
@@ -264,7 +270,7 @@ def play(texts, wav, person, say=lambda k: None):
     for i, t in enumerate(texts):
         who_ = who(roles.get(t) or person); f = wav.parent / f'part_{sha(NAME, who_, t, take)[:16]}.wav'
         if not f.exists():
-            tmp = f.with_suffix('.new.wav'); speak(t, tmp, who_, 7 + i % 5); tmp.replace(f)
+            tmp = f.with_suffix('.new.wav'); speak(t, tmp, who_, 7 + i % 5, direct(who_, t)); tmp.replace(f)
         with wave.open(str(f), 'rb') as w:
             sound += [np.frombuffer(w.readframes(w.getnframes()), np.int16), np.zeros(int(.2 * 24000), np.int16)]
         say((i + 1) / len(texts))
@@ -299,5 +305,5 @@ def cast(characters, narrator='story'):
         L = [c['voice']] if c.get('voice') in PEOPLE or c.get('voice') in ROLES else []
         L += (['girl', 'boy'] if girl else ['boy', 'girl']) if age == 'kid' else (['dadi', 'amma', 'lady'] if girl else ['dada', 'story', 'uncle']) if age == 'old' else []
         L += ['beast', 'gravel', 'saga'] if k in ('lion', 'tiger', 'bear', 'crocodile', 'elephant') else ['squeak', 'boy', 'girl'] if k in ('mouse', 'rabbit', 'frog', 'parrot', 'egg') else ['sly', 'fresh', 'uncle'] if k in ('fox', 'crow', 'snake', 'cat') else ['saga', 'sly', 'dada'] if k in ('ghost', 'skeleton') else []
-        L += ['lady', 'bright', 'amma', 'girl'] if girl else ['fresh', 'uncle', 'sly', 'epic', 'story', 'gravel', 'boy']; out[c['id']] = v = next((x for x in L if x not in used), L[0]); used.add(v)
+        L += ['lady', 'bright', 'amma', 'girl'] if girl else ['uncle', 'epic', 'story', 'fresh', 'gravel', 'sly', 'boy'] if c.get('build') == 'big' or re.search(r'papa|father|baap|chacha|kaka|uncle|mama|seth|raja|king|pita', f'{c["id"]} {c.get("name", "")} {c.get("nature", "")}', re.I) else ['fresh', 'uncle', 'sly', 'epic', 'story', 'gravel', 'boy']; out[c['id']] = v = next((x for x in L if x not in used), L[0]); used.add(v)
     return out

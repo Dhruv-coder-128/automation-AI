@@ -7,7 +7,10 @@ from . import llm, paths, schema, script
 from .director import LANGS
 from .util import log, read_json, sha, write_json
 
-ARTS = {'bold': 'Bold cartoon (thick outlines)', 'comic': 'Comic book (dots)', 'soft': 'Picture book (soft, no lines)', 'paper': 'Paper cut-out', 'sketch': 'Pencil sketch'}
+PAINTED = {'movie': '3D animated movie', 'painted': 'Hand-painted film, warm', 'clay': 'Clay figures', 'ink': 'Comic, inked', 'storybook': 'Watercolour storybook', 'dark': 'Dark film, moonlight'}      # painted picture by picture on this PC (paint.py)
+DRAWN = {'bold': 'Bold cartoon (thick outlines)', 'comic': 'Comic book (dots)', 'soft': 'Picture book (soft, no lines)', 'paper': 'Paper cut-out', 'sketch': 'Pencil sketch'}                # drawn by code (toon.js): fast, needs no graphics card
+ARTS = {**PAINTED, **DRAWN}
+PLAIN = {'movie': 'soft', 'painted': 'soft', 'clay': 'paper', 'ink': 'comic', 'storybook': 'sketch', 'dark': 'comic'}          # what is drawn where nothing can be painted
 TONES = {
     'funny': ('Comedy', 'A comedy of everyday Indian life: one small wish or lie that grows into a bigger and bigger mess. Running gag, comic misunderstanding, the punchline turns the first line upside down. Funny because it is true, never because somebody is mocked.'),
     'moral': ('Moral story', 'A fable like the Panchatantra: clear wish, clever obstacle, a choice, the price of that choice. The lesson is SHOWN by what happens and said in one short, surprising sentence at the end, never preached.'),
@@ -15,6 +18,9 @@ TONES = {
     'spooky': ('Spooky comedy', 'A ghost story told with a smile: quiet beginning, one strange detail after another, a real shiver, and a twist that explains everything or makes it funny. No blood, no gore.'),
     'heart': ('Emotional', 'A small, quiet story about family, friendship or kindness that brings a tear: one object or habit from the beginning comes back at the end and means something else now.'),
     'adventure': ('Adventure', 'A quest: a goal, a way full of dangers, a helper nobody took seriously, a moment when all is lost, a brave idea.'),
+    'fear': ('Real horror', 'A serious ghost story. One wrong detail, then the next one, closer every time; silence before the shock; the worst is only suggested. No jokes, no blood, no gore.'),
+    'strange': ('Strange world', 'One impossible rule that everybody finds normal, followed to its last consequence: funny, then uncomfortable, then true.'),
+    'epic': ('Epic', 'An old heroic tale told with respect: a vow, a doubt, a price. Dignified words, great pictures, silence after the hardest sentence.'),
     'suspense': ('Suspense', 'A mystery in a small world: something is gone or somebody lies. Every shot gives one clue, the viewer suspects the wrong one, the last clue changes everything.'),
 }
 PEOPLE = ('human',)
@@ -58,6 +64,8 @@ def character(c):
     out.update({k: True for k in FLAGS if c.get(k) is True}); nature = schema.clean(c.get('nature') or c.get('role'), 120)
     if nature:
         out['nature'] = nature
+    if schema.clean(c.get('looks'), 260):
+        out['looks'] = schema.clean(c['looks'], 260)
     if c.get('voice'):
         out['voice'] = schema.clean(c['voice'], 24)
     return out
@@ -98,8 +106,8 @@ def wishes(raw):
 
 def options():
     """everything the page offers."""
-    from . import vox
-    return {'arts': ARTS, 'tones': {k: v[0] for k, v in TONES.items()}, 'people': PEOPLE, 'animals': ANIMALS, 'things': THINGS, 'odd': ODD, 'look': LOOK, 'flags': FLAGS, 'mine': mine(), 'voices': {**{k: v[0] for k, v in vox.PEOPLE.items()}, **{k: v[0].upper() + v[1:] for k, v in ((k, re.sub(r'^an? ', '', v)) for k, v in vox.ROLES.items())}}}
+    from . import paint, vox
+    return {'arts': ARTS, 'painted': PAINTED, 'drawn': DRAWN, 'painter': paint.card(), 'tones': {k: v[0] for k, v in TONES.items()}, 'people': PEOPLE, 'animals': ANIMALS, 'things': THINGS, 'odd': ODD, 'look': LOOK, 'flags': FLAGS, 'mine': mine(), 'voices': {**{k: v[0] for k, v in vox.PEOPLE.items()}, **{k: v[0].upper() + v[1:] for k, v in ((k, re.sub(r'^an? ', '', v)) for k, v in vox.ROLES.items())}}}
 
 
 def earlier(req):
@@ -142,11 +150,21 @@ def scene(sc, cast=None):
     for k, L in (('fx', FX), ('set', SETS), ('move', ('push', 'pull', 'pan', 'rise', 'drift'))):
         if v := _pick(sc.get(k), L):
             out[k] = v
+    if schema.clean(sc.get('picture'), 420):
+        out['picture'] = schema.clean(sc['picture'], 420)
     if schema.clean(sc.get('boom'), 16):
         out['boom'] = schema.clean(sc['boom'], 16).upper()
+    if str(sc.get('take') or '').isdigit() and int(sc['take']):
+        out['take'] = min(99, int(sc['take']))
     if isinstance(sc.get('cut'), (int, float)):
         out['cut'] = min(.8, max(.2, float(sc['cut'])))
     return out, bad
+
+
+def painted(sb):
+    """does this cartoon get painted pictures on this PC?"""
+    from . import paint
+    return (sb.get('toon') or {}).get('art') in PAINTED and paint.ready()
 
 
 def is_toon(s):
@@ -190,7 +208,7 @@ def film(shots):
 def again(s):
     """another camera for the same shot (the button "Other animation")."""
     sc = s['scene']; order = [c for c in CAMS if len(sc.get('who') or []) < 3 or c not in ('close', 'extreme')]; k = order.index(sc['camera']) if sc.get('camera') in order else 0; moves = ('push', 'pan', 'rise', 'drift', 'pull')
-    sc['camera'] = order[(k + 1) % len(order)]; sc['move'] = moves[(moves.index(sc['move']) + 1 if sc.get('move') in moves else 0) % 5]; return f'{sc["camera"]} {sc["move"]}'
+    sc['camera'] = order[(k + 1) % len(order)]; sc['take'] = int(sc.get('take') or 0) + 1; sc['move'] = moves[(moves.index(sc['move']) + 1 if sc.get('move') in moves else 0) % 5]; return f'{sc["camera"]} {sc["move"]}'
 
 
 # ---------------------------------------------------------------- the writer
@@ -215,8 +233,8 @@ glasses, scarf, tilak: true or left out. color (main garment), accent, legs: "#r
 
 def cast_rule(req, given):
     if given:
-        return 'THE CHARACTERS ARE FIXED, use exactly these ids, names and natures and write them into "cast" unchanged:\n' + json.dumps([{k: c[k] for k in ('id', 'name', 'kind', 'age', 'gender', 'nature') if c.get(k)} for c in given], ensure_ascii=False) + ('\nYou may add at most one small side character, described in full with the words below.\n' + body_words() if len(given) < 3 else '')
-    return f'''CAST: 2 to {MOST[bool(req.get('wide'))] - 1} characters that are loved or hated at first sight, each with ONE strong habit that causes the story. Very different from each other in kind, size, colour and voice. Invented names that Indians find funny or warm; never a real person, never a known cartoon character, no gods.
+        return 'THE CHARACTERS ARE FIXED, use exactly these ids, names and natures and write them into "cast" unchanged:\n' + json.dumps([{k: c[k] for k in ('id', 'name', 'kind', 'age', 'gender', 'nature', 'looks') if c.get(k)} for c in given], ensure_ascii=False) + ('\nYou may add at most one small side character, described in full with the words below.\n' + body_words() if len(given) < 3 else '')
+    return f'''CAST: 2 to {MOST[bool(req.get('wide'))] - 1} characters that are loved or hated at first sight, each with ONE strong habit that causes the story. Very different from each other in kind, size, colour and voice. Invented names that Indians find funny or warm; never a real person, never a known cartoon character{', no gods' if (req.get('toon') or {}).get('tone') != 'epic' else ''}.
 {body_words()}'''
 
 
@@ -227,6 +245,7 @@ def shot_rule(req, nat):
 {f'- "speech": the same sentence, word for word, in {nat[1]} letters (English words stay in English letters, numbers as spoken words).' if nat else ''}
 - "speaker": the id of the character who says this line; "" for the storyteller. The speaker is in "who".
 - "who": 1 to 3 characters who are in the picture, from left to right, each with "act" and "mood" that SHOW the line even without sound. "then" and "feel": what he does and feels in the second half of the shot, whenever something turns; use them in most shots. "prop" when he holds something the story needs.
+- "picture": 25 to 45 ENGLISH words for the illustrator: the exact place with two or three real things in it, what every character does with his hands and body and what his face shows, the light, what stands near and far. Write a character as [id]. One clear moment that tells the line without sound, never two moments; every picture is a different one: another angle, another distance, another place in the room. Nothing written in it.
 - "place" and "time": change the stage often enough, at least {3 if req['length'] < 80 else 5} different places in the story if it allows that, but the same place always at the same time of day within one scene.
 - "camera": near for feelings (close, extreme for the shock), wide for a new place, never the same three times.
 - "fx": only where it hits, at most every third shot. "set" when a thing is part of the story. "boom": one comic word of at most 9 letters drawn large (DHADAM!, KYA?!, ARRE!) in at most every fifth shot, in the letters of the line.'''
@@ -254,8 +273,8 @@ def meta_rule(lang):
     return f'"title": "short title", {story.TITLE}, "description": "2 short sentences that make people curious, nothing given away", {story.FOUND}, "music": "playful | mystery | tense | cinematic | epic | lofi", {story.THUMB}'
 
 
-SHOT = '{"line": "...", %s"speaker": "id or empty", "place": "...", "time": "...", "camera": "...", "who": [{"id": "...", "act": "...", "mood": "...", "then": "...", "feel": "...", "prop": ""}], "fx": "", "set": "", "boom": ""}'
-BODY = '{"id": "short_latin_id", "name": "name in the language", "nature": "his one strong habit, 4 to 10 words", "kind": "...", "age": "...", "gender": "...", "build": "...", "skin": "...", "hair": "...", "haircolor": "...", "beard": "...", "moustache": "...", "outfit": "...", "hat": "...", "color": "#rrggbb", "accent": "#rrggbb", "legs": "#rrggbb"}'
+SHOT = '{"line": "...", %s"speaker": "id or empty", "place": "...", "time": "...", "camera": "...", "who": [{"id": "...", "act": "...", "mood": "...", "then": "...", "feel": "...", "prop": ""}], "picture": "...", "fx": "", "set": "", "boom": ""}'
+BODY = '{"id": "short_latin_id", "name": "name in the language", "nature": "his one strong habit, 4 to 10 words", "looks": "20 to 35 English words for the illustrator: age, face, hair, body, clothes with their colours, one thing nobody else has", "kind": "...", "age": "...", "gender": "...", "build": "...", "skin": "...", "hair": "...", "haircolor": "...", "beard": "...", "moustache": "...", "outfit": "...", "hat": "...", "color": "#rrggbb", "accent": "#rrggbb", "legs": "#rrggbb"}'
 
 
 def read_shots(raw, cast, lang, nat, lo=0, hi=0, strict=True):
@@ -390,6 +409,7 @@ FOR EVERY LINE
 - "who": 1 to 3 characters from left to right, "act" and "mood" that show this line without sound; "then" and "feel" for the second half when something turns; "prop" when needed.
 - "speaker": the id of the character whose own words this line is; "" when the storyteller speaks.
 {f'- "speech": the same sentence, word for word, in {nat[1]} letters.' if nat else ''}
+- "picture": 25 to 45 ENGLISH words for the illustrator: the exact place with two or three real things in it, what every character does and what his face shows, the light. Write a character as [id]. Every picture is a different one. Nothing written in it.
 - "camera" near for feelings, wide for a new place; "fx" and "boom" (one drawn comic word) only where it hits.
 {tools()}
 LINES
@@ -421,7 +441,7 @@ Return ONLY JSON: {{"cast": [{BODY}], "shots": [{SHOT.replace('"line": "..."', '
 
 def art_for(rows, title):
     """the art used longest ago."""
-    used = [r.get('toon') for r in rows if r.get('toon')]; order = list(ARTS); return min(order, key=lambda a: (-(used.index(a) if a in used else 99), sha(title, a)))
+    used = [r.get('toon') for r in rows if r.get('toon')]; from . import paint; order = list(PAINTED if paint.ready() else DRAWN); return min(order, key=lambda a: (-(used.index(a) if a in used else 99), sha(title, a)))
 
 
 def build(meta, cast, shots, req, rows, art=None, own=False):

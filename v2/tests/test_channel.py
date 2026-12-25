@@ -92,7 +92,7 @@ class Uploads(Base):
     def test_both_platforms(self):
         publish.publish(self.p); v = self.sites.videos['vid1']
         self.assertEqual(v['bytes'], self.mp4.read_bytes()); self.assertEqual(v['status'], {'privacyStatus': 'public', 'selfDeclaredMadeForKids': False, 'containsSyntheticMedia': False, 'embeddable': True, 'license': 'youtube'})
-        self.assertNotRegex(v['snippet']['title'] + v['snippet']['description'], '[<>]'); self.assertNotIn('Ravi', v['snippet']['description']); self.assertNotIn('computer generated', v['snippet']['description']); self.assertRegex(v['snippet']['description'].splitlines()[-1], '^#Itihas .*#shorts$'); self.assertNotIn('localizations', v); self.assertEqual(v['snippet']['defaultLanguage'], 'hi')
+        self.assertNotRegex(v['snippet']['title'] + v['snippet']['description'], '[<>]'); self.assertNotIn('Ravi', v['snippet']['description']); self.assertNotIn('computer generated', v['snippet']['description']); self.assertRegex(v['snippet']['description'].splitlines()[-1], '^#Itihas .*#shorts '); self.assertNotIn('localizations', v); self.assertEqual(v['snippet']['defaultLanguage'], 'hi')
         b = self.sites.boxes['box1']; self.assertEqual((b['media_type'], b['upload_type'], b['is_ai_generated']), ('REELS', 'resumable', 'true')); self.assertNotIn('CC BY', b['caption']); self.assertNotIn('unknown', b['caption']); self.assertNotIn('Old gate', b['caption'])
         self.assertLessEqual(b['caption'].count('#'), 5); self.assertEqual(self.sites.thumbs[0][0], 'vid1')
         self.assertEqual((self.state('youtube')['url'], self.state('instagram')['url']), ('https://www.youtube.com/shorts/vid1', 'https://www.instagram.com/reel/9001/')); self.assertEqual(len(publish.history()), 2)
@@ -167,10 +167,10 @@ class Uploads(Base):
         shots = [{'id': f's{i:02}', 'line': f'Line {i}'} for i in range(12)]; write_json(p / 'timeline.json', {'duration': secs, 'shots': [{'id': s['id'], 'start': i * 40.4, 'dur': 40.4} for i, s in enumerate(shots)]})
         write_json(p / 'storyboard.json', {**sb, 'engine': 'scenes', 'wide': True, 'shots': shots, 'chapters': [{'title': 'The first lie', 'shot': 0}, {'title': 'The buyer', 'shot': 4}, {'title': 'The arrest', 'shot': 9}], 'sources': ['Victor Lustig']}); return p
 
-    def test_hashtags_are_few_and_about_the_video(self):
+    def test_hashtags_are_many_and_about_the_video(self):
         sb = {'format': 'money', 'language': 'hinglish', 'tags': ['#IPL', 'ipl business', 'viral', 'trending', 'a very long phrase nobody ever types', 'Money', 'BCCI']}
-        self.assertEqual(publish.hashtags(sb, 'shorts'), ['#IPL', '#IplBusiness', '#money', '#hindi', '#shorts']); self.assertEqual(publish.hashtags({**sb, 'language': 'en'}, ''), ['#IPL', '#IplBusiness', '#money', '#BCCI'])
-        self.assertEqual(publish.hashtags({'tags': []}, 'shorts'), ['#facts', '#shorts']); self.assertEqual(publish.names(['Moon - NASA, Public domain, https://x', 'Hammer.jpg - unknown, CC0, https://x/1']), '')
+        H = publish.hashtags(sb, 'shorts'); self.assertEqual(H[0], '#IPL'); self.assertIn('#shorts', H[:3]); self.assertTrue(12 <= len(H) <= 25, H); self.assertEqual(len({h.lower() for h in H}), len(H)); self.assertFalse({'#viral', '#trending'} & {h.lower() for h in H}); self.assertLessEqual(len(publish.hashtags(sb, '', 5)), 5)
+        self.assertIn('#shorts', publish.hashtags({'tags': []}, 'shorts')); self.assertEqual(publish.names(['Moon - NASA, Public domain, https://x', 'Hammer.jpg - unknown, CC0, https://x/1']), '')
         self.assertEqual(publish.names(['Fish.png - Gerringer M. E., Linley T. D., Jamieson A. J., Dr, CC BY 3.0, https://x']), 'Photos: Gerringer M. E. and others (CC BY 3.0)'); self.assertEqual(publish.names(['A.jpg - https://www.flickr.com/photos/x/, CC BY 2.0, https://y']), 'Photos: flickr.com/photos/x (CC BY 2.0)')
         self.assertEqual(publish.names(['Team.jpg - Government of India, GODL-India, https://commons.wikimedia.org/w/index.php?curid=7']), 'Photos: Government of India (GODL-India, commons.wikimedia.org/w/index.php?curid=7)')
 
@@ -359,6 +359,32 @@ class Kit(Base):
         for taken, want in ((set(), ('kissalab', True)), ({'kissalab'}, ('kissalab.shorts', True)), ({'kissalab', 'kissalab.shorts', 'kissalabdaily', 'kissalabstories', 'thekissalab'}, ('kissalab', False))):
             with mock.patch.object(brand, 'handle_free', lambda h: h not in taken):
                 self.assertEqual(brand.free_handle('Kissa Lab', 'kissalab.shorts'), want)
+
+    def test_the_channel_page_changes_on_a_click_and_goes_back(self):
+        from vstudio import front
+        now = {'channel': {'title': 'K', 'description': 'old text', 'keywords': 'a'}, 'image': {}}; rows, calls = [], []
+
+        def yt(path, data=None, method=None):
+            calls.append((method or 'GET', path))
+            if path.startswith('/channels?') and method == 'PUT':
+                now.clear(); now.update(json.loads(json.dumps(data['brandingSettings']))); return {}
+            if path.startswith('/channels?'):
+                return {'items': [{'id': 'UC1', 'brandingSettings': json.loads(json.dumps(now))}]}
+            if path.startswith('/playlists'):
+                return {'items': [{'id': 'PL1', 'contentDetails': {'itemCount': 3}, 'status': {'privacyStatus': 'public'}}, {'id': 'PL2', 'contentDetails': {'itemCount': 1}, 'status': {'privacyStatus': 'public'}}]}
+            if method == 'DELETE':
+                rows[:] = [r for r in rows if not path.endswith('=' + r['id'])]; return {}
+            if method == 'POST':
+                rows.append({'id': f'S{len(rows)}', **data}); return rows[-1]
+            return {'items': list(rows)}
+        d = self.d / 'front'; d.mkdir(); (d / 'b.jpg').write_bytes(b'x'); K = {'BEFORE': d / 'before.json', 'SAVED': d / 'front.json', 'BANNER': d / 'b.jpg', 'OLD': d / 'old.jpg'}
+        with mock.patch.multiple(front, **K), mock.patch.object(front, '_yt', yt), mock.patch.object(front, '_up', lambda f: 'https://banner'), mock.patch.object(front, '_trailer', lambda: 'vid9'), mock.patch.object(front.vault, 'info', lambda k: {'name': 'K', 'rights': ['comments']}):
+            front.save({'text': 'New text', 'words': 'kahani, true story'}); self.assertEqual(calls, [])                      # writing alone changes nothing on YouTube
+            r = front.put(['banner', 'text', 'home', 'trailer']); self.assertEqual((r['bad'], len(r['did'])), ([], 4)); self.assertEqual(now['channel'], {'title': 'K', 'description': 'New text', 'keywords': 'kahani "true story"', 'unsubscribedTrailer': 'vid9'}); self.assertEqual(now['image'], {'bannerExternalUrl': 'https://banner'})
+            self.assertEqual([x['snippet']['type'] for x in rows], ['popularUploads', 'recentUploads', 'singlePlaylist']); front.put(['home']); self.assertEqual(len(rows), 3)          # a second click adds nothing twice
+            front.undo(); self.assertEqual((now['channel']['description'], rows, front.card()['undo']), ('old text', [], False))
+        with mock.patch.object(front.vault, 'info', lambda k: {'name': 'K', 'rights': []}), self.assertRaisesRegex(ValueError, 'permission'):
+            front.put(['text'])
 
     def test_every_sign_and_letters(self):
         for k in brand.MARKS:

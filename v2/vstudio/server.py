@@ -1,7 +1,7 @@
 """Local web server (127.0.0.1 only). Run: python -m vstudio.server"""
 import json, mimetypes, os, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import agy, chirp, home_voice, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox
+from . import agy, chirp, home_voice, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox, front, paint
 from .util import read_json, write_json
 
 IDEAS, PARTS = threading.Lock(), threading.Lock()
@@ -225,6 +225,10 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, agy.status(0 if 'now=1' in self.path else 60))
             if path == '/api/home_voice':
                 return self.send(200, {**home_voice.card(), 'drama': vox.card()})
+            if path == '/api/painter':
+                return self.send(200, paint.card())
+            if path == '/api/channel/front':
+                return self.send(200, front.card())
             if path == '/api/chirp':
                 return self.send(200, chirp.card())
             if path == '/api/ai/switch':
@@ -253,7 +257,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, auto.spare())
             if path == '/api/channel/kit':
                 return self.send(200, brand.kit())
-            if m := re.fullmatch(r'/channel-kit/((?:logo|banner)\.png)', path):
+            if m := re.fullmatch(r'/channel-kit/((?:logo|banner)\.png|banner2\.jpg)', path):
                 return self.file(brand.DIR / m[1])
             if path == '/api/disk':
                 return self.send(200, {'output_mb': round(size_of(paths.OUTPUT) / 1e6), 'cache_mb': round(size_of(paths.CACHE) / 1e6), 'free_gb': round(shutil.disk_usage(paths.V2).free / 1e9)})
@@ -307,6 +311,8 @@ class H(BaseHTTPRequestHandler):
             vault.drop(str(d.get('platform'))); publish._tok.clear(); return {'ok': True}
         if path == '/api/channel/names':
             s = auto.settings(); return brand.suggest(s['language'], s['formats'], str(d.get('wish') or ''))
+        if path == '/api/channel/front':
+            return {'write': front.write, 'draw': lambda: front.draw(True), 'save': lambda: front.save(d), 'put': lambda: front.put(d.get('parts')), 'undo': front.undo}[d.get('do') if d.get('do') in ('write', 'draw', 'put', 'undo') else 'save']()
         if path == '/api/channel/draw':
             return brand.draw(d.get('name'), d.get('line'), d.get('kind'), d.get('palette'))
         if path == '/api/channel/thumbnail':                                # the video is online already: send its thumbnail (again)
@@ -353,6 +359,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {**(phone.switch(bool(d['on'])) if 'on' in d else phone.keep_awake(d.get('awake'))), 'power': power.card()})
             if path == '/api/change':                                       # the app changes itself, see workshop.py
                 return self.send(200, workshop.install(d['install']) if d.get('install') else workshop.undo(d['undo']) if d.get('undo') else workshop.drop(d['drop']) if d.get('drop') else workshop.new(d.get('wish'), bool(d.get('trouble'))))
+            if path == '/api/painter':                                      # get the painter of the cartoons
+                paint.start(); return self.send(200, paint.card())
             if path == '/api/home_voice':                                   # get the narrator that lives on this PC
                 (vox if d.get('what') == 'drama' else home_voice).start(); return self.send(200, {**home_voice.card(), 'drama': vox.card()})
             if path == '/api/presets':
@@ -506,6 +514,8 @@ class H(BaseHTTPRequestHandler):
                     shutil.rmtree(p / 'scene', ignore_errors=True); shutil.rmtree(p / 'media', ignore_errors=True)
                 if step == 'real':                                       # 3D toy scenes -> real photos, clips and maps
                     pipeline.real_pictures(p, read_json(p / 'storyboard.json'))
+                if step == 'cast':                                       # a cartoon that one narrator read: now every character by his own voice
+                    write_json(p / 'request.json', {**read_json(p / 'request.json', {}), 'recast': True})
                 if step in ('best', 'spare'):                            # record it with a better voice model, or do not wait for one
                     r = read_json(p / 'request.json', {}); write_json(p / 'request.json', {**r, 'best_voice': step == 'best', 'spare_voice': step == 'spare', **({'voice': voice.BEST} if step == 'best' and str(r.get('voice') or '').startswith('home:') else {})})
                     if w := jobs.waiting(p.name):

@@ -3,7 +3,7 @@ import json, re, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from vstudio import auto, home_voice, llm, looks, paths, pipeline, presets, publish, render, story, themes, toon, trending, vox, voice, voice_gemini as g
+from vstudio import auto, home_voice, llm, looks, paths, pipeline, presets, publish, render, story, themes, toon, trending, vox, voice, voice_gemini as g, paint
 
 vox.ready = lambda: False
 CAST = [{'id': 'kaka', 'name': 'Kaka', 'kind': 'human', 'age': 'old', 'gender': 'male'}, {'id': 'gadhedo', 'name': 'Gadhedo', 'kind': 'donkey'}]
@@ -82,8 +82,23 @@ class Cartoon(unittest.TestCase):
         P = vox.cast([*CAST, {'id': 'ben', 'kind': 'human', 'gender': 'female'}, {'id': 'dikri', 'kind': 'human', 'age': 'kid', 'gender': 'female'}], 'Algieba'); self.assertEqual(len(set(P.values())), 4); self.assertTrue(all(vox.who(v) == v for v in P.values())); self.assertTrue(all((vox.REFS / f'{v}.mp3').exists() for v in P.values()))
         sb = {'toon': {'art': 'bold', 'cast': CAST}, 'art': {}, 'shots': self.shots(3)}
         with mock.patch.object(vox, 'ready', lambda: True):
-            self.assertEqual(len(voice.roles(None, sb, 'gemini:auto')), 3); self.assertEqual(voice.roles(None, sb, 'gemini:Charon'), {}); self.assertEqual(voice.roles(None, {**sb, 'toon': {**sb['toon'], 'told': 'narrator'}}, 'gemini:auto'), {})
-        self.assertEqual(voice.roles(None, sb, 'gemini:auto'), {})
+            self.assertEqual(len(voice.roles(None, sb, 'gemini:auto')), 3); self.assertEqual(len(voice.roles(None, sb, 'gemini:Charon')), 3); self.assertEqual(voice.roles(None, {**sb, 'toon': {**sb['toon'], 'told': 'narrator'}}, 'gemini:auto'), {})
+
+    def test_a_father_is_no_boy(self):
+        self.assertEqual(vox.cast([{'id': 'papa', 'gender': 'male', 'age': 'adult'}])['papa'], 'uncle'); self.assertNotEqual(vox.cast([{'id': 'rahul', 'gender': 'male'}])['rahul'], 'uncle')
+
+    def test_one_take_is_cut_at_the_silences(self):
+        import numpy as np
+        from vstudio import actors
+        sr = 8000; r = np.random.default_rng(1); tone = lambda s: r.normal(0, 5000, int(s * sr)); gap = lambda s: np.zeros(int(s * sr)); x = np.concatenate([gap(.2), tone(1.0), gap(.25), tone(.8), gap(1.3), tone(1.2), gap(1.3), tone(.7), gap(.2)]).astype('float32')
+        L = actors.cut(x, sr, ['ek do teen char paanch', 'chhe saat aath', 'nau das']); self.assertEqual(len(L), 3); self.assertGreater(len(L[0]), len(L[1])); self.assertGreater(len(L[1]), len(L[2]))
+
+    def test_the_painter_gets_the_faces_and_every_picture_differs(self):
+        cast = [{'id': 'dadi', 'name': 'Dadi', 'looks': 'old Indian woman, white hair, red saree', 'kind': 'human'}, {'id': 'chintu', 'name': 'Chintu', 'looks': 'small Indian boy, spiky hair', 'kind': 'human'}]
+        sc = {'type': 'toon', 'place': 'kitchen', 'time': 'night', 'camera': 'two', 'who': [{'id': 'chintu', 'act': 'sneak'}, {'id': 'dadi', 'act': 'sleep'}], 'picture': '[chintu] reaches for the last samosa while [dadi] sleeps in a chair.'}
+        q, ids = paint.words('movie', sc, cast, 0); self.assertEqual(ids, ['chintu', 'dadi']); self.assertIn('small Indian boy from image 1 reaches', q); self.assertIn('old Indian woman from image 2 sleeps', q); self.assertNotIn('[', q)
+        self.assertNotEqual(q, paint.words('movie', {**sc, 'take': 1}, cast, 0)[0]); old, _ = paint.words('clay', {k: v for k, v in sc.items() if k != 'picture'}, cast, 1); self.assertIn('sneaks on tiptoe', old); self.assertEqual(paint.tone('#d96b27'), 'orange')
+        self.assertTrue(set(toon.PAINTED) == set(paint.LOOKS) == set(toon.PLAIN)); self.assertTrue(set(toon.PLAIN.values()) <= set(toon.DRAWN))
 
 
 class Voices(unittest.TestCase):
@@ -96,7 +111,7 @@ class Voices(unittest.TestCase):
                 g.allow_spare(None)
 
     def test_who_reads(self):
-        self.assertEqual(self.order('only', True), [g.DRAMA, g.HOME]); self.assertEqual(self.order('only', False), [g.HOME]); self.assertEqual(self.order('plain', True), [g.HOME]); self.assertEqual(self.order('play', True)[0], g.DRAMA); self.assertNotIn(g.DRAMA, self.order('play', False))
+        self.assertEqual(self.order('only', True), [g.DRAMA, g.HOME]); self.assertEqual(self.order('only', False), [g.HOME]); self.assertEqual(self.order('plain', True), [g.HOME]); self.assertNotIn(self.order('play', True)[0], g.AT_HOME); self.assertIn(g.DRAMA, self.order('play', True)); self.assertNotIn(g.DRAMA, self.order('play', False))
         L = self.order(True, True); self.assertLess(L.index(g.DRAMA), L.index(g.HOME)); self.assertNotIn(L[0], g.AT_HOME)
 
 

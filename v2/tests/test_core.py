@@ -1615,7 +1615,7 @@ class BeginningAndEnd(unittest.TestCase):
     def test_hashtags_and_tags(self):
         from vstudio import publish
         sb = schema.normalize({'title': 'T', 'format': 'history', 'hashtags': ['#Dashrath Manjhi', 'IndianHistory', 'x'], 'ask': 'Aap kya karte?', 'tags': ['Dashrath Manjhi', 'why petrol price is not decreasing in india', 'y' * 70], 'shots': [{'line': 'a b c'}] * 3}, language='hinglish')
-        self.assertEqual(sb['tags'], ['Dashrath Manjhi', 'why petrol price is not decreasing in india']); self.assertEqual(publish.hashtags(sb, 'shorts'), ['#DashrathManjhi', '#IndianHistory', '#history', '#hindi', '#shorts'])
+        self.assertEqual(sb['tags'], ['Dashrath Manjhi', 'why petrol price is not decreasing in india']); H = publish.hashtags(sb, 'shorts'); self.assertEqual(H[0], '#DashrathManjhi'); self.assertIn('#IndianHistory', H); self.assertEqual(schema.normalize({'title': 'T', 'hashtags': ['#पापा का प्यार'], 'shots': [{'line': 'a b c'}] * 3})['hashtags'], ['पापाकाप्यार']); self.assertIn('#shorts', H); self.assertLessEqual(len(H), 25)
 
 
 class LibrarySearch(unittest.TestCase):

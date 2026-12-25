@@ -47,8 +47,10 @@ Two kinds of their own next to the first six.
 - **This vs That:** two things against each other, with a race of the real numbers. Six different stagings.
 
 ## Cartoon stories
-Pick **Cartoon Story** or one of the cartoon presets (Jungle Kahani, Raja aur Chatur Mantri, Ghar Ghar ki Comedy, Funny Bhoot, Dil Chhu Lene Wali, Bolti Cheezein, Cartoon Suspense). People, animals, things and ghosts act, talk with moving lips and feel, on thirty painted places and in five drawing styles. The studio draws them itself, so a Short needs one Antigravity request and no picture limit.
-- **Cartoon** (the box under the topics): drawing style, kind of story, whether the characters speak themselves or one storyteller tells it, the lesson, and your own characters.
+Pick **Cartoon Story** or one of the cartoon presets. The first six follow what small Hindi channels had success with in December 2026: Parivar ka Sach, Gaon ka Bhoot, 90s ka Gaon, Ajeeb Sheher, Ab Kya Karein?, Mahabharat ke Veer.
+- **Look:** every scene is painted new, like a picture of an animated film (3D film, hand-painted film, clay, inked comic, watercolour, dark film). The painter works on this PC, without a key or a limit. Get it once under **Settings > Cartoon painter on this PC** (5.2 GB, needs a graphics card with 6 GB). A Short of 15 scenes takes about 4 minutes longer than a drawn one. Without the painter, or when a game uses the card, the cartoon is drawn in one of the simple styles.
+- **Voices:** every character has a voice of its own, the voice you choose tells the story. An older cartoon with one narrator has the button **Give every character a voice of its own** on its page.
+- **Cartoon** (the box under the topics): look, kind of story, whether the characters speak themselves or one storyteller tells it, the lesson, and your own characters.
 - In parts: open **Series**, choose Cartoon Story or a preset. The characters stay the same through all parts.
 - Your own script works too: write the names in front of the lines or simply tell the story.
 
@@ -111,7 +113,7 @@ Every video gets three thumbnails in three of ten designs, with its own words an
 YouTube takes thumbnails from this app only after the phone number of the channel is verified (youtube.com/verify, free). Thumbnails refused before that are sent again by themselves twice a day for two weeks.
 Older videos get theirs with **Draw 3 thumbnails**, or by themselves just before they are uploaded.
 
-When it is done, the page has the video, the title, a YouTube description and an Instagram caption, each with a Copy button. The description is short: what the video is about (the first sentence is written for the part people see before they tap on more), a question for the comments, the chapters of a long film, your channel (below a long film as a link that asks to subscribe), one line of names for photos whose free licence asks for it (CC BY, CC BY-SA, GODL-India), and at the end at most five hashtags: the subject, the bigger topic, the kind of video and the language. The tags hold the searches people type, also in Hindi or Gujarati letters and with a common misspelling; YouTube says that is what tags are for, and that title, picture and description matter more ([YouTube Help](https://support.google.com/youtube/answer/146402)). YouTube shows up to three of them beside the title and ignores or punishes long, unrelated lists ([YouTube Help](https://support.google.com/youtube/answer/6390658)).
+When it is done, the page has the video, the title, a YouTube description and an Instagram caption, each with a Copy button. The description is short: what the video is about (the first sentence is written for the part people see before they tap on more), a question for the comments, the chapters of a long film, your channel (below a long film as a link that asks to subscribe), one line of names for photos whose free licence asks for it (CC BY, CC BY-SA, GODL-India), and at the end 20 to 25 hashtags that fit the video, the subject first (Instagram allows five, so it gets the best five). The tags hold the searches people type, also in Hindi or Gujarati letters and with a common misspelling; YouTube says that is what tags are for, and that title, picture and description matter more ([YouTube Help](https://support.google.com/youtube/answer/146402)). YouTube shows up to three of them beside the title and ignores or punishes long, unrelated lists ([YouTube Help](https://support.google.com/youtube/answer/6390658)).
 ## Change the script of a finished video
 Open **Script and scenes** on the page of the video. There is one box per scene: what stands there is what the narrator says and what appears on the screen.
 - **Change a line**, press **+ Add a line here**, or **Remove** one, then **Rebuild video**. A new line gets its voice text and a fitting scene by itself; several sentences in one box become several scenes.
@@ -246,6 +248,8 @@ Press **Connect YouTube** or **Connect Instagram**: the window lists the steps w
 - After the first Reel, look at it from another phone or account. Meta's own notes say that things made by an app in development mode can be hidden from others. If that happens, switch the app to Live in the Meta dashboard (for a later new sign-in switch it back to Development first, because only then Meta accepts an address on your own PC).
 
 ### Name, logo, banner
+**Channel page** (My channel) draws a banner that also reads well on a phone, writes the description and the search words, fills the Home page (popular videos, new videos, one row for every series) and sets a trailer. Nothing changes on YouTube until you press **Put it on my YouTube channel**; **Take it back** restores what was there before. It needs the permission under Viewers.
+
 The **Channel kit** at the bottom of the page suggests names (and looks up which handle is free on YouTube), writes the two profile texts, and draws a logo and a banner on this PC.
 
 ## Earning money: what the platforms ask for

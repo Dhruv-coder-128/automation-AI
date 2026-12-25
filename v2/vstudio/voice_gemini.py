@@ -72,8 +72,8 @@ def readers():
     here = [m for m, ok in ((DRAMA, vox.usable()), (HOME, home_voice.ready())) if ok]
     if _spare in ('only', 'plain'):
         return [HOME] if _spare == 'plain' else here or [HOME]
-    if _spare == 'play' and DRAMA in here:
-        return [DRAMA, *(m for m in MODELS if m != SPARE), *here[1:]]
+    if _spare == 'play':                                                 # a cartoon with actors: Google's voices, whoever is missing is played by this PC
+        return [*(m for m in MODELS if m != SPARE), *here]
     spare = here if (auto.settings()['narrator'] != 'google' if _spare is None else _spare) else []; best = [m for m in MODELS if m != SPARE]
     if not chirp.on():
         return best + spare
@@ -229,11 +229,12 @@ def record(texts, wav, voice, style, key, models=None):
     """the whole script in one voice: short scripts in one take, long ones in parts, three at a time. ALL parts are read by the same model, because
     the same narrator sounds different in another one. A part that is recorded is kept until the film has its voice: after a pause of the net, or on the
     next day when the free limit is back, only the missing ones are read."""
-    if vox.roles and (models or readers())[0] == DRAMA:
-        try:
+    if vox.roles and set(models or readers()) & {DRAMA, *MODELS}:                          # a cartoon: never one narrator for everybody
+        from . import actors
+        L = [m for m in models or readers() if m == DRAMA or not used_up(m, key)]
+        if L and L[0] == DRAMA:
             return vox.play(texts, wav, voice)
-        except RuntimeError as e:
-            log(f'the characters cannot speak on this PC now ({str(e)[:120]}); one narrator reads the story', 'voice', 'warn'); models = [m for m in models or readers() if m != DRAMA] or [HOME]
+        return actors.play(texts, wav, voice, style, key, L, vox.lang)
     n = sum(len(t.split()) for t in texts); parts = split(texts, 300 if n > 700 else PART)
     if len(parts) == 1:
         return speak(parts[0], wav, voice, style, key, models=models)

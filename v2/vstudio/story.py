@@ -827,7 +827,7 @@ def polish(parts, raw, req, fmt, ref, lo, hi):
 
 # how a video is found: YouTube goes by the title, the picture and the description; tags only catch other spellings (support.google.com/youtube/answer/146402)
 TITLE = '"yt_title": "35 to 60 characters, because phones cut the rest: the name people search for within the first three words, then ONE thing that has to be known (the number that sounds wrong, the contradiction, the question a friend would ask); words everybody uses, no colon followed by a summary, no capitals only, nothing the video does not answer"'
-FOUND = '"tags": ["10 to 12 phrases people really type into YouTube to find this topic, the most searched first: the subject alone, the subject with its question, the English and the Hindi or Gujarati way to say it in Latin letters, the subject once in its own Indian script, one common misspelling; nothing unrelated"], "hashtags": ["the subject as one word, like DashrathManjhi", "the wider topic that has a big feed of its own, like IndianHistory; no word of the first one"], "ask": "one short question to the viewers about this very story that is easy and fun to answer in a comment, in the narration language"'
+FOUND = '"tags": ["10 to 12 phrases people really type into YouTube to find this topic, the most searched first: the subject alone, the subject with its question, the English and the Hindi or Gujarati way to say it in Latin letters, the subject once in its own Indian script, one common misspelling; nothing unrelated"], "hashtags": ["first the subject as one word, like DashrathManjhi", "then the wider topic that has a big feed of its own, like IndianHistory", "then 10 to 13 more, one word each, that people who love exactly this kind of video follow: people, places, things and feelings of this story, the genre, Hindi words in Latin letters and two in the Indian script; nothing that is not in the video, never viral, trending or fyp"], "ask": "one short question to the viewers about this very story that is easy and fun to answer in a comment, in the narration language"'
 KEEP = ('title', 'yt_title', 'description', 'tags', 'hashtags', 'ask', 'music', 'thumb')
 
 
@@ -1107,10 +1107,24 @@ def numbered(sb, req):
     sb['yt_title'] = series.title(sb['yt_title'], req, sb['language']); return series.bait(sb, req)
 
 
+def respell(words, texts):
+    """a word on the cover that the narration knows with its letters in another order or with one letter more or less is a slip of the pen ("STADIMU")."""
+    import difflib
+    known = {w.lower(): w for t in texts for w in re.findall(r'[A-Za-z]{5,}', t)}
+
+    def one(m):
+        w = m[0].lower()
+        if w in known:
+            return m[0]
+        near = next((k for k in known if sorted(k) == sorted(w)), None) or (difflib.get_close_matches(w, [k for k in known if len(k) >= 7 and k[0] == w[0] and k[-1] == w[-1]], 1, .9) or [None])[0]
+        return m[0] if not near else near.upper() if m[0].isupper() else near.capitalize() if m[0][0].isupper() else near
+    return re.sub(r'[A-Za-z]{5,}', one, words)
+
+
 def cover_words(raw, texts):
     """the words for the thumbnails: at most four each, in the letters of the narration, the number only if the story really says it."""
     raw = raw if isinstance(raw, dict) else {}; W = raw.get('words') if isinstance(raw.get('words'), list) else [raw.get('words')]; line = ' '.join(texts[:3]); said = re.sub(r'[,\s]', '', ' '.join(texts))
-    W = [short(re.sub(r'["“”]', '', str(w)), 30) for w in W if w]; W = [w for w in W if len(w.split()) <= 5 and not one_alphabet({'w': w}, line)]; num = schema.clean(raw.get('number'), 12)
+    W = [short(respell(re.sub(r'["“”]', '', str(w)), texts), 30) for w in W if w]; W = [w for w in W if len(w.split()) <= 5 and not one_alphabet({'w': w}, line)]; num = schema.clean(raw.get('number'), 12)
     digits = re.sub(r'[^\d.]', '', num).strip('.'); return {'words': W[:3], 'number': num if digits and digits in said else '', 'pictures': [q for q in (schema.clean(x, 90) for x in (raw.get('pictures') if isinstance(raw.get('pictures'), list) else [])) if q][:3], **({'fits': [str(x) for x in raw['fits']][:12]} if isinstance(raw.get('fits'), list) else {})}
 
 
