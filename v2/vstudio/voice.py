@@ -586,6 +586,9 @@ def sample(voice, lang, fmt='body'):
     d = paths.DATA / 'voice_samples'; d.mkdir(parents=True, exist_ok=True); f = d / (re.sub(r'[^\w-]', '_', f'{lang}-{"home" if home else "gemini"}-{name}') + '.mp3')
     if not f.exists():
         raw = f.with_suffix('.tmp.wav')
+        if home:
+            from . import speed
+            speed.once()
         try:
             home_voice.speak(SAMPLE[lang], raw, name) if home else voice_gemini.speak(SAMPLE[lang], raw, name, voice_gemini.style_note(fmt, lang), config.load()['GEMINI_API_KEY'], timeout=60); run(['ffmpeg', '-v', 'error', '-y', '-i', raw, '-b:a', '96k', f])
         finally:

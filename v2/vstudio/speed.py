@@ -47,6 +47,16 @@ def boost(pid, k, Throttle):
         k.CloseHandle(h)
 
 
+def once():
+    """this process alone at full speed from now on: the server when it makes a voice sample itself (25 s before)."""
+    if sys.platform == 'win32':
+        try:
+            k, _, Throttle = _api(); return boost(os.getpid(), k, Throttle)
+        except (OSError, AttributeError):
+            pass
+    return False
+
+
 def keep():
     """for as long as this process lives: itself and all its helpers (browser, encoder) run at full speed."""
     if sys.platform != 'win32' or os.environ.get('VSTUDIO_SLOW'):
