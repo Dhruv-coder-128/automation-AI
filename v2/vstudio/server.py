@@ -20,7 +20,12 @@ def stamp(files=None):
     return f'{h:08x}'
 
 
-BOOT = stamp()
+BOOT, PAGE = stamp(), (paths.WEB / 'index.html').read_bytes()
+
+
+def page():
+    """the page that belongs to the running code: after an update the new one waits until the studio has started again (never in the middle of a video)."""
+    return (paths.WEB / 'index.html').read_bytes() if stamp() == BOOT else PAGE
 
 
 def project_info(p, full=False):
@@ -195,10 +200,10 @@ class H(BaseHTTPRequestHandler):
             if path == '/' and 'state=' in self.path and ('code=' in self.path or 'error=' in self.path):      # back from the sign-in page of Google or Facebook
                 return self.signed_in(dict(urllib.parse.parse_qsl(self.path.partition('?')[2])))
             if path == '/':
-                return self.send(200, (paths.WEB / 'index.html').read_bytes(), 'text/html; charset=utf-8')
+                return self.send(200, page(), 'text/html; charset=utf-8')
             if path == '/api/version':
                 auto.page_seen = time.time()
-                return self.send(200, {'app': 'Video Studio', 'code': BOOT, 'page': stamp([paths.WEB / 'index.html']), 'pid': os.getpid()})
+                return self.send(200, {'app': 'Video Studio', 'code': BOOT, 'page': f'{zlib.crc32(page()):08x}', 'pid': os.getpid()})
             if path == '/api/options':
                 st = [styles.load(s) for s in styles.ids()]
                 return self.send(200, {'styles': [{k: s[k] for k in ('id', 'name', 'tagline', 'dimension', 'thumb')} | {'palette': s['palette']} for s in st],
