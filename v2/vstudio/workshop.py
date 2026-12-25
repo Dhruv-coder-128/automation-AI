@@ -11,7 +11,7 @@ from .rescue import SHOP, cards, mark
 from .util import log, read_json, write_json
 
 PARTS = ('vstudio', 'web', 'engine', 'styles', 'tests'); DOCS = ('ARCHITECTURE.md', 'README.md')
-FIXED = ('vstudio/workshop.py', 'vstudio/rescue.py', 'vstudio/phone.py')              # the lock, the way back and the door are not the AI's to change
+FIXED = ('vstudio/workshop.py', 'vstudio/rescue.py', 'vstudio/phone.py', 'vstudio/power.py')              # the lock, the way back and the door are not the AI's to change
 KINDS = {'.py', '.html', '.js', '.mjs', '.json', '.md', '.css'}; ID = r'\d{8}-\d{6}-[0-9a-f]{4}'
 AGENT = '''---
 name: maker

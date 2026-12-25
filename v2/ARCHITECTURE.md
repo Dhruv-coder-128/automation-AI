@@ -152,6 +152,8 @@ A second narrator behind `voice_gemini.readers()`: model id `chirp3-hd`, off unt
 
 The server listens on 127.0.0.1 only. `tailscale serve --http` forwards the private line of the user's own devices to it and writes the asker's account into `Tailscale-User-Login` (Tailscale removes a faked one). `phone.allowed` is the only door: a request without forwarding headers must name this machine (DNS rebinding), a forwarded one must come from the owner's account to a known name while the switch is on. The `X-VStudio` header stays necessary for every POST.
 
+`power.py` holds the two switches for an absent user: lid action and wake timers of the current power plan (charger only, old value kept in `data/power.json`), and an alarm (`SetWaitableTimer` with resume) for `due()`.
+
 ## The app changes itself (`workshop.py`, `rescue.py`)
 
 A job of the kind `change`: copy the program to `data/workshop/<id>/app`, let `agy` work there with file tools only (no commands; every path outside is refused by Antigravity), then `gate`: syntax, a start on a free port, the locks of the server (`_door`), all tests; tests that already fail in the app as it is do not count. A failed gate goes back to the AI twice. `install` needs the user's click, an idle queue and unchanged originals, and keeps the replaced files in `before/`. `workshop.py`, `rescue.py` and `phone.py` cannot be changed this way. `rescue.py` uses only the standard library, so `undo_last_change.bat` also works when the program does not start.

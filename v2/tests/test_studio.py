@@ -3,7 +3,7 @@ import json, os, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from vstudio import cta, formats, jobs, looks, paths, phone, rescue, story, thumbs, util, voice_gemini, workshop
+from vstudio import cta, formats, jobs, looks, paths, phone, power, rescue, story, thumbs, util, voice_gemini, workshop
 
 
 class Phone(unittest.TestCase):
@@ -21,6 +21,30 @@ class Phone(unittest.TestCase):
     def test_without_the_program_it_says_so(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(paths, 'DATA', Path(d)), mock.patch.object(phone, 'exe', return_value=''):
             c = phone.card(); self.assertFalse(c['installed'] or c['on']); self.assertEqual(c['url'], ''); self.assertRaises(ValueError, phone.switch, True)
+
+
+class Power(unittest.TestCase):
+    def test_windows_gets_its_own_setting_back(self):
+        now = {'v': 2}
+        def cfg(*a):
+            if a[0] == '/setacvalueindex':
+                now['v'] = int(a[-1])
+            return f'Possible 0x00000009\nAC: 0x{now["v"]:08x}\nDC: 0x00000003\n'
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(paths, 'DATA', Path(d)), mock.patch.object(power, '_cfg', side_effect=cfg), mock.patch.object(power.os, 'name', 'nt'):
+            self.assertEqual(power.value('lid'), 2); self.assertTrue(power.switch('lid', True)['lid']); self.assertEqual(now['v'], 0)
+            power.switch('lid', True); self.assertFalse(power.switch('lid', False)['lid']); self.assertEqual(now['v'], 2)
+            power.switch('lid', True); now['v'] = 1; power.switch('lid', False); self.assertEqual(now['v'], 1)                # changed by hand in between
+            self.assertRaises(ValueError, power.switch, 'other', True)
+
+    def test_the_alarm_rings_for_the_next_thing_to_do(self):
+        import datetime
+        from vstudio import auto
+        n = datetime.datetime(2026, 12, 25, 13, 0); s = {'mode': 'ask', 'start': '08:00', 'times': ['12:30', '17:30']}; hour = lambda t: datetime.datetime.fromtimestamp(t).strftime('%d %H:%M')
+        with mock.patch.object(auto, 'settings', return_value=s), mock.patch.object(jobs, 'waiting', return_value=None):
+            self.assertEqual(hour(power.due(n)), '25 17:30'); self.assertEqual(hour(power.due(n.replace(hour=20))), '26 08:00')
+            with mock.patch.object(jobs, 'waiting', return_value={'resume': n.replace(minute=31).timestamp()}):
+                self.assertEqual(hour(power.due(n)), '25 13:31')
+            s['mode'] = 'off'; self.assertIsNone(power.due(n))
 
 
 class Workshop(unittest.TestCase):

@@ -1,7 +1,7 @@
 """Local web server (127.0.0.1 only). Run: python -m vstudio.server"""
 import json, mimetypes, os, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import agy, chirp, home_voice, phone, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts
+from . import agy, chirp, home_voice, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts
 from .util import read_json, write_json
 
 IDEAS, PARTS = threading.Lock(), threading.Lock()
@@ -227,7 +227,7 @@ class H(BaseHTTPRequestHandler):
                 p = pipeline.project_dir(m[1])
                 return self.send(200, project_info(p, True)) if p.is_dir() else self.send(404, {'error': 'no such project'})
             if path == '/api/phone':
-                return self.send(200, phone.card())
+                return self.send(200, {**phone.card(), 'power': power.card()})
             if path == '/api/phone/qr.png':
                 f = phone.picture(); return self.file(f) if f else self.send(404, {'error': 'no picture'})
             if path == '/api/change':
@@ -334,7 +334,10 @@ class H(BaseHTTPRequestHandler):
                 self.close_connection = True; return self.send(413, {'error': 'too large'})
             d = json.loads(self.rfile.read(n) or b'{}')
             if path == '/api/phone':                                        # the studio on the user's phone
-                return self.send(200, phone.switch(bool(d['on'])) if 'on' in d else phone.keep_awake(d.get('awake')))
+                for k in ('lid', 'wake'):
+                    if k in d:
+                        power.switch(k, bool(d[k])); return self.send(200, {**phone.card(), 'power': power.card()})
+                return self.send(200, {**(phone.switch(bool(d['on'])) if 'on' in d else phone.keep_awake(d.get('awake'))), 'power': power.card()})
             if path == '/api/change':                                       # the app changes itself, see workshop.py
                 return self.send(200, workshop.install(d['install']) if d.get('install') else workshop.undo(d['undo']) if d.get('undo') else workshop.drop(d['drop']) if d.get('drop') else workshop.new(d.get('wish'), bool(d.get('trouble'))))
             if path == '/api/home_voice':                                   # get the narrator that lives on this PC
@@ -528,7 +531,7 @@ def serve():
             time.sleep(.5)
     else:
         print(f'Port {PORT} is used by another program.'); return 1
-    jobs.start(); auto.start(); phone.start(); threading.Thread(target=watch, args=(srv,), daemon=True).start()
+    jobs.start(); auto.start(); phone.start(); power.start(); threading.Thread(target=watch, args=(srv,), daemon=True).start()
     print(f'Video Studio is ready: {URL}   (keep this window open)', flush=True)
     if os.environ.get('VSTUDIO_OPEN') == '1':
         webbrowser.open(URL)
