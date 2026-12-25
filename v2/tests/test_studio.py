@@ -23,6 +23,16 @@ class Phone(unittest.TestCase):
             c = phone.card(); self.assertFalse(c['installed'] or c['on']); self.assertEqual(c['url'], ''); self.assertRaises(ValueError, phone.switch, True)
 
 
+class Code(unittest.TestCase):
+    def test_the_camera_reads_the_address(self):
+        import subprocess
+        url = 'http://my-pc.tail1234.ts.net:8770'
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(paths, 'CACHE', Path(d)), mock.patch.object(phone, 'card', return_value={'url': url}):
+            f = phone.picture(); self.assertTrue(f)
+            out = subprocess.run(['ffmpeg', '-nostdin', '-hide_banner', '-i', str(f), '-vf', 'scale=720:-1,quirc,metadata=print', '-f', 'null', '-'], capture_output=True, text=True).stderr
+        self.assertIn('payload: ' + url, out)
+
+
 class Power(unittest.TestCase):
     def test_windows_gets_its_own_setting_back(self):
         now = {'v': 2}

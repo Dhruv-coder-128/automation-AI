@@ -54,7 +54,7 @@ def card():
 
 def picture():
     """the address as a QR code for the phone's camera; drawn here, so the address goes to nobody."""
-    url = card()['url']; f = paths.CACHE / 'phone.png'
+    url = card()['url'].replace(':', r'\:'); f = paths.CACHE / 'phone.png'              # ffmpeg reads a bare colon as the next option
     if not url:
         return None
     f.parent.mkdir(parents=True, exist_ok=True); r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', f"qrencodesrc=text='{url}':q=320:Q=360:level=M", '-frames:v', '1', '-update', '1', str(f)], capture_output=True, **QUIET)
