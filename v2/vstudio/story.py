@@ -18,8 +18,12 @@ SCENES = {
     'scale': ['depth', 'scale', 'object', 'globe', 'bars', 'photo', 'chart', 'year', 'versus', 'map_zone', 'duel'],
     'versus': ['duel', 'versus', 'photo', 'object', 'scale', 'bars', 'chart', 'year', 'portrait', 'money', 'map_zone', 'globe'],
     'quiz': ['photo', 'object', 'globe', 'map_zone', 'portrait', 'year', 'bars', 'scale', 'duel', 'versus', 'depth', 'money'],
+    'how': ['diagram', 'photo', 'depth', 'bars', 'chart', 'duel', 'scale', 'portrait', 'year', 'versus', 'map_zone', 'document'],
+    'imagine': ['photo', 'diagram', 'depth', 'scale', 'bars', 'chart', 'duel', 'map_zone', 'year', 'versus'],
+    'life': ['photo', 'portrait', 'board', 'document', 'year', 'map_route', 'map_zone', 'quote', 'versus', 'chart', 'money', 'globe'],
+    'nature': ['photo', 'map_zone', 'map_route', 'globe', 'diagram', 'depth', 'scale', 'duel', 'bars', 'chart', 'portrait', 'year', 'versus'],
 }
-SCENES['map'].append('duel'); SCENES['money'].append('duel')
+SCENES['scale'].append('diagram'); SCENES['map'].append('duel'); SCENES['money'].append('duel')
 ANY = ['words', 'ratio', 'list', 'cause', 'choice', 'hidden', 'meter', 'chat', 'news', 'place', 'nature', 'crowd', 'move']         # engine/kit/scenes_show.js: these fit every kind of story
 for _k, _v in SCENES.items():
     _v += [x for x in (['object'] if _k in ('body', 'history') else []) + (['photo', 'portrait', 'chart', 'bars', 'versus', 'document', 'year'] if _k == 'body' else []) + ANY if x not in _v]
@@ -40,6 +44,10 @@ CRAFT = {        # what the story is made of
     'scale': 'Start with something the viewer has touched, then keep going bigger, deeper or further until it feels impossible, each step compared with the one before. End by returning to the viewer.',
     'versus': 'Two sides the viewer can picture, compared in rounds: size, speed, price, power, people, time. Every round is one measurable thing with BOTH true numbers in the same unit, said out loud. The lead changes at least once. Between the numbers the people and the reason behind them. The last round decides, and the winner is not simply the bigger one.',
     'quiz': 'The dare, and after every question its answer with the reason nobody expects.',
+    'how': 'An honest explanation for a curious friend who knows nothing about it. Begin with what nearly everybody gets wrong. Then the true chain of causes, one small step at a time, every step with something the viewer has seen or touched (a kettle, a bicycle, a swing); every technical word is explained in the same breath. Exact and correct like a good physics teacher: name the parts and what moves through them. End with the moment it clicks.',
+    'imagine': 'Exactly one thing changes, everything else obeys real science. Go forward in time: the first second, hour, day, month, year. Every consequence is caused by the one before and is what scientists really expect; say "probably" where nobody knows. The viewer is standing in it. End with what this says about the world as it is.',
+    'life': 'One real person from childhood to the end or today. What they wanted, who laughed, what it cost, the decision that cannot be taken back, one small human detail (a letter, a habit, a last sentence that is documented). Only what is known; no invented dialogue. The listener feels it could have been them.',
+    'nature': 'One animal, plant or place and the thing it can do that sounds invented. Tell one dangerous moment of its life like a thriller, then how the trick really works inside its body, and what it has to pay for it. True behaviour only, never human feelings as facts.',
 }
 TRUE = ('Use what is real: "photo" for every place, thing, animal, machine, group of people or event (a village, a night, scientists at work, the sleeping valley), "portrait" for a named person, a map scene for where it is or where something moves, '
         'an organ scene for the body, and a drawn scene (cause, depth, meter, bars, year) only for a process or a number. Nothing is built as a toy model. For a photo, media_query is the exact title of the English Wikipedia article whose pictures come closest: '
@@ -58,6 +66,10 @@ PICTURES = {     # what it is shown with
     'scale': 'For depth or height, "depth" (submarine, rocket or drill with a live counter) carries the film: use it 2 times, each time going further.',
     'versus': '"duel" is the scene for every round in which two numbers are spoken; between the rounds real photos of both sides, and the people and reasons behind them.',
     'quiz': 'These lines are the dare at the start and the answers of a quiz; show the answer itself: a real photo of the thing, person or place, the country on the map, or one strong number.',
+    'how': '"diagram" is the heart: use it 2 or 3 times (long film: once in every part), each time for another stretch of the explanation, its items in the order they are spoken. Between them real photos of the real machine, place or thing, and a number as "bars", "duel" or "ratio".',
+    'imagine': 'Real photos of the places and things that would change carry it; "diagram" for a chain of consequences or a process, the map for where, "depth", "bars" or "meter" for the number that runs away.',
+    'life': 'Real photos carry it: "portrait" of the person, "photo" of the real places, things and people of that life on about half of the shots; between them years, documents, maps and causes.',
+    'nature': 'Real photos of this very animal, plant or place carry more than half of the shots (media_query: its own Wikipedia article, then its relatives, its prey, its home); "diagram" for how the trick works, the map for where it lives or travels, "duel" or "scale" for size and speed.',
 }
 SHAPES = {       # how it is told: the shape used longest ago is taken, so two videos never have the same skeleton
     'any': {
@@ -78,6 +90,19 @@ SHAPES = {       # how it is told: the shape used longest ago is taken, so two v
         'two people': 'Two people, the same day, one single difference between them. Compare what happens inside both, hour by hour, until they are far apart.',
         'the myth': 'Start with what everybody believes about this. It is nearly right, and then the body does something else. End with what is really going on.',
         'point of no return': 'Up to a certain moment the body can repair everything. Move towards that line, cross it, and show what changes for good and what can still come back.'},
+    'how': {
+        'wrong first': 'Say what everybody believes, let it fail in one simple test, then build the true explanation step by step on the ruins.',
+        'ride along': 'Follow one thing through the whole machine: one atom, one drop, one signal, one photon. Everything is explained when it gets there.',
+        'take it apart': 'Remove one part after the other. Every missing part shows what it was there for, until only the secret in the middle is left.',
+        'the kitchen': 'Everything is explained with what is in a kitchen: a kettle, a fan, a magnet on the fridge. Then the real machine turns out to be exactly that, only enormous.',
+        'one problem after another': 'Engineers or nature had a problem. Every solution makes the next problem. The last solution is the thing as we know it.',
+        'the last second': 'Freeze the moment it happens (the light goes on, the plane lifts). Go back second by second to the first cause, then let time run again.'},
+    'imagine': {
+        'countdown': 'Second one, minute eight, day three, year one: the clock drives it, every stop is stranger than the last.',
+        'one witness': 'One ordinary person lives through it from breakfast to night. What they see, then why it happens.',
+        'the domino': 'One change, and every consequence tips over the next. The last one is far away from the first.',
+        'three guesses': 'Three things everybody expects. Two of them would not happen at all; the third is much worse than expected.',
+        'the good side': 'At first it seems to be wonderful. Then the bill comes, item by item.'},
     'versus': {
         'round by round': 'A boxing match: name the round, both numbers, the winner of the round, the score. The underdog wins a round nobody expected.',
         'the underdog': 'Everybody bets on the famous one. Show round by round why the other one is still in it, until the last number turns the whole thing over.',
@@ -87,6 +112,18 @@ SHAPES = {       # how it is told: the shape used longest ago is taken, so two v
         'the hidden round': 'Size, speed and price are quickly decided. Then the one question nobody asks, and it decides who really wins.'},
 }
 TEXT = {'kicker': 26, 'title': 60, 'label': 44, 'sub': 60, 'value': 14, 'unit': 14, 'year': 6, 'from_year': 6, 'years': 24, 'highlight': 40, 'top_label': 24, 'bottom_label': 24, 'top_value': 18, 'bottom_value': 18, 'from_label': 14, 'to_label': 14, 'prefix': 3, 'of': 8}
+# drawings of the diagram scene (engine/kit/variants_flat.js), with the words that lead to each one
+ICONS = {'atom': 'uranium nuclear nucleus neutron electron fission fusion molecule particle quantum', 'flame': 'fire burn combustion fuel gas explosion', 'drop': 'oil blood liquid rain sweat', 'steam': 'vapour vapor boil boils evaporation smoke', 'turbine': 'fan propeller blades rotor spins compressor', 'gear': 'engine machine motor gears mechanism pump wheel', 'sun': 'sunlight solar light star photon', 'moon': 'lunar night tide', 'earth': 'planet world globe rotation gravity', 'bolt': 'electricity electric current power energy voltage lightning charge spark', 'magnet': 'magnetic generator coil field magnetism', 'house': 'home building room city houses', 'tower': 'grid pylon transmission wires cable line', 'battery': 'cell lithium stored storage', 'chip': 'computer processor server software data cpu code bank', 'signal': 'wifi radio waves wave antenna network sound satellite microwave', 'water': 'sea ocean river lake cooling coolant flood', 'phone': 'mobile app screen upi', 'leaf': 'plant photosynthesis leaves nature oxygen food', 'rock': 'mountain stone crust soil ground volcano', 'cloud': 'clouds sky atmosphere storm', 'wind': 'air breeze pressure lift flow', 'eye': 'see vision look camera', 'heart': 'pulse life love beat', 'factory': 'plant reactor industry', 'person': 'you human body people user man woman brain', 'clock': 'time second hours wait', 'heat': 'temperature hot warm cold thermometer', 'gauge': 'speed pressure measure meter', 'rocket': 'space launch thrust', 'tree': 'forest wood trees', 'fish': 'fishes marine animal prey shark', 'snow': 'ice frozen freeze winter', 'car': 'vehicle wheels road', 'plane': 'aircraft flight wing airplane', 'lens': 'search sensor detector mirror glass microscope', 'down': 'falls fall sinks pulls', 'up': 'rises rise climbs grows'}
+
+
+def icon(x, label=''):
+    """the drawing for one part of a diagram: the one the AI named, or the one its words lead to, or '' (its number is shown)."""
+    x = str(x or '').lower().strip()
+    if x in ICONS:
+        return x
+    W = [w.rstrip('s') for w in re.findall(r'[a-z]+', f'{label} {x}'.lower())]; return next((k for w in W for k, v in ICONS.items() if w and (w == k or w in {q.rstrip('s') for q in v.split()})), '')
+
+
 WORD = ('organ', 'state', 'from', 'to', 'what', 'particle', 'level', 'cell', 'change', 'object', 'mood', 'top_state', 'bottom_state', 'shape', 'trend', 'by', 'medium')
 NEEDS_MEDIA = {'photo', 'portrait'}
 # 3D models in scenes_money.js, with the words that lead to each one
@@ -100,7 +137,7 @@ def is_pro(fmt):
 def catalogue():
     """scene name -> (use, params), read from the engine so the prompt can never drift from the code."""
     out = {}
-    for f in ('scenes_body.js', 'scenes_doc.js', 'scenes_money.js', 'scenes_show.js', 'variants_quiz.js'):
+    for f in ('scenes_body.js', 'scenes_doc.js', 'scenes_money.js', 'scenes_show.js', 'variants_quiz.js', 'variants_flat.js'):
         for m in re.finditer(r"KIT\.scene\('(\w+)', \{[^\n]*?use: (['\"])(.*?)\2, params: (['\"])(.*?)\4", (paths.ENGINE / 'kit' / f).read_text(encoding='utf-8')):
             out[m[1]] = (m[3], m[5])
     return out
@@ -261,6 +298,8 @@ def clean_scene(sc, fmt, media_query='', own=False):
         out['items'] = [{'label': schema.clean(i.get('label') or i.get('name'), 26), 'value': _num(re.sub(r'[^\d.\-]', '', str(i.get('value') or ''))) or 0, **kind_of(i)} for i in sc['items'] if isinstance(i, dict)][:5]
         if t == 'flow':
             out['items'] = [{'object': prop(i.get('object'), i.get('label')) or 'coins', 'label': schema.clean(i.get('label') or i.get('name'), 18), **({'value': schema.clean(i['value'], 12)} if i.get('value') not in (None, '', 0, '0') else {})} for i in sc['items'] if isinstance(i, dict)][:4]
+        if t == 'diagram':
+            out['items'] = [{'label': short(i.get('label') or i.get('name'), 24), 'icon': icon(i.get('icon'), i.get('label') or i.get('name'))} for i in sc['items'] if isinstance(i, dict) and (i.get('label') or i.get('name'))][:5]; out['shape'] = out.get('shape') if out.get('shape') in ('loop', 'layers') else 'chain'
         if t in ('list', 'cause'):
             out['items'] = [{'label': short(i.get('label') or i.get('name'), 24), **({'object': prop(i.get('object'))} if t == 'list' and prop(i.get('object')) else {})} for i in sc['items'] if isinstance(i, dict) and (i.get('label') or i.get('name'))][:4]
     if isinstance(sc.get('names'), list):
@@ -288,7 +327,7 @@ def clean_scene(sc, fmt, media_query='', own=False):
         if out.get(k) and out[k] not in STATES:
             out[k] = 'active'
     need = {'organ': ('organ',), 'travel': ('from', 'to'), 'organ_compare': ('organ',), 'map_zone': ('countries',), 'globe': ('points',), 'bars': ('items',), 'scale': ('items',), 'depth': ('items',), 'flow': ('items',), 'split': ('items',), 'map_route': ('points',), 'board': ('names',), 'document': ('title',), 'quote': ('title',), 'portrait': ('title',), 'body_clock': ('title',),
-            'words': ('title',), 'chat': ('title',), 'news': ('title',), 'list': ('items',), 'cause': ('items',), 'choice': ('top_label', 'bottom_label'), 'duel': ('top_label', 'bottom_label'), 'hidden': ('top_label', 'bottom_label')}.get(t, ())
+            'words': ('title',), 'chat': ('title',), 'news': ('title',), 'list': ('items',), 'cause': ('items',), 'diagram': ('items',), 'choice': ('top_label', 'bottom_label'), 'duel': ('top_label', 'bottom_label'), 'hidden': ('top_label', 'bottom_label')}.get(t, ())
     bad += [f'scene {t} needs "{k}"' for k in need if not out.get(k)]
     if t == 'duel':
         a, b = (re.search(r'\d', out.get(k, '')) for k in ('top_value', 'bottom_value'))
@@ -296,7 +335,7 @@ def clean_scene(sc, fmt, media_query='', own=False):
             out.pop('top_value', None); out.pop('bottom_value', None)
     if t == 'chart' and len(set(out.get('values') or [])) < 2:
         bad.append('chart needs 4 or more values that really change; for one fixed number use money, object or bars')
-    if t in ('bars', 'scale', 'depth', 'flow', 'split', 'list', 'cause') and len(out.get('items') or []) < 2 or t == 'map_route' and len(out.get('points') or []) < 2:
+    if t in ('bars', 'scale', 'depth', 'flow', 'split', 'list', 'cause', 'diagram') and len(out.get('items') or []) < 2 or t == 'map_route' and len(out.get('points') or []) < 2:
         bad.append(f'scene {t} needs at least 2 entries')
     if t in ('depth', 'scale') and len({i['value'] for i in out.get('items') or [] if i['value'] > 0 or t == 'depth'}) < 2:
         bad.append(f'scene {t} needs at least 2 entries with different numbers')
@@ -465,7 +504,7 @@ Return JSON {{"lines": {{"{part[0]['id']}": {{"scene": {{"type": "...", "...": "
 def swap(s, free, beside):
     """the same content in another scene, without asking anybody. None when nothing fits."""
     sc = s['scene']; L = [i for i in sc.get('items') or [] if i.get('label')]; keep = {k: sc[k] for k in ('kicker',) if sc.get(k)}; title = sc.get('title') or sc.get('label') or ''; out = []
-    if len(L) > 1 and sc['type'] in ('flow', 'list', 'cause'):
+    if len(L) > 1 and sc['type'] in ('flow', 'list', 'cause', 'diagram'):
         out += [{**keep, 'type': 'cause', 'items': [{'label': i['label']} for i in L[:4]]}, {**keep, 'type': 'list', 'items': [{k: i[k] for k in ('label', 'object') if i.get(k)} for i in L[:4]]}]
     if sc['type'] == 'versus' and sc.get('top_label') and sc.get('bottom_label') and not re.search(r'\d', str(sc.get('top_value', '')) + str(sc.get('bottom_value', ''))):
         out += [{**keep, 'type': 'list', 'items': [{'label': sc['top_label']}, {'label': sc['bottom_label']}]}]

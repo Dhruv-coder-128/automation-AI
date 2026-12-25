@@ -4,7 +4,7 @@
   "label": "Old archive",
   "formats": [
    "history",
-   "case"
+   "case", "life"
   ],
   "th": {
    "in": "#4a3420",
@@ -68,7 +68,7 @@
   "label": "Black and white newsreel",
   "formats": [
    "history",
-   "case", "versus"
+   "case", "versus", "life"
   ],
   "th": {
    "in": "#4a4a4c",
@@ -137,7 +137,7 @@
   "label": "Museum at night",
   "formats": [
    "history",
-   "case", "quiz"
+   "case", "quiz", "life", "nature"
   ],
   "th": {
    "in": "#1c564d",
@@ -207,7 +207,7 @@
    "money",
    "case",
    "scale",
-   "body", "versus", "quiz"
+   "body", "versus", "quiz", "how", "life", "nature"
   ],
   "th": {
    "in": "#f4ead7",
@@ -283,7 +283,7 @@
    "history",
    "map",
    "money",
-   "scale", "versus", "quiz"
+   "scale", "versus", "quiz", "how", "imagine", "life", "nature"
   ],
   "th": {
    "in": "#30281a",
@@ -355,7 +355,7 @@
   "label": "Red darkroom",
   "formats": [
    "case",
-   "history"
+   "history", "life"
   ],
   "th": {
    "in": "#7a1218",
@@ -431,7 +431,7 @@
    "scale",
    "money",
    "case",
-   "body", "versus"
+   "body", "versus", "how", "imagine"
   ],
   "th": {
    "in": "#2f5140",
@@ -583,7 +583,7 @@
   "label": "Explorer map",
   "formats": [
    "map",
-   "history", "versus", "quiz"
+   "history", "versus", "quiz", "how", "life", "nature"
   ],
   "th": {
    "in": "#ecd9ae",
@@ -654,7 +654,7 @@
    "scale",
    "history",
    "money",
-   "case", "versus", "quiz"
+   "case", "versus", "quiz", "how", "imagine", "nature"
   ],
   "th": {
    "in": "#2b2f2b",
@@ -720,7 +720,7 @@
    "map",
    "scale",
    "money",
-   "history", "versus", "quiz"
+   "history", "versus", "quiz", "how", "imagine", "life", "nature"
   ],
   "th": {
    "in": "#c8692c",
@@ -794,7 +794,7 @@
    "money",
    "history",
    "map",
-   "scale", "versus", "quiz"
+   "scale", "versus", "quiz", "how", "imagine", "life", "nature"
   ],
   "th": {
    "in": "#0f3d31",
@@ -860,7 +860,7 @@
    "money",
    "scale",
    "map",
-   "body", "versus", "quiz"
+   "body", "versus", "quiz", "how"
   ],
   "th": {
    "in": "#ffe88c",
@@ -929,7 +929,7 @@
    "money",
    "scale",
    "case",
-   "map", "versus", "quiz"
+   "map", "versus", "quiz", "how", "imagine"
   ],
   "th": {
    "in": "#2f3034",
@@ -1003,7 +1003,7 @@
   "label": "Case file",
   "formats": [
    "case",
-   "history"
+   "history", "life"
   ],
   "th": {
    "in": "#33322f",
@@ -1068,7 +1068,7 @@
   "formats": [
    "scale",
    "map",
-   "body"
+   "body", "how", "imagine", "nature"
   ],
   "th": {
    "in": "#23262a",
@@ -1209,7 +1209,7 @@
   "label": "Deep sea",
   "formats": [
    "body",
-   "scale", "quiz"
+   "scale", "quiz", "imagine", "nature"
   ],
   "th": {
    "in": "#0f5145",
@@ -1280,7 +1280,7 @@
   "formats": [
    "body",
    "money",
-   "scale"
+   "scale", "how"
   ],
   "th": {
    "in": "#474b48",
@@ -1351,7 +1351,7 @@
   "formats": [
    "body",
    "case",
-   "scale"
+   "scale", "how", "imagine", "nature"
   ],
   "th": {
    "in": "#5a2a18",

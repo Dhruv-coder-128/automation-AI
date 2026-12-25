@@ -85,7 +85,7 @@ def _say(p, sb, at, words):
     if text == voice.spoken(read_json(p / 'storyboard.json')['shots'][at]):
         return words[s['id']]
     if not f.exists():
-        if not str(words.get('_voice') or '').startswith('gemini') or not words.get('_model'):
+        if not str(words.get('_voice') or '').startswith(('gemini', 'home')) or not words.get('_model'):
             return None                                                                     # the user's own voice, or a plain old one
         texts, lines = [voice.spoken(x) for x in sb['shots']], [x['line'] for x in sb['shots']]
         try:

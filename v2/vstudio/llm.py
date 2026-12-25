@@ -38,7 +38,7 @@ def _agy(prompt, images, model, cfg, timeout, stage='llm'):
         raise LLMError('Antigravity quota is used up until ' + time.strftime('%d %b %H:%M', time.localtime(back)))
     timeout = min(timeout, 300 if images else 600)                     # a normal reply takes seconds to two minutes
     for small in (True, False):                                        # the bare agent first (see agy.py); the full toolbox only if this version of agy does not know it
-        with tempfile.TemporaryDirectory(prefix='vs_llm_') as d:       # empty workspace: the agent can see nothing of yours
+        with tempfile.TemporaryDirectory(prefix='vs_llm_', ignore_cleanup_errors=True) as d:       # empty workspace: the agent can see nothing of yours
             names = []
             for i, img in enumerate(images):
                 n = f'image_{i + 1}{Path(img).suffix}'; shutil.copy(img, Path(d) / n); names.append((Path(d).resolve() / n).as_posix())

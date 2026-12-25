@@ -87,16 +87,47 @@ FORMATS = {
         'ideas': ['How well do you really know India', 'World map quiz: countries and borders', 'Quiz about your own body', 'Animal records quiz', 'Space quiz for curious people', 'Which country invented it', 'Quiz about Indian history everybody should pass', 'Food quiz: where does it really come from', 'Quiz about money and banknotes', 'Ocean quiz: what lies below', 'Everyday science quiz', 'Quiz about famous monuments']},
 }
 
+FORMATS.update({
+    'how': {
+        'label': 'How It Works', 'emoji': '⚙️', 'style': 'graph',
+        'blurb': 'Machines, science and why things happen', 'topics': 'power plants, machines, engines, internet, phones, satellites, planes, electricity, weather, light, sound, gravity, why the Earth rotates, everyday technology',
+        'hooks': ['A nuclear plant does not make electricity from atoms. It boils water.', 'You use this every day and nobody ever told you how it works.', 'The Earth has been spinning for billions of years. Nothing is pushing it.'],
+        'beats': 'Open with the thing everybody gets wrong. Then one step after another, each caused by the one before, in plain words. Twist: the step that sounds impossible. Payoff: the viewer can explain it to a friend.',
+        'ideas': ['How a nuclear power plant really makes electricity', 'Why does the Earth rotate and never stop', 'How the internet crosses the ocean', 'How a plane weighing 400 tonnes stays in the air', 'How your phone knows exactly where you are', 'Why the sky is blue but the sunset is red',
+                  'How a fridge makes cold out of heat', 'How noise cancelling headphones delete sound', 'How a UPI payment reaches in two seconds', 'Why the Moon always shows us the same face', 'How an MRI machine looks inside you', 'How lightning is born inside a cloud', 'Why ice floats and what would happen if it did not', 'How a vaccine teaches your body']},
+    'imagine': {
+        'label': 'What If', 'emoji': '🤯', 'style': 'graph',
+        'blurb': 'One impossible change, step by step', 'topics': 'Earth, the Moon, the Sun, gravity, oceans, humans, animals, technology, India, survival, thought experiments',
+        'hooks': ['The Sun goes out. You will not notice it for eight minutes.', 'Imagine the internet stops tonight, everywhere, for one day.', 'If the Moon vanished, the first thing to change would be the sea.'],
+        'beats': 'Change exactly one thing. First second, first hour, first day, first year: every step follows from real science. Twist: the consequence nobody thinks of. Payoff: why it is good that it is as it is.',
+        'ideas': ['What if the Moon vanished tonight', 'What if the Sun went out for 24 hours', 'What if the internet stopped for one day', 'What if all the ice on Earth melted', 'What if you fell into a tunnel through the Earth', 'What if the Earth stopped rotating for one second',
+                  'What if humans could photosynthesize', 'What if bees disappeared', 'What if gravity became half as strong', 'What if the Himalayas had never formed', 'What if everybody on Earth jumped at once', 'What if we never slept']},
+    'life': {
+        'label': 'Life Story', 'emoji': '👤', 'style': 'history-doc',
+        'blurb': 'One person who did not give up', 'topics': 'inventors, scientists, athletes, founders, artists, soldiers, ordinary people who did something extraordinary, Indian heroes nobody knows',
+        'hooks': ['He was rejected again and again. Then he bought the company.', 'She was told girls do not do this. She did it alone.', 'Nobody in the village believed him for twenty-two years.'],
+        'beats': 'Open at the lowest or strangest moment of a real life. What this person wanted, what stood in the way, the one decision, the price of it. Twist: what almost nobody knows. Payoff: what is left of it today.',
+        'ideas': ['The boy from Rameswaram who became the missile man', 'Srinivasa Ramanujan and the notebook nobody understood', 'The nurse who carried a lamp and changed every hospital', 'Milkha Singh ran away from a massacre and never stopped', 'The woman whose cells never died', 'Nikola Tesla lit the world and died alone',
+                  'Kalpana Chawla from Karnal to space', 'Marie Curie carried the thing that killed her', 'The clerk who saw the universe in a tram', 'Arunima Sinha lost a leg and then climbed Everest', 'The forest man who planted a jungle alone', 'The potter who built a fridge without electricity']},
+    'nature': {
+        'label': 'Animals & Nature', 'emoji': '🐾', 'style': 'graph',
+        'blurb': 'The strangest things that are alive', 'topics': 'animals, birds, insects, oceans, forests, plants, survival tricks, migration, hunters and prey, Indian wildlife, extreme places',
+        'hooks': ['This animal has three hearts, and two of them stop when it swims.', 'It freezes solid in winter. In spring it simply walks away.', 'The most dangerous animal in India weighs less than a gram.'],
+        'beats': 'Open with an ability that sounds invented. Follow one animal or place through one dangerous moment and show how the trick works. Twist: what it pays for the gift. Payoff: what we learned or copied from it.',
+        'ideas': ['The octopus has three hearts and nine brains', 'The frog that freezes and comes back to life', 'How an elephant finds water nobody can see', 'The bird that flies from Alaska to New Zealand without a stop', 'Why crows never forget a face', 'How ants build bridges out of themselves', 'The tree that is older than every empire',
+                  'How the Asiatic lion came back from almost zero', 'The fish that lives where no light has ever been', 'Why flamingos stand on one leg', 'The animal that cannot die of old age', 'How a mongoose survives a cobra']},
+})
 
-PRO = ('body', 'history', 'map', 'money', 'case', 'scale', 'versus', 'quiz')          # made from the built-in scene library (story.py): fast and always polished
+
+PRO = ('body', 'history', 'life', 'how', 'imagine', 'scale', 'nature', 'map', 'money', 'case', 'versus', 'quiz')          # made from the built-in scene library (story.py): fast and always polished
 
 
-NOW = {'engineering': 'scale', 'whatif': 'scale'}                   # kinds that are no longer offered (3D figures built by the AI) -> what is made instead; everything else becomes a history
+NOW = {'engineering': 'how', 'whatif': 'imagine'}                   # kinds that are no longer offered (3D figures built by the AI) -> what is made instead; everything else becomes a history
 SHORT_ONLY = ('quiz',)                                              # never a 16:9 film
 
 
 def listing():
-    return [{'id': k, 'label': v['label'], 'emoji': v['emoji'], 'style': v['style'], 'blurb': v['blurb'], 'pro': k in PRO, 'short': k in SHORT_ONLY} for k, v in FORMATS.items()]
+    return [{'id': k, 'label': v['label'], 'emoji': v['emoji'], 'style': v['style'], 'blurb': v['blurb'], 'pro': k in PRO, 'short': k in SHORT_ONLY} for k, v in sorted(FORMATS.items(), key=lambda x: PRO.index(x[0]) if x[0] in PRO else 99)]
 
 
 def guide(fmt):

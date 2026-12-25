@@ -2,7 +2,7 @@
 
 Two engines share the voice, render and audio stages. `request.json` / `storyboard.json` say which one a video uses (`engine`).
 
-## 1. Scene library (`engine: "scenes"`; formats body, history, map, money, case, scale, versus, quiz)
+## 1. Scene library (`engine: "scenes"`; formats body, history, life, how, imagine, scale, nature, map, money, case, versus, quiz)
 ```
 idea -> story.facts (Wikipedia text) -> story.tell: the whole story in eight required parts, exact word target -> story.review: facts, holes, language (changed parts only)
      -> script.lines: cut into shots without changing a word -> story.dress: scene per line, up to 4 calls side by side for long scripts
@@ -132,7 +132,7 @@ A Short with at least 100 views and more than the channel's average (from four S
 
 ## The flat voice, subtitles, and other titles
 
-- `voice_gemini.readers()` are the models that may read a film. `SPARE` (gemini-2.5-flash-preview-tts) is flat next to the others and only reads when the user says so: for one film (`spare_voice` in its request, the button in the waiting box) or always (`spare_voice` in the channel settings). Otherwise the film waits for Google's next day. `best_voice` in a request records a film anew that `SPARE` has read. Limits are per Google project; keys of several accounts are not rotated, because Google's API terms forbid getting around its limits.
+- `voice_gemini.readers()` are the models that may read a film. The last one can be `HOME` (`home_voice.py`: Supertonic 3 with onnxruntime on this PC, files in `_repos/voices`, one sentence at a time, ten people; `LIKE` maps Google's narrators to them). The channel setting `narrator` decides: `google` waits for Google's next day, `both` takes HOME when Google is used up, `home` never asks Google. A voice id `home:M5` or `home:auto` asks for it in one film; `spare_voice` in a request is the button of the waiting box. `SPARE` (the old flat Gemini model) is only recognised in old films. Limits are per Google project; keys of several accounts are not rotated, because Google's API terms forbid getting around its limits.
 - `subs.py` sends subtitles with every YouTube upload (own language from `speech`, English from `dub.translate`), at most eight files a day, and never makes an upload fail.
 - `titles.py` proposes three other titles for a long film with few views after two days; YouTube only changes when the user clicks one.
 
@@ -143,3 +143,15 @@ A second narrator behind `voice_gemini.readers()`: model id `chirp3-hd`, off unt
 ## The Instagram version (`insta.py`)
 
 `insta.make(p)` puts `instagram.mp4` together from the same storyboard with `platform: instagram`: `cta.py` draws Follow / Following and leaves the logo out, the last card gets `follow: true`, and its sentence is recorded by the model and narrator of the film (kept in `data/follow_voice`, so the same sentence is only recorded once). Nobody free to read it: the card is silent. All other scenes come from the cache. It is made after a video is finished when Instagram is connected, or at the moment of posting, and deleted once it is online (or after a week). A trouble there never stops a post.
+
+## Diagrams (`engine/kit/variants_flat.js`)
+
+`diagram` explains how something works: 3 to 5 parts with a line drawing each (`ICON`, the same names as `story.ICONS`) in the stagings pipe, track, plan (a chain), loop (starts again) and layers, core. `shape` says which of them fit; `looks.options` picks one that was not used lately.
+
+## The phone (`phone.py`)
+
+The server listens on 127.0.0.1 only. `tailscale serve --http` forwards the private line of the user's own devices to it and writes the asker's account into `Tailscale-User-Login` (Tailscale removes a faked one). `phone.allowed` is the only door: a request without forwarding headers must name this machine (DNS rebinding), a forwarded one must come from the owner's account to a known name while the switch is on. The `X-VStudio` header stays necessary for every POST.
+
+## The app changes itself (`workshop.py`, `rescue.py`)
+
+A job of the kind `change`: copy the program to `data/workshop/<id>/app`, let `agy` work there with file tools only (no commands; every path outside is refused by Antigravity), then `gate`: syntax, a start on a free port, the locks of the server (`_door`), all tests; tests that already fail in the app as it is do not count. A failed gate goes back to the AI twice. `install` needs the user's click, an idle queue and unchanged originals, and keeps the replaced files in `before/`. `workshop.py`, `rescue.py` and `phone.py` cannot be changed this way. `rescue.py` uses only the standard library, so `undo_last_change.bat` also works when the program does not start.

@@ -65,7 +65,7 @@ def make(p: Path):
         log('writing the narration in English', 'english', pct=5); have = {**have, 'lines': translate(sb, G), 'lines_k': k}; write_json(f, {**read_json(f, {}), **have})
     d = p / 'english'; d.mkdir(exist_ok=True); shots = [{'id': f's{i + 1:02d}', 'line': x} for i, x in enumerate(have['lines'])]
     write_json(d / 'request.json', {'script': 'english', 'length': None, 'wide': True}); art = {a: b for a, b in (sb.get('art') or {}).items() if a in ('narrator', 'tone')}
-    log('recording the English narrator', 'english', pct=25); w = voice.synth(d, {'title': sb['title'], 'language': 'en', 'engine': 'scenes', 'format': sb.get('format'), 'art': art, 'shots': shots}, voice.BEST)
+    log('recording the English narrator', 'english', pct=25); w = voice.synth(d, {'title': sb['title'], 'language': 'en', 'engine': 'scenes', 'format': sb.get('format'), 'art': art, 'shots': shots}, voice.BEST if str(read_json(p / 'words.json', {}).get('_model')) != voice_gemini.HOME else 'home:auto')
     durs = [w[s['id']]['dur'] for s in shots]; at = place(G, durs, tl['duration']); tracks, subs = [], []
     for s, (t, x), n in zip(shots, at, durs):
         src = d / 'audio' / w[s['id']]['wav']

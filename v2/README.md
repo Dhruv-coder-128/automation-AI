@@ -16,7 +16,7 @@ One sentence in, a finished video out: an upright short (1080x1920) or a wide 16
 The first launch needs nothing to install: it reuses the venv, voices, three.js and fonts in `..\_repos\claude-animation-skills\kit`.
 
 ## Make a video from a topic: three picks
-1. **Kind of video.** Body Diagnosis, Map Explainer, History Documentary, Scale & Space, Money & Mindset, Case File, This vs That, Quiz. These use the built-in scene library, which is fast.
+1. **Kind of video.** Body Diagnosis, History, Life Story, How It Works (machines, science, why things happen), What If, Scale & Space, Animals & Nature, Map Explainer, Money & Mindset, Case File, This vs That, Quiz. These use the built-in scene library, which is fast.
 2. **Topics.** Tick as many as you like (each becomes its own video, made one after another), or type your own in any language. "Trending today" reads live Google Trends and Wikipedia. **Other ideas** always brings new ones: a topic you have passed over, or one you already made a video about (even a deleted one), never comes back.
 3. **Language, voice, length.** 30 s to 3 min gives an upright video for Shorts and Reels; 5, 8 or 10 min gives a wide film with chapters for YouTube. Press the play button to hear a voice. (3 minutes is the limit for Shorts and Reels, so "3 min" aims a little lower.)
 
@@ -104,6 +104,12 @@ Open **Script and scenes** on the page of the video. There is one box per scene:
 - Only what changed is recorded, by the same narrator, and only changed shots are rendered again.
 - What you typed is not lost when the page refreshes itself.
 
+## On your phone, from anywhere
+**Settings > On your phone.** Install Tailscale on the PC and on the phone, sign in with the same account on both, press **On**, and scan the code with the camera. It is the same app: a video started on the phone is on the PC and the other way round. The PC has to be on with Video Studio open; the switch *Keep this PC awake* helps. Nobody else can open it: the app still listens on this PC only, and lets in only your own Tailscale account. (Tailscale's free plan is for personal, non-commercial use.) Signing in to YouTube, Instagram and Antigravity is done on the PC.
+
+## Change the app without a programmer
+**Change the app** (left side): write a wish or a mistake in your own words, in Gujarati too. Antigravity changes a copy of the program. Then the copy has to start and pass all tests. Only when it does, you get the button **Put it in**, and later **Take it back**. If the app does not open after a change, double-click **undo_last_change.bat**. Your videos, keys and sign-ins are never in the copy. It uses your Antigravity limit.
+
 ## Check and fix
 After every build the app watches and listens to the finished video from start to end and repairs what it finds. The same thing is behind the button **Check and fix** on the page of every video, also of older ones. It looks for
 - a subtitle where nobody speaks, a word the voice left out, a sentence said twice, voice and subtitle more than half a second apart, a long silence;
@@ -114,7 +120,12 @@ Wrong sentences are recorded again, wrong scenes are replaced, and the video is 
 
 
 ## Voice
-**Only Google's Gemini voice reads a video, never another one.** It needs your free Gemini key (Settings).
+Two narrators, both free. You choose under **Voice** when you make a video, and for the daily videos under **My channel > Narrator**: Google only (waits when the daily limit is used up), Google first and then this PC, or always this PC. One film is always read by one voice.
+- **Google Gemini:** the most expressive one. It needs your free Gemini key (Settings) and has a daily limit.
+- **This PC (Supertonic 3):** ten people, men and women, without a key, a limit or the internet. Hindi, Hinglish and English; Gujarati has a Hindi accent. Downloaded once in Settings (about 400 MB, into `_repos/voices`). Its licence (OpenRAIL-M) allows commercial use and wants viewers to know that the voice is made by a machine; the description of the video says so.
+- A video that waits for Google has the button **Make it now with the voice of this PC**.
+
+How Google's voice is used:
 - It reads the whole script in one take (long scripts in parts, by the same voice), directed for the kind of video. The finished recording is then listened to by a second free Google model that writes down when every word is said. Scenes are cut and subtitles are placed from that, so every scene has its own sentence. A take that left out words is recorded again.
 - **Said twice:** now and then Google's narrator says a sentence twice or adds one of its own. That is found and cut out, so no picture stands still for ten seconds.
 - **Length:** the story is written long enough, so the voice is never slowed down (that made it sound dull). It may be played up to 6 percent faster at the same pitch to fit the length. Your own script keeps its natural length.
@@ -230,3 +241,5 @@ The **Channel kit** at the bottom of the page suggests names (and looks up which
 - Photos come only under licences that allow earning (public domain, CC0, CC BY, CC BY-SA, GODL-India). The names those licences ask for are added to every upload as one short line; leave it there.
 - Instagram uploads carry the AI label, because Meta requires it for realistic AI voices.
 - Facts in AI scripts can be wrong. Look at the video before you say yes.
+
+Pictures on the cards of the start page: wood frog by W-van ([Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Ranasylvatica.JPG), CC BY 3.0); Kalpana Chawla and Earth from the Moon: NASA, public domain.

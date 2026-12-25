@@ -1,4 +1,5 @@
 """Run:  <kit venv python> -m unittest discover -s tests   (from the v2 folder)"""
+import unicodedata
 import http.client, json, re, shutil, subprocess, sys, tempfile, threading, time, unittest
 from pathlib import Path
 from unittest import mock
@@ -201,7 +202,7 @@ class VoiceChain(unittest.TestCase):
             self.assertAlmostEqual(e.exception.until, back, delta=2); self.assertFalse((p / 'words.json').exists())
         with tempfile.TemporaryDirectory() as d, mock.patch.object(config, 'load', return_value=dict(config.DEFAULTS)):
             util.write_json(Path(d) / 'request.json', {'length': 30})
-            with self.assertRaises(RuntimeError) as e:
+            with mock.patch('vstudio.home_voice.ready', return_value=False), self.assertRaises(RuntimeError) as e:
                 voice.synth(Path(d), sb)
             self.assertNotIsInstance(e.exception, g.Later); self.assertIn('key', str(e.exception).lower())
 
@@ -938,7 +939,7 @@ class OwnScript(unittest.TestCase):
         from vstudio import formats, llm, looks, pipeline, story, trending
         self.assertTrue(story.clean_scene({'type': 'custom'}, 'history', '', True)[1]); self.assertNotIn('custom', story.scene_prompt([(1, 'A line', 'a village at night')], [(1, 'A line', 'a village at night')], {'title': 'T'}, 'en', 'history', True, None))
         with tempfile.TemporaryDirectory() as d, mock.patch.object(paths, 'OUTPUT', Path(d)):
-            for fmt, now in (('roblox', 'history'), ('whatif', 'scale'), ('engineering', 'scale'), ('', 'history'), ('case', 'case')):
+            for fmt, now in (('roblox', 'history'), ('whatif', 'imagine'), ('engineering', 'how'), ('', 'history'), ('case', 'case')):
                 r = read_json(pipeline.new({'idea': 'A strange town', 'format': fmt, 'language': 'en'}) / 'request.json'); self.assertEqual((r['engine'], r['format']), ('scenes', now))
             r = read_json(pipeline.new({'idea': 'A strange town', 'style': 'stickman-2d', 'language': 'en'}) / 'request.json'); self.assertEqual((r['engine'], r['format']), ('scenes', 'history'))
             p = Path(d) / 'old'; (p / 'scene').mkdir(parents=True); (p / 'media').mkdir(); (p / 'media' / 'clips.json').write_text('[]'); sb = schema.normalize({'title': 'T', 'format': 'case', 'engine': 'scenes', 'own': True, 'shots': [{'line': f'Sentence number {i} about the lake', 'visual': 'men at the lake', 'scene': {'type': 'custom'} if i in (2, 3) else {'type': 'photo', 'v': 'plain'}, 'media_query': 'Lake Nyos'} for i in range(8)]}, 'history-doc', 'en'); sb.update(format='case', engine='scenes', own=True)
@@ -1376,19 +1377,23 @@ class LongFilms(unittest.TestCase):
                 g.speak('one two', Path(d) / 'a.wav', 'Kore', '', 'another key')
             self.assertEqual(len(asked), 2 * len(g.readers()))
 
-    def test_the_flat_voice_only_reads_when_the_user_wants_it(self):
-        from vstudio import auto, config, voice, voice_gemini as g
-        self.addCleanup(g.allow_spare, None); on = {**auto.DEFAULT, 'spare_voice': True}; asked = []
+    def test_the_voice_of_this_pc_only_reads_when_the_user_wants_it(self):
+        from vstudio import auto, config, home_voice, voice, voice_gemini as g
+        self.addCleanup(g.allow_spare, None); r = mock.patch.object(home_voice, 'ready', return_value=True); r.start(); self.addCleanup(r.stop); on = {**auto.DEFAULT, 'narrator': 'both'}; asked = []
         with mock.patch.object(auto, 'settings', lambda: auto.DEFAULT):
-            self.assertNotIn(g.SPARE, g.readers()); self.assertEqual(len(g.readers()), 3); g.allow_spare(True); self.assertIn(g.SPARE, g.readers())
+            self.assertNotIn(g.HOME, g.readers()); self.assertEqual(len(g.readers()), 3); g.allow_spare(True); self.assertIn(g.HOME, g.readers())
         with mock.patch.object(auto, 'settings', lambda: on):
-            g.allow_spare(None); self.assertIn(g.SPARE, g.readers()); g.allow_spare(False); self.assertNotIn(g.SPARE, g.readers()); g.allow_spare(None)
+            g.allow_spare(None); self.assertIn(g.HOME, g.readers()); g.allow_spare(False); self.assertNotIn(g.HOME, g.readers()); g.allow_spare(None)
         def take(texts, lines, wav, *a, **k):
-            asked.append(g.readers()); voice._write(wav, bytes(48000 * 4), 24000); return [[w, i * .3, i * .3 + .2] for i, w in enumerate(' '.join(lines).split())], 'heard', g.SPARE if len(asked) == 1 else g.MODELS[0]
+            asked.append(g.readers()); voice._write(wav, bytes(48000 * 4), 24000); return [[w, i * .3, i * .3 + .2] for i, w in enumerate(' '.join(lines).split())], 'heard', g.HOME if len(asked) == 1 else g.MODELS[0]
         with tempfile.TemporaryDirectory() as d, mock.patch.object(voice, '_gemini', take), mock.patch.object(auto, 'settings', lambda: auto.DEFAULT), mock.patch.object(config, 'load', return_value={'GEMINI_API_KEY': 'k'}):
             p = Path(d); sb = {'format': 'history', 'language': 'en', 'shots': [{'id': 's01', 'line': 'He cut the mountain alone.'}, {'id': 's02', 'line': 'Nobody helped him.'}]}; go = lambda **r: (util.write_json(p / 'request.json', {'length': 30, **r}), voice.synth(p, sb, 'gemini:auto'))
-            go(spare_voice=True); self.assertIn(g.SPARE, asked[0]); go(); self.assertEqual(len(asked), 1); self.assertTrue(voice.about(p)['better'])       # it stays as it is until the user asks
-            go(best_voice=True); self.assertEqual(len(asked), 2); self.assertNotIn(g.SPARE, asked[1]); go(best_voice=True); self.assertEqual(len(asked), 2); self.assertFalse(voice.about(p)['better'])
+            go(spare_voice=True); self.assertIn(g.HOME, asked[0]); go(); self.assertEqual(len(asked), 1); self.assertTrue(voice.about(p)['better'])       # it stays as it is until the user asks
+            go(best_voice=True); self.assertEqual(len(asked), 2); self.assertNotIn(g.HOME, asked[1]); go(best_voice=True); self.assertEqual(len(asked), 2); self.assertFalse(voice.about(p)['better'])
+            go(); asked.clear(); util.write_json(p / 'request.json', {'length': 30}); voice.synth(p, sb, 'home:M4'); self.assertEqual(asked, [[g.HOME]])          # chosen: Google is not asked at all
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(home_voice, 'speak', lambda text, wav, who='', **k: voice._write(wav, bytes(48000), 24000)), mock.patch.object(g, 'LIMIT', Path(d) / 'l.json'):
+            g.allow_spare('only'); self.assertEqual(g.record(['A line.'], Path(d) / 'a.wav', 'Algenib', '', ''), g.HOME); self.assertEqual(g.resets(), 0)
+        self.assertEqual(home_voice.tidy('કેમ છો?'), unicodedata.normalize('NFKD', 'केम छो?')); self.assertTrue(all(len(x) < 320 for x in home_voice.pieces('यह एक लंबी कहानी है, ' * 60)))
 
     def test_chirp_reads_only_as_the_user_wants_and_never_past_the_free_amount(self):
         import base64, io, urllib.error, wave
@@ -1609,6 +1614,38 @@ class BeginningAndEnd(unittest.TestCase):
         from vstudio import publish
         sb = schema.normalize({'title': 'T', 'format': 'history', 'hashtags': ['#Dashrath Manjhi', 'IndianHistory', 'x'], 'ask': 'Aap kya karte?', 'tags': ['Dashrath Manjhi', 'why petrol price is not decreasing in india', 'y' * 70], 'shots': [{'line': 'a b c'}] * 3}, language='hinglish')
         self.assertEqual(sb['tags'], ['Dashrath Manjhi', 'why petrol price is not decreasing in india']); self.assertEqual(publish.hashtags(sb, 'shorts'), ['#DashrathManjhi', '#IndianHistory', '#history', '#hindi', '#shorts'])
+
+
+class LibrarySearch(unittest.TestCase):
+    def test_search_filters_library_videos_by_title(self):
+        html = (paths.WEB / 'index.html').read_text(encoding='utf-8')
+        self.assertIn('id="libSearch"', html)
+        self.assertIn("$('libSearch').oninput=drawLib", html)
+        esc_line = re.search(r'^const esc=.*$', html, re.M).group(0)
+        lib_block = html.split('// library + recents\n', 1)[1].split('\nasync function loadLib()', 1)[0]
+        js = f"""
+const assert = require('assert');
+const els = {{ libSearch: {{ value: '' }}, lib: {{ innerHTML: '', querySelectorAll: () => [] }} }};
+const $ = (id) => els[id];
+{esc_line}
+{lib_block}
+libItems = [
+  {{ id: 'p1', title: "Ramanujan's Lost Notebook", style: 'history-doc', state: 'done' }},
+  {{ id: 'p2', title: 'કોઈને ના કહેવાની છૂટ', style: 'body-2d', state: 'done' }},
+  {{ id: 'p3', title: 'Titanic <1912>', style: 'history-doc', state: 'ready' }},
+];
+const shown = (q) => {{ els.libSearch.value = q; drawLib(); return els.lib.innerHTML; }};
+assert.strictEqual((shown('').match(/class="vid/g) || []).length, 3);
+assert(shown('ramanujan').includes('data-p="p1"') && !shown('ramanujan').includes('data-p="p2"'));
+assert(shown('  LOST  ').includes('data-p="p1"'));
+assert(shown('કોઈને'.normalize('NFD')).includes('data-p="p2"') && !shown('કોઈને').includes('data-p="p1"'));
+assert(shown('nope').includes('No videos match "nope".'));
+libItems = [];
+assert(shown('').includes('No videos yet.'));
+console.log('OK');
+"""
+        r = subprocess.run(['node', '-e', js], capture_output=True, text=True, encoding='utf-8')
+        self.assertEqual(r.stdout.strip(), 'OK', r.stdout + r.stderr)
 
 
 if __name__ == '__main__':

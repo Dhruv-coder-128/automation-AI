@@ -26,6 +26,11 @@ def script_info(text, fmt=None):
     return {'words': n, 'seconds': secs, 'language': lang, 'directed': script.directed(text), 'scenes': len(shots or []), 'silent': bool(shots) and not said.strip(), 'wide': n > 620}
 
 
+def _narrator():
+    from . import auto as daily
+    return daily.settings()['narrator']
+
+
 def new(req: dict, auto=None) -> Path:
     text = script.tidy(req.get('script'))
     if len(text) > 45000:
@@ -54,7 +59,7 @@ def new(req: dict, auto=None) -> Path:
         fmt = 'auto'
     pro = pro or bool(text); voices = voice.VOICES[lang]
     length = int(req.get('length') or 30); wide = pro and fmt not in formats.SHORT_ONLY and (bool(req.get('wide')) or length > 180); length = min(900 if text else 600, max(60 if text else 300, length)) if wide else min(180, max(15, length))
-    r = {'idea': idea, 'style': style['id'], 'language': lang, 'voice': req.get('voice') if req.get('voice') in voices else voice.default_voice(lang),
+    r = {'idea': idea, 'style': style['id'], 'language': lang, 'voice': req.get('voice') if req.get('voice') in voices else 'home:auto' if auto and _narrator() == 'home' else voice.default_voice(lang),
          'length': length, 'mode': 'auto' if req.get('mode') == 'auto' else 'guided',
          'format': fmt, 'engine': 'scenes' if pro else 'custom', 'allow_template': bool(req.get('allow_template')), 'created': datetime.datetime.now().isoformat(timespec='seconds'), **({'wide': True} if wide else {}), **({'script': text} if text else {}), **({'auto': auto} if auto else {}), **({'clips': True} if req.get('clips') and pro else {}), **({'opts': o} if (o := options.clean(req['opts'] if isinstance(req.get('opts'), dict) else read_json(paths.DATA / 'auto.json', {}).get('opts') if auto else None)) and pro else {}), **({'series': req['series']} if isinstance(req.get('series'), dict) and not text else {})}
     pid = f'{datetime.date.today():%Y-%m-%d}-{slugify(idea)}-{random.randrange(1 << 24):06x}'

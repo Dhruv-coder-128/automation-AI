@@ -3,16 +3,17 @@ whole script, directed by a style note per format. Every model has its own small
 The "live" models have the same voices too, but they are made for conversations: flat, and they skip or repeat words. They never read a video."""
 import base64, json, re, time, urllib.error, urllib.request, wave
 from pathlib import Path
-from . import chirp, paths
+from . import chirp, home_voice, paths
 from .util import log, read_json, sha, write_json
 
 MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts']
-SPARE = 'gemini-2.5-flash-preview-tts'                            # flat next to the others: it only reads when the user prefers that to waiting
+SPARE = 'gemini-2.5-flash-preview-tts'                            # flat next to the others: it read some older films and reads no new one
+HOME = home_voice.MODEL                                                 # the narrator on this PC: no key, no limit. Reads when the user chose it, or prefers it to waiting
 CHIRP = chirp.MODEL                                                     # Google Cloud's narrator (chirp.py), when the user has switched it on
 _spare = None
 VOICES = {'Charon': 'Charon - deep man, clear', 'Algenib': 'Algenib - gravelly man, dramatic', 'Algieba': 'Algieba - smooth man', 'Fenrir': 'Fenrir - excited man', 'Orus': 'Orus - firm man', 'Puck': 'Puck - upbeat young man',
           'Sulafat': 'Sulafat - warm woman', 'Kore': 'Kore - firm woman', 'Aoede': 'Aoede - light woman', 'Leda': 'Leda - young woman'}
-AUTO = {'body': 'Charon', 'history': 'Algenib', 'map': 'Orus', 'case': 'Algenib', 'money': 'Algieba', 'scale': 'Charon', 'versus': 'Fenrir', 'quiz': 'Puck', 'whatif': 'Fenrir', 'engineering': 'Orus', 'roblox': 'Puck', 'stickman': 'Puck'}
+AUTO = {'body': 'Charon', 'history': 'Algenib', 'map': 'Orus', 'case': 'Algenib', 'money': 'Algieba', 'scale': 'Charon', 'versus': 'Fenrir', 'quiz': 'Puck', 'how': 'Orus', 'imagine': 'Fenrir', 'life': 'Algenib', 'nature': 'Charon', 'whatif': 'Fenrir', 'engineering': 'Orus', 'roblox': 'Puck', 'stickman': 'Puck'}
 STYLE = {
     'body': 'A gripping science storyteller. Intimate and close to the microphone, curious suspense in the first line, a small shock in the voice on every reveal, calm authority on the facts.',
     'history': 'A cinematic history storyteller. Low, warm and grave, quiet tension, weight on names and dates, a short silence before the twist, quiet emotion at the end.',
@@ -22,6 +23,10 @@ STYLE = {
     'scale': 'A storyteller full of awe. Starts small and calm, grows in wonder as things get bigger.',
     'versus': 'A sports commentator who knows his facts: playful, building up every round, a beat of silence before the winner.',
     'quiz': 'A cheerful quiz host who dares the listener. Clear on every option with a tiny pause between them, teasing before the answer, delighted on the reason.',
+    'how': 'The best teacher you ever had: curious, clear, delighted when it clicks, a tiny pause before the surprising step.',
+    'imagine': 'A storyteller imagining the impossible out loud: calm at first, more and more breathless as the consequences grow.',
+    'life': 'A warm biographer who admires this person. Close and human, quiet on the hard moments, proud but never loud at the end.',
+    'nature': 'A wildlife documentary narrator: hushed and close, full of respect, tense in the hunt, amazed at the trick.',
     'whatif': 'A thrilled storyteller imagining the impossible, energy rising until the last line.',
     'engineering': 'A fascinated engineer explaining a marvel to a friend, clear and energetic.',
     'roblox': 'A playful storyteller with cheeky energy and quick comic timing.', 'stickman': 'A dry, funny storyteller with perfect comic timing.',
@@ -53,14 +58,16 @@ LIMIT = paths.DATA / 'voice_limit.json'
 
 
 def allow_spare(on):
-    """for the one film that is being read now: True or False as its user decided, None = as the settings say."""
+    """for the one film that is being read now: may the voice of this PC read it when Google's are used up? True or False as its user decided, None = as the settings say, 'only' = it is the chosen narrator."""
     global _spare; _spare = on
 
 
 def readers():
     """the voices that may read a film, best first."""
     from . import auto
-    spare = [SPARE] if (auto.settings()['spare_voice'] if _spare is None else _spare) else []; best = [m for m in MODELS if m != SPARE]
+    if _spare == 'only':
+        return [HOME]
+    spare = [HOME] if home_voice.ready() and (auto.settings()['narrator'] != 'google' if _spare is None else _spare) else []; best = [m for m in MODELS if m != SPARE]
     if not chirp.on():
         return best + spare
     return {'only': [CHIRP], 'first': [CHIRP, *best]}.get(chirp.settings()['when'], [*best, CHIRP]) + spare
@@ -68,16 +75,24 @@ def readers():
 
 def resets():
     """when the first free voice comes back (Google's day starts at midnight in California), 0 when one is there."""
-    k = read_json(LIMIT, {}); t = min((0 if chirp.ready() else chirp.back()) if m == CHIRP else float(k.get(m) or 0) for m in readers()); return t if t > time.time() else 0
+    k = read_json(LIMIT, {}); t = min((0 if chirp.ready() else chirp.back()) if m == CHIRP else 0 if m == HOME else float(k.get(m) or 0) for m in readers()); return t if t > time.time() else 0
 
 
 def style_note(fmt, lang, tone=''):
     return f'{STYLE.get(fmt, STYLE["body"])} {TONE.get(tone, "")} {LANG.get(lang, LANG["en"])} Talking to one friend, never an announcer or an advert. One steady, natural speaking speed from the first word to the last: never rushing, never dragging; feeling comes from the melody, not from the speed. The same pitch, energy and distance to the microphone to the very end, as if all of it was recorded in one sitting. No long gaps between sentences.'
 
 
+def _at_home(text, voice):
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / 'a.wav'; home_voice.speak(text, f, voice); return f.read_bytes()
+
+
 def _request(model, text, voice, style, key, timeout):
     if model == CHIRP:
         return chirp.synth(text, voice)
+    if model == HOME:
+        return _at_home(text, voice)
     new = not re.match(r'gemini-(2|3\.[01])', model)                   # 3.8 models take the style note separately and return WAV
     if new:
         part, vc = {'text': text, 'speech_metadata': {'style': style}}, {'voice': voice}
@@ -108,6 +123,8 @@ def note(model, key, seconds):
 def used_up(model, key):
     if model == CHIRP:
         return not chirp.ready()
+    if model == HOME:
+        return not home_voice.ready()
     k = read_json(LIMIT, {}); return k.get('k') == sha(key)[:8] and float(k.get(model) or 0) > time.time()
 
 
@@ -208,7 +225,7 @@ def record(texts, wav, voice, style, key, models=None):
         return speak(parts[0], wav, voice, style, key, models=models)
     import numpy as np
     from concurrent.futures import ThreadPoolExecutor
-    wav = Path(wav); errors = []; name = lambda m, i: wav.parent / f'part_{sha(m, chirp.who(voice) if m == CHIRP else voice, style, parts[i])[:16]}.wav'; todo = lambda m: [i for i in range(len(parts)) if not name(m, i).exists()]
+    wav = Path(wav); errors = []; name = lambda m, i: wav.parent / f'part_{sha(m, chirp.who(voice) if m == CHIRP else home_voice.who(voice) if m == HOME else voice, style, parts[i])[:16]}.wav'; todo = lambda m: [i for i in range(len(parts)) if not name(m, i).exists()]
     order = sorted(models or readers(), key=lambda m: len(todo(m)))                       # a model that has already read some of it goes first
     for model in order:
         for again in range(3):
@@ -237,7 +254,7 @@ def record(texts, wav, voice, style, key, models=None):
             raise DailyLimit("today's free Gemini voice limit is used up; it resets every day")
         raise next((e for e in errors if not isinstance(e, DailyLimit)), errors[-1])
     files = [name(model, i) for i in range(len(parts))]; bad = odd(files)
-    if bad and model != CHIRP:                                                             # one part came out lower, brighter or flatter than the others: a second try, the closer one stays
+    if bad and model not in (CHIRP, HOME):                                                             # one part came out lower, brighter or flatter than the others: a second try, the closer one stays
         i, mid, far = bad; new = files[i].with_suffix('.new.wav')
         try:
             log(f'part {i + 1} sounds different from the rest; it is recorded again', 'voice'); speak(parts[i], new, voice, style, key, models=[model])

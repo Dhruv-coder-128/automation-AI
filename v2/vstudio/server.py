@@ -1,7 +1,7 @@
 """Local web server (127.0.0.1 only). Run: python -m vstudio.server"""
 import json, mimetypes, os, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import agy, chirp, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts
+from . import agy, chirp, home_voice, phone, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts
 from .util import read_json, write_json
 
 IDEAS, PARTS = threading.Lock(), threading.Lock()
@@ -27,7 +27,7 @@ def project_info(p, full=False):
     req = read_json(p / 'request.json', {}); sb = read_json(p / 'storyboard.json')
     info = {'id': p.name, 'idea': req.get('idea', ''), 'style': req.get('style'), 'language': req.get('language'), 'mode': req.get('mode'), 'created': req.get('created'),
             'title': (sb or {}).get('title') or req.get('idea', '')[:60], 'state': pipeline.state(p), 'wide': bool(req.get('wide')), 'thumb': (p / 'thumb.jpg').exists(), 'mtime': p.stat().st_mtime,
-            'busy': jobs.busy(p.name), 'wait': {'job': w['id'], 'until': w['resume'], 'why': w['error'], 'spare': voice_gemini.SPARE not in voice_gemini.readers() and not voice_gemini.used_up(voice_gemini.SPARE, config.load().get('GEMINI_API_KEY') or '') and not (p / 'final.json').exists()} if (w := jobs.waiting(p.name)) else None, 'posted': {k: v.get('url', '') for k, v in publish.posted(p).items() if v.get('state') == 'live'}}
+            'busy': jobs.busy(p.name), 'wait': {'job': w['id'], 'until': w['resume'], 'why': w['error'], 'spare': home_voice.ready()} if (w := jobs.waiting(p.name)) else None, 'posted': {k: v.get('url', '') for k, v in publish.posted(p).items() if v.get('state') == 'live'}}
     if full:
         md = p / 'metadata.md'
         info.update(series=series.place(p, (read_json(p / 'final.json', {}) or {}).get('sign')), post=auto.card(p) if info['state'] == 'done' else None, sound=voice.about(p), check=doctor.about(p), quiz=quiz.answer(sb or {}), cuts=None if shorts.possible(p) else len(shorts.made(p)), thumbs=thumbs.info(p), dub=dub.about(p), file=paths.final(p).name, insta=insta.FILE if insta.ready(p) else '', look=(looks.looks().get((sb or {}).get('look')) or {}).get('label', ''), request=req, storyboard=sb, qa=read_json(p / 'qa.json'), final=read_json(p / 'final.json'), media=read_json(p / 'media' / 'manifest.json', {}),
@@ -134,8 +134,8 @@ class H(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store'); self.send_header('X-Content-Type-Options', 'nosniff'); self.end_headers(); self.wfile.write(body)
 
     def local_only(self):
-        """blocks DNS rebinding: the Host header must name this machine."""
-        if self.headers.get('Host', '').split(':')[0] not in ('127.0.0.1', 'localhost'):
+        """blocks DNS rebinding and strangers: this PC itself, or the owner's phone on the private line (phone.py)."""
+        if not phone.allowed(self.headers):
             self.send(403, {'error': 'forbidden host'}); return False
         return True
 
@@ -200,7 +200,7 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/options':
                 st = [styles.load(s) for s in styles.ids()]
                 return self.send(200, {'styles': [{k: s[k] for k in ('id', 'name', 'tagline', 'dimension', 'thumb')} | {'palette': s['palette']} for s in st],
-                                       'voices': voice.VOICES, 'languages': {k: v[0] for k, v in director.LANGS.items()}, 'formats': formats.listing(), 'looks': looks.listing(), 'moods': schema.MOODS, 'provider': llm.provider_name(), 'eta': pipeline.eta()})
+                                       'voices': voice.VOICES, 'home': home_voice.ready(), 'languages': {k: v[0] for k, v in director.LANGS.items()}, 'formats': formats.listing(), 'looks': looks.listing(), 'moods': schema.MOODS, 'provider': llm.provider_name(), 'eta': pipeline.eta()})
             if path == '/api/ideas':
                 q = urllib.parse.parse_qs(self.path.partition('?')[2])
                 return self.send(200, trending.ideas((q.get('format') or ['body'])[0]))
@@ -212,6 +212,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, health.check(gpu='gpu=1' in self.path))
             if path == '/api/ai':
                 return self.send(200, agy.status(0 if 'now=1' in self.path else 60))
+            if path == '/api/home_voice':
+                return self.send(200, home_voice.card())
             if path == '/api/chirp':
                 return self.send(200, chirp.card())
             if path == '/api/ai/switch':
@@ -224,6 +226,12 @@ class H(BaseHTTPRequestHandler):
             if m := re.fullmatch(r'/api/projects/([^/]+)', path):
                 p = pipeline.project_dir(m[1])
                 return self.send(200, project_info(p, True)) if p.is_dir() else self.send(404, {'error': 'no such project'})
+            if path == '/api/phone':
+                return self.send(200, phone.card())
+            if path == '/api/phone/qr.png':
+                f = phone.picture(); return self.file(f) if f else self.send(404, {'error': 'no picture'})
+            if path == '/api/change':
+                return self.send(200, workshop.listing())
             if path == '/api/jobs':
                 return self.send(200, jobs.recent())
             if m := re.fullmatch(r'/api/jobs/([0-9a-f]{10})/events', path):
@@ -325,6 +333,12 @@ class H(BaseHTTPRequestHandler):
             if n > 2_000_000:
                 self.close_connection = True; return self.send(413, {'error': 'too large'})
             d = json.loads(self.rfile.read(n) or b'{}')
+            if path == '/api/phone':                                        # the studio on the user's phone
+                return self.send(200, phone.switch(bool(d['on'])) if 'on' in d else phone.keep_awake(d.get('awake')))
+            if path == '/api/change':                                       # the app changes itself, see workshop.py
+                return self.send(200, workshop.install(d['install']) if d.get('install') else workshop.undo(d['undo']) if d.get('undo') else workshop.drop(d['drop']) if d.get('drop') else workshop.new(d.get('wish'), bool(d.get('trouble'))))
+            if path == '/api/home_voice':                                   # get the narrator that lives on this PC
+                home_voice.start(); return self.send(200, home_voice.card())
             if path == '/api/chirp':                                        # Google Cloud's narrator: key, switch, choices, a sentence to hear
                 if d.get('sample'):
                     return self.send(200, {'url': '/voice-samples/' + chirp.sample(str(d['sample'])).name, **chirp.card()})
@@ -465,7 +479,7 @@ class H(BaseHTTPRequestHandler):
                 if step == 'real':                                       # 3D toy scenes -> real photos, clips and maps
                     pipeline.real_pictures(p, read_json(p / 'storyboard.json'))
                 if step in ('best', 'spare'):                            # record it with a better voice model, or do not wait for one
-                    r = read_json(p / 'request.json', {}); write_json(p / 'request.json', {**r, 'best_voice': step == 'best', 'spare_voice': step == 'spare'})
+                    r = read_json(p / 'request.json', {}); write_json(p / 'request.json', {**r, 'best_voice': step == 'best', 'spare_voice': step == 'spare', **({'voice': voice.BEST} if step == 'best' and str(r.get('voice') or '').startswith('home:') else {})})
                     if w := jobs.waiting(p.name):
                         jobs.go_now(w['id']); return self.send(200, {'job': w['id']})
                 args = ['render', p.name] if step == 'render' else ['build', p.name]
@@ -514,7 +528,7 @@ def serve():
             time.sleep(.5)
     else:
         print(f'Port {PORT} is used by another program.'); return 1
-    jobs.start(); auto.start(); threading.Thread(target=watch, args=(srv,), daemon=True).start()
+    jobs.start(); auto.start(); phone.start(); threading.Thread(target=watch, args=(srv,), daemon=True).start()
     print(f'Video Studio is ready: {URL}   (keep this window open)', flush=True)
     if os.environ.get('VSTUDIO_OPEN') == '1':
         webbrowser.open(URL)

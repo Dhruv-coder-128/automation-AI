@@ -6,7 +6,7 @@ from . import config, director, formats, hits, insta, jobs, learn, paths, pipeli
 from .util import read_json, write_json
 
 SETTINGS, DAYS = paths.DATA / 'auto.json', paths.DATA / 'auto_days.json'
-DEFAULT = {'ahead': True, 'opts': {}, 'mode': 'off', 'count': 3, 'language': 'hinglish', 'length': 45, 'long': 1, 'long_length': 480, 'formats': [], 'start': '08:00', 'times': ['12:30', '17:30', '20:30'], 'youtube': True, 'instagram': True, 'privacy': 'public', 'keep': 0, 'open': True, 'logo': True, 'ask': True, 'ends': True, 'clips': False, 'cuts': 1, 'learn': True, 'comments': True, 'sequels': True, 'subtitles': True, 'titles': True, 'ig_follow': True, 'spare_voice': False}
+DEFAULT = {'ahead': True, 'opts': {}, 'mode': 'off', 'count': 3, 'language': 'hinglish', 'length': 45, 'long': 1, 'long_length': 480, 'formats': [], 'start': '08:00', 'times': ['12:30', '17:30', '20:30'], 'youtube': True, 'instagram': True, 'privacy': 'public', 'keep': 0, 'open': True, 'logo': True, 'ask': True, 'ends': True, 'clips': False, 'cuts': 1, 'learn': True, 'comments': True, 'sequels': True, 'subtitles': True, 'titles': True, 'ig_follow': True, 'narrator': 'google'}
 GAP = 30 * 60                                                 # full auto never posts two videos closer together than this
 _lock = threading.RLock()
 page_seen = 0.0                                               # last time an open page asked for something
@@ -54,12 +54,14 @@ def save(d):
             s['times'] = t[:8]
         elif s['count'] != old['count']:
             s['times'] = times_for(s['count'])
-        for k in ('youtube', 'instagram', 'open', 'logo', 'ask', 'ends', 'clips', 'learn', 'comments', 'sequels', 'subtitles', 'titles', 'ig_follow', 'spare_voice', 'ahead'):
+        for k in ('youtube', 'instagram', 'open', 'logo', 'ask', 'ends', 'clips', 'learn', 'comments', 'sequels', 'subtitles', 'titles', 'ig_follow', 'ahead'):
             if isinstance(d.get(k), bool):
                 s[k] = d[k]
         if isinstance(d.get('opts'), dict):
             from . import options
             s['opts'] = options.clean(d['opts'])
+        if d.get('narrator') in ('google', 'both', 'home'):         # Google and wait, Google and then this PC, always this PC
+            s['narrator'] = d['narrator']
         if d.get('privacy') in ('public', 'unlisted', 'private'):
             s['privacy'] = d['privacy']
         if d.get('keep') in (0, 7, 30, '0', '7', '30'):
@@ -98,7 +100,7 @@ def shelf_full(s):
 
 def voice_wait(s):
     """when Google's voice is back, or 0: automatic videos wait for it."""
-    return voice_gemini.resets() if config.load().get('GEMINI_API_KEY') else 0
+    return voice_gemini.resets() if config.load().get('GEMINI_API_KEY') and s['narrator'] == 'google' else 0
 
 
 def disk_full():

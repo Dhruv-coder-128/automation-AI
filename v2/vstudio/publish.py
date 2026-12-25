@@ -240,7 +240,7 @@ def clean(t, n):
     return t if len(t) <= n else t[:n - 1].rsplit(' ', 1)[0].rstrip(' ,.;:-') + '…'
 
 
-BROAD = {'body': ('humanbody', 'health'), 'history': ('history', 'truestory'), 'map': ('geography', 'maps'), 'money': ('money', 'business'), 'case': ('mystery', 'truestory'), 'scale': ('science', 'space'), 'versus': ('comparison', 'facts'), 'quiz': ('quiz', 'generalknowledge')}
+BROAD = {'body': ('humanbody', 'health'), 'history': ('history', 'truestory'), 'map': ('geography', 'maps'), 'money': ('money', 'business'), 'case': ('mystery', 'truestory'), 'scale': ('science', 'space'), 'versus': ('comparison', 'facts'), 'quiz': ('quiz', 'generalknowledge'), 'how': ('science', 'howitworks'), 'imagine': ('whatif', 'science'), 'life': ('biography', 'truestory'), 'nature': ('nature', 'animals')}
 FILM = {'en': 'Full film', 'hinglish': 'Poori film', 'hi': 'पूरी फ़िल्म', 'gu': 'આખી ફિલ્મ'}
 MORE = {'en': 'More stories like this', 'hinglish': 'Aisi aur kahaniyan', 'hi': 'ऐसी और कहानियाँ', 'gu': 'આવી વધુ વાર્તાઓ'}
 
@@ -288,7 +288,7 @@ def texts(p: Path):
     sb = read_json(p / 'storyboard.json', {}); md = (p / 'metadata.md').read_text(encoding='utf-8') if (p / 'metadata.md').exists() else ''; own = read_json(p / 'publish.json', {})
     credits = [l[2:].strip() for l in md.partition('\nCredits:')[2].splitlines() if l.startswith('- ') and len(l) > 4]
     text = own.get('text') or sb.get('description', ''); title = clean(own.get('title') or sb.get('yt_title') or sb.get('title') or 'Video', 100); lang = sb.get('language', 'en')
-    wide = bool(sb.get('wide')); ch = chapters(p); who = names(credits); at = str((vault.info('youtube') or {}).get('handle') or ''); more = f'{MORE.get(lang, MORE["en"])}: {at}' if at.startswith('@') else ''
+    wide = bool(sb.get('wide')); ch = chapters(p); who = ' '.join(x for x in (names(credits), 'Narration: AI voice (Supertonic 3).' if read_json(p / 'words.json', {}).get('_model') == 'supertonic-3' else '') if x); at = str((vault.info('youtube') or {}).get('handle') or ''); more = f'{MORE.get(lang, MORE["en"])}: {at}' if at.startswith('@') else ''
     tags = hashtags(sb, '' if wide else 'shorts'); ask = clean(sb.get('ask'), 160)
     if more and wide and sb.get('hashtags'):                  # below a film an address can be tapped: it opens the channel with the subscribe question
         more = f'{MORE.get(lang, MORE["en"])}: https://www.youtube.com/{at}?sub_confirmation=1'

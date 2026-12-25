@@ -30,12 +30,13 @@ WIDE_AXES = {'layout': ('beside', 'cinema', 'low'),       # a card or a coloured
 NARRATORS = {   # Gemini voices that suit each kind of video
     'body': ('Charon', 'Sulafat', 'Puck', 'Kore', 'Algieba'), 'history': ('Algenib', 'Charon', 'Sulafat', 'Orus', 'Algieba'), 'map': ('Orus', 'Kore', 'Puck', 'Charon', 'Fenrir'),
     'case': ('Algenib', 'Kore', 'Charon', 'Algieba', 'Sulafat'), 'money': ('Algieba', 'Puck', 'Kore', 'Orus', 'Sulafat'), 'scale': ('Charon', 'Aoede', 'Fenrir', 'Sulafat', 'Puck'),
-    'versus': ('Fenrir', 'Puck', 'Orus', 'Kore', 'Charon'), 'quiz': ('Puck', 'Kore', 'Fenrir', 'Sulafat', 'Leda')}
-FIRST = {'medium': 'film', 'layout': 'full', 'caption': 'pop', 'motion': 'glide', 'narrator': {'body': 'Charon', 'history': 'Algenib', 'map': 'Orus', 'case': 'Algenib', 'money': 'Algieba', 'scale': 'Charon', 'versus': 'Fenrir', 'quiz': 'Puck'}}      # what every video had before directors existed
+    'versus': ('Fenrir', 'Puck', 'Orus', 'Kore', 'Charon'), 'quiz': ('Puck', 'Kore', 'Fenrir', 'Sulafat', 'Leda'),
+    'how': ('Orus', 'Charon', 'Kore', 'Puck', 'Algieba'), 'imagine': ('Fenrir', 'Charon', 'Aoede', 'Algenib', 'Puck'), 'life': ('Algenib', 'Sulafat', 'Charon', 'Algieba', 'Orus'), 'nature': ('Charon', 'Aoede', 'Algieba', 'Sulafat', 'Fenrir')}
+FIRST = {'medium': 'film', 'layout': 'full', 'caption': 'pop', 'motion': 'glide', 'narrator': {'body': 'Charon', 'history': 'Algenib', 'map': 'Orus', 'case': 'Algenib', 'money': 'Algieba', 'scale': 'Charon', 'versus': 'Fenrir', 'quiz': 'Puck', 'how': 'Orus', 'imagine': 'Fenrir', 'life': 'Algenib', 'nature': 'Charon'}}      # what every video had before directors existed
 OWN = {'photo': ('table', 'archive'), 'intro': (), 'outro': (), 'clip': (), 'quiz': ()}                   # stagings built into the plain scene; every other scene has one plain staging
 RETIRED = {              # never chosen again: toy models and stock pictures that looked the same in every film (peg people, coins, domino, iceberg, speedometer, orbit rings). Old films keep them.
     'object': '*', 'split': '*', 'crowd': '*', 'nature': '*', 'place': '*', 'move': '*', 'hidden': 'plain torn roots', 'meter': 'plain thermo leds', 'cause': 'plain gears fuse', 'flow': 'plain belt carousel ring stairs', 'choice': 'plain signpost coinflip', 'money': 'plain storm ingots',
-    'ratio': 'plain person ring', 'list': 'plain pillars tower', 'scale': 'rings', 'map_zone': 'marker', 'year': 'leader', 'body_scan': 'ring', 'organ': 'hologram dive jar pedestal', 'habit': 'hero', 'depth': 'plain tunnel', 'outro': 'rings', 'quiz': 'ring', 'versus': 'plain tug balance towers', 'duel': 'tug balance', 'bars': 'dials'}
+    'ratio': 'plain person ring', 'list': 'plain pillars tower', 'scale': 'rings', 'map_zone': 'marker', 'year': 'leader', 'body_scan': 'ring', 'organ': 'hologram dive jar pedestal', 'habit': 'hero', 'depth': 'plain tunnel', 'outro': 'rings', 'quiz': 'ring', 'versus': 'plain tug balance towers', 'duel': 'tug balance lanes', 'bars': 'dials', 'diagram': 'plain'}
 GONE = tuple(t for t, v in RETIRED.items() if v == '*')                 # whole scene types the art director is no longer offered; real photos show these things now
 WORLDS = ('place', 'nature', 'crowd', 'move')            # scenes whose param "what" is the staging itself: a fort can only be shown as a fort
 SMALL = ('card', 'page', 'rail')                         # layouts that leave a part of the screen empty: never for more than one section
@@ -78,6 +79,8 @@ def options(sc):
         return [sc['what'] if sc.get('what') in variants()[t] else next(iter(variants()[t]))]
     if t == 'chat' and sc.get('shape') in ('search', 'alert'):
         return [sc['shape']]
+    if t == 'diagram':                                    # its shape says what it is: a chain, something that starts again, or layers
+        return {'loop': ['loop'], 'layers': ['layers', 'core']}.get(sc.get('shape'), ['pipe', 'track', 'plan'])
     for name, m in variants().get(t, {}).items():
         need = m.get('needs')
         if need in ('search', 'alert') or need == 'objects' and not (L and all(i.get('object') for i in L)) or need == 'numbers' and not all(re.search(r'\d', str(sc.get(k) or '')) for k in ('top_value', 'bottom_value')):
@@ -205,6 +208,8 @@ def quota(t, n, wide=False, real=.6):
     """how often a type may come in a video of n shots: never more than it has animations, and never so often that it wears out."""
     if t == 'quiz':                                       # the questions are the video; each gets a staging of its own as long as there are any
         return n
+    if t == 'chat':                                       # an ordinary message has one staging only
+        return 2 if wide else 1
     if t in ('photo', 'organ'):
         return min(capacity(t) * (2 if wide else 1), max(2, round(n * (real if t == 'photo' else .35) + .49)))
     return min(capacity(t) if wide else -(-capacity(t) * 6 // 10), max(1 if n < 12 else 2, round(n * .1 + .49)))          # a short uses about half of the stagings of a type, so the next video has the other half

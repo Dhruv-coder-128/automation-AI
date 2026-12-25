@@ -29,6 +29,7 @@ def parser():
     u = sub.add_parser('publish', help='upload a finished video'); u.add_argument('project'); u.add_argument('--to', action='append', choices=['youtube', 'instagram']); u.add_argument('--at', type=float, default=0); u.add_argument('--privacy', default='public', choices=['public', 'unlisted', 'private'])
     h = sub.add_parser('shorts', help='cut Shorts out of a finished long film'); h.add_argument('project'); h.add_argument('--count', type=int, default=2)
     t = sub.add_parser('trending', help='collect live trends and plan today\'s ideas'); t.add_argument('--refresh', action='store_true')
+    sub.add_parser('change', help='make a change of the app that was asked for on the page').add_argument('id')
     c = sub.add_parser('clean'); c.add_argument('--all', action='store_true')
     return ap
 
@@ -55,6 +56,9 @@ def main(argv=None):
             pipeline.daily(max(1, min(10, a.count)), a.language, a.length, a.style, a.format or (), a.day, a.long, a.long_length, a.clips, a.cuts); return
         if a.cmd == 'clean':
             log(pipeline.clean_cache(), 'clean'); return
+        if a.cmd == 'change':
+            from . import workshop
+            workshop.make(a.id); return
         p = pipeline.project_dir(a.project)
         if a.cmd == 'publish':
             from . import publish, thumbs
