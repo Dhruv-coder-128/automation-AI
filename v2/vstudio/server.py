@@ -304,7 +304,7 @@ class H(BaseHTTPRequestHandler):
             return {'settings': auto.save(d)}
         if path == '/api/channel/drive':                                    # finished films in the user's Google Drive
             if d.get('do') == 'connect':
-                return {'url': drive.begin(PORT)}
+                return {'url': drive.begin(PORT, 'channel' if d.get('who') == 'channel' else 'own', d.get('client'), d.get('secret'))}
             if d.get('do') == 'drop':
                 drive.drop()
             elif d.get('do') == 'now':

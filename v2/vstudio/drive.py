@@ -36,13 +36,29 @@ def connected():
 
 
 # ---------------------------------------------------------------- the account
-def begin(port):
-    """the address of Google's own page. It uses the Google project the user already made for YouTube; nothing new has to be created."""
-    yt = vault.secret('youtube')
-    if not yt.get('client'):
-        raise ValueError('connect YouTube on My channel first: Drive uses the same Google project')
-    state = 'gd-' + secrets.token_urlsafe(24); check = secrets.token_urlsafe(48); back = f'http://127.0.0.1:{port}'; _pending.clear(); _pending[state] = {'check': check, 'back': back, 'at': time.time()}
-    return publish.NET['g_auth'] + '?' + urllib.parse.urlencode({'client_id': yt['client'], 'redirect_uri': back, 'response_type': 'code', 'scope': SCOPE, 'access_type': 'offline', 'prompt': 'consent', 'state': state,
+def _key(who, client='', secret=''):
+    """the key the sign-in uses. A Google project "for personal use" only lets in the account that made it (support.google.com/cloud/answer/15549945),
+    so the Drive of another account than the one of the channel needs a key made with that other account."""
+    client, secret = str(client or '').strip(), str(secret or '').strip()
+    if who == 'channel':
+        yt = vault.secret('youtube')
+        if not yt.get('client'):
+            raise ValueError('YouTube is not connected yet, so its key cannot be used: choose "Another account"')
+        return yt['client'], yt['secret']
+    if not client and not secret:
+        old = vault.unlock(read_json(FILE, {}).get('own')) or {}; client, secret = old.get('client', ''), old.get('secret', '')
+    if not re.fullmatch(r'[\w-]+\.apps\.googleusercontent\.com', client):
+        raise ValueError('choose the file from Google first, or copy the Client ID: it ends with .apps.googleusercontent.com')
+    if len(secret) < 12:
+        raise ValueError('the client secret is missing or too short')
+    return client, secret
+
+
+def begin(port, who='own', client='', secret=''):
+    """the address of Google's own sign-in page."""
+    client, secret = _key(who, client, secret)
+    state = 'gd-' + secrets.token_urlsafe(24); check = secrets.token_urlsafe(48); back = f'http://127.0.0.1:{port}'; _pending.clear(); _pending[state] = {'check': check, 'back': back, 'at': time.time(), 'client': client, 'secret': secret, 'own': who != 'channel'}
+    return publish.NET['g_auth'] + '?' + urllib.parse.urlencode({'client_id': client, 'redirect_uri': back, 'response_type': 'code', 'scope': SCOPE, 'access_type': 'offline', 'prompt': 'select_account consent', 'state': state,
                                                                  'code_challenge': base64.urlsafe_b64encode(hashlib.sha256(check.encode()).digest()).rstrip(b'=').decode(), 'code_challenge_method': 'S256'})
 
 
@@ -52,18 +68,22 @@ def finish(q):
         raise ValueError('this sign-in is too old or did not start here: press Connect again')
     if q.get('error') or not q.get('code'):
         raise ValueError('the permission was not given')
-    yt = vault.secret('youtube'); t = publish.call(publish.NET['g_token'], {'code': q['code'], 'client_id': yt['client'], 'client_secret': yt['secret'], 'redirect_uri': s['back'], 'grant_type': 'authorization_code', 'code_verifier': s['check']})
+    key = {'client': s['client'], 'secret': s['secret']}; t = publish.call(publish.NET['g_token'], {'code': q['code'], 'client_id': key['client'], 'client_secret': key['secret'], 'redirect_uri': s['back'], 'grant_type': 'authorization_code', 'code_verifier': s['check']})
     if SCOPE not in t.get('scope', '').split() or not t.get('refresh_token'):
         raise ValueError('the box for Google Drive was not ticked: press Connect again and tick it')
     with _lock:
-        d = read_json(FILE, {}); d.update({'_': vault.lock({'client': yt['client'], 'secret': yt['secret'], 'refresh': t['refresh_token']}), 'problem': '', 'on': True}); d.pop('folder_id', None); write_json(FILE, d); _tok.clear()
-    return 'Google Drive'
+        d = read_json(FILE, {}); d.update({'_': vault.lock({**key, 'refresh': t['refresh_token']}), **({'own': vault.lock(key)} if s['own'] else {}), 'problem': '', 'on': True}); [d.pop(k, None) for k in ('folder_id', 'space', 'mail', 'note')]; write_json(FILE, d); _tok.clear()
+    try:
+        space()
+    except publish.PostError as e:                                    # the switch in the Google project is still off: said on the card
+        _note(str(e))
+    m = read_json(FILE, {}).get('mail'); return 'Google Drive' + (f' of {m}' if m else '')
 
 
 def drop():
     with _lock:
         d = read_json(FILE, {})
-        for k in ('_', 'problem', 'folder_id', 'space'):
+        for k in ('_', 'problem', 'folder_id', 'space', 'mail', 'note'):
             d.pop(k, None)
         write_json(FILE, {**d, 'on': False}); _tok.clear()
 
@@ -106,9 +126,15 @@ def _md5(f):
     return h.hexdigest()
 
 
+def _elsewhere(d):
+    m = read_json(FILE, {}).get('mail'); return bool(m and d.get('mail') and m != d['mail'])
+
+
 def where(p):
     """what is known about the film of a project: {} when Drive does not have the present version."""
     d = read_json(p / NAME, {}); f = paths.final(p)
+    if _elsewhere(d) and not d.get('small'):                       # it is in the Drive of an account that was used before: the present one gets it too
+        return {}
     return d if d.get('id') and f.exists() and d.get('mtime') == f.stat().st_mtime and f.stat().st_size == (d.get('small') or d['size']) else {}
 
 
@@ -163,7 +189,7 @@ def send(p):
         raise publish.PostError('the copy in Google Drive is not the same as the film; nothing was removed here, it is sent again later', retry=True)
     if not f.exists() or f.stat().st_mtime != mt:
         raise publish.PostError('the film was made again while it was sent', retry=True)
-    d = {'id': got['id'], 'url': got.get('webViewLink') or f'https://drive.google.com/file/d/{got["id"]}/view', 'size': size, 'md5': md5, 'mtime': mt, 'at': time.time()}; write_json(p / NAME, d); log(f'Google Drive has "{title}" ({round(size / 1e6)} MB)', 'drive'); return d
+    d = {'id': got['id'], 'url': got.get('webViewLink') or f'https://drive.google.com/file/d/{got["id"]}/view', 'size': size, 'md5': md5, 'mtime': mt, 'at': time.time(), 'mail': read_json(FILE, {}).get('mail') or ''}; write_json(p / NAME, d); log(f'Google Drive has "{title}" ({round(size / 1e6)} MB)', 'drive'); return d
 
 
 def shrink(p):
@@ -193,7 +219,10 @@ def full(p):
     with _lock:
         if not is_small(p):
             return f
-        d = read_json(p / NAME); tmp = p / 'final.part.mp4'; log('fetching the film back from Google Drive', 'drive')
+        d = read_json(p / NAME); tmp = p / 'final.part.mp4'
+        if _elsewhere(d):
+            raise publish.PostError(f'the full film is in the Google Drive of {d["mail"]}: connect that account again in Settings, or download it there')
+        log('fetching the film back from Google Drive', 'drive')
         try:
             with urllib.request.urlopen(urllib.request.Request(f'{API}/files/{d["id"]}?alt=media', headers={**_auth(), 'User-Agent': 'VideoStudio/2'}), timeout=60) as r, open(tmp, 'wb') as o:
                 while b := r.read(1 << 20):
@@ -262,12 +291,12 @@ def space():
     """how much room the account has left, at most once an hour."""
     d = read_json(FILE, {})
     if time.time() - (d.get('space') or {}).get('at', 0) > 3600:
-        q = _call('/about', fields='storageQuota').get('storageQuota') or {}
+        q = _call('/about', fields='storageQuota,user(emailAddress)'); m = (q.get('user') or {}).get('emailAddress') or ''; q = q.get('storageQuota') or {}
         with _lock:
-            write_json(FILE, {**read_json(FILE, {}), 'space': {'used': int(q.get('usage') or 0), 'of': int(q.get('limit') or 0), 'at': time.time()}})
+            write_json(FILE, {**read_json(FILE, {}), 'mail': m, 'space': {'used': int(q.get('usage') or 0), 'of': int(q.get('limit') or 0), 'at': time.time()}})
 
 
 def card():
     d = read_json(FILE, {}); up, small = due() if connected() and settings()['on'] else ([], []); P = [x for x in paths.OUTPUT.glob('*/' + NAME)]; there = [read_json(x, {}) for x in P]
-    return {'settings': settings(), 'keeps': KEEP, 'connected': connected(), 'linked': bool(d.get('_')), 'problem': d.get('problem') or '', 'note': d.get('note') or '', 'space': d.get('space'), 'youtube': bool(vault.info('youtube')), 'waiting': len(up), 'there': len(there), 'saved': sum(x['size'] - x['small'] for x in there if x.get('small')),
+    return {'settings': settings(), 'keeps': KEEP, 'connected': connected(), 'linked': bool(d.get('_')), 'problem': d.get('problem') or '', 'note': d.get('note') or '', 'space': d.get('space'), 'mail': d.get('mail') or '', 'own': bool(d.get('own')), 'youtube': bool(vault.info('youtube')), 'waiting': len(up), 'there': len(there), 'saved': sum(x['size'] - x['small'] for x in there if x.get('small')),
             'busy': dict(_busy) if _busy['project'] else None, 'folder': f'https://drive.google.com/drive/folders/{d["folder_id"]}' if d.get('folder_id') else ''}

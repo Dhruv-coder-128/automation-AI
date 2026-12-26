@@ -115,6 +115,23 @@ class Drive(unittest.TestCase):
     def test_a_film_made_again_is_sent_again(self):
         drive.send(self.p); time.sleep(.02); self.film.write_bytes(b'new version' * 9); self.assertEqual(drive.where(self.p), {}); self.assertEqual(drive.due()[0], [self.p])
 
+    def test_another_account_gets_the_films_too(self):
+        drive.write_json(drive.FILE, {**drive.read_json(drive.FILE), 'mail': 'a@x.test'}); drive.send(self.p); self.assertTrue(drive.where(self.p)); drive.write_json(drive.FILE, {**drive.read_json(drive.FILE), 'mail': 'b@x.test'}); self.assertEqual(drive.where(self.p), {}); self.assertEqual(drive.due()[0], [self.p])
+        d = json.loads((self.p / 'drive.json').read_text()); d['small'] = self.film.stat().st_size; (self.p / 'drive.json').write_text(json.dumps(d))
+        with self.assertRaisesRegex(publish.PostError, 'a@x.test'):
+            drive.full(self.p)
+
+    def test_the_drive_of_another_account_has_its_own_key(self):
+        K = ('77-main.apps.googleusercontent.com', 'main-secret-123'); asked = []
+        with mock.patch.object(drive.vault, 'secret', lambda k: {'client': '11-yt.apps.googleusercontent.com', 'secret': 'yt-secret-123'}), mock.patch.object(drive.vault, 'lock', json.dumps), mock.patch.object(drive.vault, 'unlock', lambda x: json.loads(x) if x and x != 'x' else {}), mock.patch.object(drive, 'space', lambda: None), \
+                mock.patch.object(publish, 'call', lambda url, data=None, *a, **k: asked.append(data) or {'scope': drive.SCOPE, 'refresh_token': 'r'}):
+            for bad in (('own', '', ''), ('own', 'abc', 'x' * 20), ('own', K[0], 'short')):
+                with self.assertRaises(ValueError):
+                    drive.begin(8770, *bad)
+            url = drive.begin(8770, 'own', *K); self.assertIn(K[0], url); self.assertIn('prompt=select_account+consent', url); self.assertNotIn(K[1], url)
+            drive.finish({'state': next(iter(drive._pending)), 'code': 'c'}); self.assertEqual((asked[-1]['client_id'], asked[-1]['client_secret']), K); self.assertTrue(drive.settings()['on'])
+            drive.drop(); self.assertIn(K[0], drive.begin(8770, 'own')); self.assertIn('11-yt', drive.begin(8770, 'channel'))                   # the key stays for the next time
+
     def test_when_it_may_get_small(self):
         drive.send(self.p); self.assertEqual(drive.due()[1], []); d = json.loads((self.p / 'drive.json').read_text()); d['at'] -= 3 * 86400; (self.p / 'drive.json').write_text(json.dumps(d)); self.assertEqual(drive.due()[1], [self.p]); drive.save({'keep': 'always'}); self.assertEqual(drive.due()[1], [])
 

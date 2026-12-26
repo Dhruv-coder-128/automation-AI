@@ -169,7 +169,7 @@ A job of the kind `change`: copy the program to `data/workshop/<id>/app`, let `a
 - **A new place, prop, pose or face:** one entry in `PLACES`, `PROPS` (film_sets.js), `POSE` or `FACE` (film_people.js) and the same word in the lists at the top of `world.py`.
 
 ## Google Drive (`drive.py`)
-- Scope `drive.file`, signed in with the YouTube OAuth client (`data/drive.json`, locked like accounts.json). `drive.tick` runs in the loop of auto mode: `send` (resumable, size and MD5 compared), `shrink` (asks Drive once more, then puts a 360p preview in place), `full` (fetches the film back). Whoever needs the real film asks `paths.film(p)`; `paths.final(p)` may be the preview.
+- Scope `drive.file`, signed in with a key of its own (`own`) or the YouTube OAuth client (`data/drive.json`, locked like accounts.json); personal Google projects only admit the account that made them. `drive.tick` runs in the loop of auto mode: `send` (resumable, size and MD5 compared), `shrink` (asks Drive once more, then puts a 360p preview in place), `full` (fetches the film back). Whoever needs the real film asks `paths.film(p)`; `paths.final(p)` may be the preview.
 
 ## Quality gate
 - `doctor.look` returns `weak` scenes and a score besides wrong ones; `repair` redraws them once; `check.json` keeps `score`. `pipeline.daily` drops videos under `WEAK`.
