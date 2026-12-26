@@ -740,7 +740,7 @@ class ProMode(unittest.TestCase):
 
 
 class Stories(unittest.TestCase):
-    PARTS = {'hook': 'Ek aadmi ne duniya ko kaise bachaya?', 'setup': 'Saal 1983 tha aur Petrov ek bunker mein baitha tha.', 'stakes': 'Agar wo galat hota to sab khatam ho jata.', 'rise': 'Phir screen laal hui kyunki computer ne paanch missiles dekhi.',
+    PARTS = {'hook': 'Ek aadmi ne duniya ko kaise bachaya?', 'setup': 'Petrov ek bunker mein akela baitha tha, saal 1983 tha.', 'stakes': 'Agar wo galat hota to sab khatam ho jata.', 'rise': 'Phir screen laal hui kyunki computer ne paanch missiles dekhi.',
              'turn': 'Lekin usne phone nahi uthaya.', 'climax': 'Usne kaha ki ye computer ki galti hai aur chup baitha raha.', 'after': 'Baad mein pata chala ki wo sahi tha.', 'payoff': 'Us raat duniya ek insaan ke shak ne bachayi.'}
 
     def raw(self, **over):

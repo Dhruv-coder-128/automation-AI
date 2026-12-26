@@ -24,7 +24,7 @@ AXES = {        # what a director decides. Two videos in a row never share a val
     'motion': ('glide', 'hand', 'dutch', 'punch', 'rack', 'stop', 'slide', 'orbit', 'drop', 'creep'),
     'backdrop': ('dots', 'grid', 'stripes', 'plain', 'waves'),
     'narrator': (), 'tone': ('close', 'fresh', 'dry', 'campfire', 'reporter', 'wonder'), 'cta': ('pill', 'unfold', 'flip', 'bar', 'keys'),
-    'thumb': ('face', 'number', 'split', 'poster', 'circle', 'strip', 'stamp', 'giant', 'frame', 'question')}
+    'thumb': ('face', 'number', 'split', 'poster', 'circle', 'strip', 'stamp', 'giant', 'frame', 'question', 'bold')}
 WIDE_AXES = {'layout': ('beside', 'cinema', 'low'),       # a card or a coloured panel leaves a third of a wide screen empty
               'caption': ('pop', 'line', 'under', 'type', 'ribbon')}
 NARRATORS = {   # Gemini voices that suit each kind of video

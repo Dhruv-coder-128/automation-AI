@@ -174,7 +174,7 @@ def assets(p: Path):
         cover = thumbs.cover_shots(sb)                             # the thumbnails get photos of their own, chosen and checked together with the others
         if cover or any(s.get('media_query') for s in sb['shots']):
             log('finding and checking real photos', 'assets', pct=28)
-            have = media.fetch_batch(p, {**sb, 'shots': sb['shots'] + cover})
+            have = thumbs.opener(p, sb, media.fetch_batch(p, {**sb, 'shots': sb['shots'] + cover}))
             for sid, src in story.repair_media(sb, {k: v for k, v in have.items() if not k.startswith('front')}, None if llm.provider_name() == 'offline' else story.redraw).items():      # same subject, another crop
                 m = have[src]; shutil.copy(p / m['file'], p / 'media' / f'{sid}.jpg'); have[sid] = {**m, 'file': f'media/{sid}.jpg', 'query': next(s['media_query'] for s in sb['shots'] if s['id'] == sid)}
             write_json(p / 'media' / 'manifest.json', have); looks.assign(sb, looks.history(p)); write_json(p / 'storyboard.json', sb)

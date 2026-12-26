@@ -71,6 +71,12 @@ Open a finished long film and press **Make 1, 2 or 3** under *Shorts from this f
 Auto mode does this too (**My channel** > What is made, and when > *Shorts cut from the long film*), counted inside the videos of the day.
 After the upload, open the Short in YouTube Studio and choose the film under **Related video**. Only you can do that; then one tap leads to the film.
 
+## What people watch right now
+**New video > What people watch** asks YouTube which Shorts (or long videos) of the last three weeks were watched most, in every kind this app can make. It shows the views and how many times more that is than the channel has subscribers: a small channel with millions of views was carried by its topic. For each one there are two topics to tick: the same one, and a similar one nobody linked to it yet. Only titles and numbers are read; the story, voice and pictures are made new, so nothing is copied.
+- A new list comes once a day, **Look again** asks up to three times a day (about 1,700 of YouTube's 10,000 free units each time).
+- **I saw a good reel or video** takes a link. YouTube tells the title; Instagram tells apps nothing about other people's reels, so add a few words.
+- The daily mode takes most of its topics from this list. Switch: **My channel** > Where ideas come from.
+
 ## Make a video from your own script
 Open the **My own script** tab and paste:
 - **Only the narration.** It is used word for word, in the language you wrote it; a matching scene is chosen for every sentence.
@@ -105,6 +111,7 @@ Not happy? In **Script and scenes** press **New look** (whole video) or **Other 
 - **Intro (long films):** the film still opens with its strongest sentences, because these hold the viewer. After 10 to 20 seconds comes a short title card: your logo, your channel name, the title of the film and one spoken sentence.
 - **Outro (every video):** a last card with your logo, your channel name and the subscribe button, and one spoken sentence. In a Short it takes about 3 seconds. In a long film it stays 10 seconds or more and has a field for the next video on the right: in YouTube Studio open the film > **End screen**, put a video element on that field and a subscribe element on your logo (YouTube allows this only by hand, in the last 5 to 20 seconds: [YouTube Help](https://support.google.com/youtube/answer/6388789)).
 - **Every length is a whole story** (30 s to 10 min): the size of the story is chosen to fit the time, so who it is about, what they want and why, what happens, the turn and the end are always there. Cartoons plan the story first, and an editor reads the lines once more, writes five openings and takes the strongest. Your own script is never changed.
+- **Your own numbers decided this:** half of all strangers left in the first seconds, and one in six more when the third sentence was a date, a village or a map. So a second writer makes six different openings for every story and the strongest is taken; no opening sentence begins with a date; the first three pictures show the thing itself in action, never a map, a year or a text; and the answer is kept until the last quarter. When no real photo of the first moment exists, that moment is painted on this PC.
 - **The first three seconds:** the first sentence has 5 to 9 words and starts in the strangest moment; painted cartoons cut to a second picture frame within 1.3 seconds.
 - Every new video of your channel ends with the outro, after a short silence for the last sentence of the story.
 - Intro and outro have 4 designs each, in the colours of the film. They are ordinary lines on the script page: change the words or delete the line there. Videos made before this keep their old beginning and end. Switch: **My channel** > What is made, and when.
@@ -112,7 +119,8 @@ Not happy? In **Script and scenes** press **New look** (whole video) or **Other 
 Older videos get them when they are rebuilt.
 
 ## Thumbnails
-Every video gets three thumbnails in three of ten designs, with its own words and with real photos looked up only for them (the person, place or event itself). Each photo gets a mark for how well it shows the topic without a word; pictures that are only a comparison are not used. Videos about the body use the 3D organs. The app looks at them and marks the best; click another one on the page of the video or on **My channel**, type your own words, or press **3 new designs**. The chosen one goes online with the video.
+One of the three thumbnails is painted on this PC (when the free painter of the cartoons is installed): the most dangerous or impossible moment of the story, which no photo shows, with two or three huge words. The other two use real photos. Switch: **My channel** > Where ideas come from.
+Every video gets three thumbnails in three of eleven designs, with its own words and with real photos looked up only for them (the person, place or event itself). Each photo gets a mark for how well it shows the topic without a word; pictures that are only a comparison are not used. Videos about the body use the 3D organs. The app looks at them and marks the best; click another one on the page of the video or on **My channel**, type your own words, or press **3 new designs**. The chosen one goes online with the video.
 YouTube takes thumbnails from this app only after the phone number of the channel is verified (youtube.com/verify, free). Thumbnails refused before that are sent again by themselves twice a day for two weeks.
 Older videos get theirs with **Draw 3 thumbnails**, or by themselves just before they are uploaded.
 

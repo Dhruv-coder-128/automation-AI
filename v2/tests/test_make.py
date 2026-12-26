@@ -201,6 +201,38 @@ class Whole(unittest.TestCase):
         self.assertIn('permission', str(publish._explain(400, json.dumps({'error': {'message': 'x', 'type': 'OAuthException', 'code': 200}}).encode())))
 
 
+class Pull(unittest.TestCase):
+    """what people watch, the first three sentences, and the first pictures."""
+    def test_topics_that_pull(self):
+        from unittest import mock
+        from vstudio import market, trending
+        rows = [{'vid': f'v{i}', 'title': f'Title {i}', 'channel': 'c', 'views': 10 ** 6 * (i + 1), 'subs': 1000, 'days': 5, 'seconds': 60, 'times': 1000.0} for i in range(6)]; words = ['Pipelines in Alaska', 'Helicopter seats', 'Damascus steel', 'Printed banknotes', 'Quicksand rescue', 'Watch springs']
+        reply = {'picks': [{'n': i, 'format': 'how', 'idea': words[i], 'subject': words[i], 'twin': words[i][::-1], 'twin_subject': '', 'why': 'w', 'pull': 9} for i in range(6)] + [{'n': 77, 'format': 'how', 'idea': 'no such row'}]}
+        with mock.patch.object(market.llm, 'complete_json', lambda ask, check, **k: check(reply)):
+            got = market.choose(rows)
+        self.assertEqual((len(got), got[0]['idea']), (6, words[0])); self.assertEqual(market.seconds('PT2M50S'), 170); self.assertTrue(market.JUNK.search('Rangbaaz | Official Trailer'))
+        import datetime
+        with mock.patch.object(market, 'read_json', lambda f, d=None: {'items': [{**g, 'wide': False, 'seen': datetime.date.today().isoformat()} for g in got]}), mock.patch.object(trending, '_used', lambda: [words[5]]), mock.patch.object(trending, 'subjects', lambda: {}):
+            L = market.items(False); self.assertEqual((L[0]['idea'], L[0]['twin'] != ''), ('', True)); self.assertIn('Title 1', market.brief({'idea': words[1]}, 'how')); self.assertNotIn('THIS TOPIC', market.brief({'idea': 'another'}, 'how'))
+
+    def test_the_first_sentences(self):
+        from unittest import mock
+        from vstudio import story
+        self.assertTrue(story.dated('Yeh 26 September 1983 ki raat thi.')); self.assertFalse(story.dated('Paanch missiles aa rahi thi, par usne 1983 mein report nahi ki.'))
+        parts = [{'part': 'hook', 'text': 'Pehla vaakya yahan hai. Doosra vaakya yahan hai.'}, {'part': 'setup', 'text': '1959 mein ek gaon tha. Wahan ek aadmi rehta tha.'}, {'part': 'rise', 'text': 'Phir kuch hua. Aur sab badal gaya.'}]; req = {'idea': 'x', 'language': 'hinglish', 'length': 60}; new = {'openings': [{'one': 'Haath se khoon beh raha tha', 'two': 'Phir bhi hathoda nahi ruka.', 'three': 'Saamne pura pahaad khada tha.', 'see': 'hands on a hammer', 'stay': 9}], 'best': 1}; meta = {}
+        with mock.patch.object(story.llm, 'complete_json', lambda ask, check, **k: check(new)):
+            out = story.openings(parts, meta, req, 'history')
+        self.assertEqual((out[0]['text'], out[1]['text'], meta['see']), ('Haath se khoon beh raha tha. Phir bhi hathoda nahi ruka.', 'Saamne pura pahaad khada tha. Wahan ek aadmi rehta tha.', 'hands on a hammer')); self.assertEqual(out[2], parts[2])
+        with mock.patch.object(story.llm, 'complete_json', side_effect=story.llm.LLMError('silent')):
+            self.assertEqual(story.openings(parts, {}, req, 'history'), parts)
+
+    def test_no_map_in_the_first_seconds(self):
+        from vstudio import story
+        rows = [(i, f'This is line number {i} of it.', None) for i in range(1, 7)]; raw = {'shots': [{'n': i, 'scene': {'type': 'year', 'year': '1959'} if i == 2 else {'type': 'photo'}, 'media_query': f'Thing {i}'} for i in range(1, 7)]}
+        with self.assertRaisesRegex(ValueError, 'first three lines'):
+            story.read_scenes(raw, rows, 6, 'en', 'history', False)
+
+
 def toon_native():
     from vstudio import story
     return story.native('hinglish')

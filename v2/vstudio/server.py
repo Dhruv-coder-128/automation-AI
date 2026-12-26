@@ -1,7 +1,7 @@
 """Local web server (127.0.0.1 only). Run: python -m vstudio.server"""
 import json, mimetypes, os, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import agy, backup, limits, chirp, home_voice, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox, front, paint
+from . import agy, backup, limits, chirp, home_voice, market, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox, front, paint
 from .util import read_json, write_json
 
 IDEAS, PARTS = threading.Lock(), threading.Lock()
@@ -211,6 +211,8 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/ideas':
                 q = urllib.parse.parse_qs(self.path.partition('?')[2])
                 k = (q.get('format') or ['body'])[0]; return self.send(200, presets.ideas(k[3:]) if k.startswith('my:') else trending.ideas(k))
+            if path == '/api/market':
+                return self.send(200, market.card('long=1' in self.path))
             if path == '/api/series':
                 return self.send(200, series.listing())
             if path == '/api/presets':                                      # everything the page "My styles" works with
@@ -471,6 +473,10 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, trending.ideas(fmt, more=True))
                 with IDEAS:                                       # two open pages must not ask twice
                     return self.send(200, {'new': trending.fill(fmt) if trending.ideas(fmt)['low'] else 0})
+            if path == '/api/market':                                    # look again at what people watch, or one video by its link
+                if d.get('link') or d.get('note'):
+                    item = market.add(d.get('link'), d.get('note')); return self.send(200, {**market.card(bool(d.get('long'))), 'added': item['vid']})
+                market.refresh(bool(d.get('long')), force=True); return self.send(200, market.card(bool(d.get('long'))))
             if path == '/api/trending/refresh':
                 return self.send(200, {'job': jobs.add('trending', ['trending', '--refresh'])})
             if path == '/api/delete':

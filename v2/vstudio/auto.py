@@ -6,7 +6,7 @@ from . import backup, config, director, formats, hits, insta, jobs, learn, paths
 from .util import log, read_json, write_json
 
 SETTINGS, DAYS = paths.DATA / 'auto.json', paths.DATA / 'auto_days.json'
-DEFAULT = {'ahead': True, 'opts': {}, 'mode': 'off', 'count': 3, 'language': 'hinglish', 'length': 45, 'long': 1, 'long_length': 480, 'formats': [], 'start': '08:00', 'times': ['12:30', '17:30', '20:30'], 'youtube': True, 'instagram': True, 'privacy': 'public', 'keep': 0, 'open': True, 'logo': True, 'ask': True, 'ends': True, 'clips': False, 'cuts': 1, 'learn': True, 'comments': True, 'sequels': True, 'subtitles': True, 'titles': True, 'ig_follow': True, 'narrator': 'google'}
+DEFAULT = {'ahead': True, 'opts': {}, 'mode': 'off', 'count': 3, 'language': 'hinglish', 'length': 45, 'long': 1, 'long_length': 480, 'formats': [], 'start': '08:00', 'times': ['12:30', '17:30', '20:30'], 'youtube': True, 'instagram': True, 'privacy': 'public', 'keep': 0, 'open': True, 'logo': True, 'ask': True, 'ends': True, 'clips': False, 'cuts': 1, 'learn': True, 'comments': True, 'sequels': True, 'subtitles': True, 'titles': True, 'market': True, 'art_cover': True, 'ig_follow': True, 'narrator': 'google'}
 GAP = 30 * 60                                                 # full auto never posts two videos closer together than this
 _lock = threading.RLock()
 page_seen = 0.0                                               # last time an open page asked for something
@@ -56,7 +56,7 @@ def save(d):
             s['times'] = t[:8]
         elif s['count'] != old['count']:
             s['times'] = times_for(s['count'])
-        for k in ('youtube', 'instagram', 'open', 'logo', 'ask', 'ends', 'clips', 'learn', 'comments', 'sequels', 'subtitles', 'titles', 'ig_follow', 'ahead'):
+        for k in ('youtube', 'instagram', 'open', 'logo', 'ask', 'ends', 'clips', 'learn', 'comments', 'sequels', 'subtitles', 'titles', 'market', 'art_cover', 'ig_follow', 'ahead'):
             if isinstance(d.get(k), bool):
                 s[k] = d[k]
         if isinstance(d.get('opts'), dict):

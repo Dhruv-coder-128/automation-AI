@@ -124,6 +124,11 @@ def measured():
     x = learn.ideas(); return x + '\n' if x else ''
 
 
+def market():
+    from . import market as m
+    return m.signals()
+
+
 def _fmt_table():
     return '\n'.join(f'- {k}: {v["label"]} ({v["blurb"]}); topics: {v["topics"]}; example: "{random.choice(v["ideas"])}"' for k, v in formats.FORMATS.items())
 
@@ -138,12 +143,14 @@ Google Trends US: {g("google_us")}
 Wikipedia most read (EN): {", ".join(sig.get("wikipedia_en", [])[:25])}
 Wikipedia most read (HI): {", ".join(sig.get("wikipedia_hi", [])[:20])}
 
-{learned()}{measured()}
+{learned()}{measured()}{market()}
 AVAILABLE FORMATS (each is a proven viral shape):
 {_fmt_table()}
 
 Propose {n} DIFFERENT video ideas for today. Rules:
 - {f"Use ONLY these formats, evenly: {', '.join(only)}." if only else f"Use at least 5 different formats."} Each idea is specific and curiosity-driven (a viewer must want to know the answer), not a vague topic.
+- Before you write one down, ask: would a bored man on a bus, who knows nothing about it, stop for this? He stops for things he has touched, eaten, feared or wondered about (a car sinking with its doors shut, a pipe that never freezes, a coffee on an empty stomach), for danger, for a fact that must be wrong, for a person in an impossible situation. He does not stop for company results, reports, statistics, anniversaries, technical terms or a name he does not know. Drop everything he would swipe away, however important it is.
+- Something must be SEEN happening in it, and there must be one answer nobody guesses.
 - Prefer an EVERGREEN EXPLAINER angle on something in the signals (a place, event, product, disease, structure, person from history, science topic) so the video still works next month. If a signal is a film, sport score, celebrity gossip, election, crime or tragedy, skip it or take the science/history/geography angle behind it.
 - Never target a living private person, never spread unverified claims, no medical cures, no advice on treatment, law or investing, no hate or sensitive political content.
 - At most 3 of the ideas may be pure evergreen (not tied to a signal).
@@ -198,6 +205,12 @@ def fill(fmt=None):
 
 def refresh(n=9, only=()):
     """today's ideas. With `only` these kinds: a second helping for auto mode, added to today's list."""
+    from . import market as m
+    if m.wanted() and llm.provider_name() != 'offline':
+        try:
+            m.refresh()
+        except Exception as e:                                                    # yesterday's list is good enough
+            log(f'popular videos not read ({str(e)[:90]})', 'trending', 'warn')
     sig = signals()
     got = sum(len(v) for v in sig.values())
     log(f'{got} live trend signals collected', 'trending')
@@ -241,7 +254,7 @@ def take(count, used=None, only=()):
     from . import viewers
     used = [*(used or []), *_used()]; only = tuple(only); asked = fresh([{**i, 'style': formats.FORMATS[i['format']]['style']} for i in viewers.ideas() if not only or i['format'] in only], used)[:1]      # one wish of a viewer a day
     pick = lambda d: fresh(sorted((i for i in (d or {}).get('ideas', []) if (i['format'] in only if only else i['format'] in formats.TRUE)), key=lambda i: i.get('why') == 'evergreen'), used)
-    pool = pick(load(auto_refresh=True))
+    pool = pick(load(auto_refresh=True)); from . import market as m; asked += fresh(m.take(only, max(1, count - 1)), [*used, *(i['idea'] for i in asked)])      # then what people watch now
     if len(pool) < count and llm.provider_name() != 'offline':
         pool = pick(refresh(count * 2 + 4, only or formats.TRUE))
     if len(pool) < count:                                                          # the AI is not reachable: the idea bank, but never a repeat

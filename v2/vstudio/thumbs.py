@@ -24,6 +24,46 @@ def same(a, b):
     return a == b or abs(len(a) - len(b)) <= 2 and (a.startswith(b) or b.startswith(a))
 
 
+ART = (('Dramatic illustrated movie poster art, highly detailed digital painting', 'Strong rim light, deep shadows, rich saturated colours, crisp focus on the subject, dark simple background.'),
+       ('Premium 3D rendered illustration, cinematic', 'Glossy detailed materials, strong coloured key light and a contrasting rim light, volumetric haze, dark background, very sharp subject.'),
+       ('Bold graphic novel cover art, painted', 'Heavy ink shadows, two strong colours against black, dynamic low angle, motion and debris in the air.'))
+
+
+def painted(p, sb, wide, again=False):
+    """the one moment of the story that no photo shows, painted on this PC for the cover alone. None when there is no painter, no idea for it, or the switch is off."""
+    from . import auto, paint
+    q = (sb.get('thumb') or {}).get('scene'); f = p / 'media' / 'cover_art.jpg'; note = p / 'media' / 'cover_art.json'; old = read_json(note, {})
+    if not q or sb.get('toon') or llm.provider_name() == 'offline' or not paint.usable() or not auto.settings()['art_cover']:
+        return None
+    key = sha(q, wide)
+    if f.exists() and old.get('key') == key and not again:
+        return f
+    n = int(old.get('n', -1)) + 1; a, z = ART[(int(sha(p.name)[:4], 16) + n) % len(ART)]
+    try:
+        f.parent.mkdir(exist_ok=True); log('painting the cover', 'thumbs')
+        paint.picture(f'{a}. {q} {z} {"Subject on the right side, empty dark space on the left." if wide else "Subject large in the upper two thirds, the lower third dark and empty."} No text, no letters, no logo, no watermark.', f, paint.SIZE[wide], seed=int(sha(key, n)[:6], 16) % 10 ** 6); write_json(note, {'key': key, 'n': n}); return f
+    except (OSError, RuntimeError) as e:
+        log(f'no painted cover ({str(e)[:80]})', 'thumbs', 'warn'); return None
+    finally:
+        paint.stop()
+
+
+def opener(p, sb, have):
+    """the first shot decides whether a stranger stays. No real photo of it anywhere: that moment is painted, instead of words on a plain ground."""
+    from . import auto, paint
+    s = sb['shots'][0]; q = sb.get('see') or (sb.get('thumb') or {}).get('scene'); wide = bool(sb.get('wide'))
+    if s['id'] in have or not q or s['scene']['type'] != 'photo' or sb.get('own') or sb.get('toon') or llm.provider_name() == 'offline' or not paint.usable() or not auto.settings()['art_cover']:
+        return have
+    try:
+        a, z = ART[int(sha(p.name)[:4], 16) % len(ART)]; f = p / 'media' / f'{s["id"]}.jpg'; log('no real photo of the first moment: painting it', 'assets')
+        paint.picture(f'{a}. Close view: {q}. This is what is happening: {(sb.get("thumb") or {}).get("scene") or q} {z} Correct anatomy, correct number of things. No text, no letters, no logo, no watermark.', f, paint.SIZE[wide], seed=int(sha(p.name, q)[:6], 16) % 10 ** 6)
+        return {**have, s['id']: {'file': f'media/{s["id"]}.jpg', 'query': s.get('media_query', ''), 'kind': 'painted', 'source': 'painted', 'focus': [.5, .45]}}
+    except (OSError, RuntimeError) as e:
+        log(f'the first moment was not painted ({str(e)[:80]})', 'assets', 'warn'); return have
+    finally:
+        paint.stop()
+
+
 def pictures(p, sb, tl, wide, out):
     """up to four pictures of this film without any writing on them, the strongest first."""
     man = read_json(p / 'media' / 'manifest.json', {}); shots = sb['shots']; n = len(shots); rows = []; seen = set()
@@ -175,6 +215,9 @@ def design(kind, w, h, pics, words, number, hot, seed):
     elif kind == 'question':
         q = f'<div class="a" style="font:400 {(h * 1.12 if wide else w * 1.0):.0f}px/1 \'Archivo Black\';color:{hot};left:{(w * (.6 if L else .06)) if wide else w * .24:.0f}px;top:{-h * .06 if wide else h * .03:.0f}px;opacity:.94;text-shadow:0 0 {80 * u}px rgba(0,0,0,.7)">?</div>'
         body = hero(a, '!grayscale(.35) contrast(1.15) brightness(.55);') + q + side(50) + fit(col, text('#fff', f'color:{hot}', shadow), 200, 'center' if wide else 'flex-start')
+    elif kind == 'bold':                                                            # the whole picture and two or three huge words
+        big_ = lambda c, m: text(c, m, line('#050507') + shadow + 'line-height:.94;' + ('' if wide else 'text-align:center;'))
+        body = pic({**a, 'focus': [.5, .5]}, full, '!contrast(1.1) saturate(1.18) brightness(1.05);') + (f'<div class="a" style="inset:0;background:linear-gradient(90deg,rgba(4,4,8,.82) 0%,rgba(4,4,8,.5) 38%,rgba(4,4,8,0) 62%)"></div>' if wide else '<div class="a" style="inset:0;background:linear-gradient(180deg,rgba(4,4,8,0) 46%,rgba(4,4,8,.62) 66%,rgba(4,4,8,.94) 100%)"></div>') + (fit((w * .04, h * .1, w * .5, h * .8), big_('#fff', f'color:{hot}'), 260, 'center') if wide else fit((w * .05, h * .575, w * .9, h * .285), big_('#fff', f'color:{hot}'), 300, 'center'))
     else:                                                                           # face: the picture does the work
         body = hero(a) + side(44) + bar * wide + fit(col, text('#fff', f'color:{hot}' if R.random() < .5 else f'background:{hot};color:{ink};padding:.02em .14em;margin:.05em 0;text-shadow:none', shadow), 200, 'center' if wide else 'flex-start')
     return f'<style>{CSS}body{{width:{w}px;height:{h}px;background:#0b0b0d}}</style>{body}{FIT}'
@@ -250,9 +293,13 @@ def make(p: Path, own=None, again=False, judge=True):
         kinds = [k for k in looks.AXES['thumb'] if (NEED.get(k) != 'number' or num) and (NEED.get(k) != 'two' or len(pics) > 1) and not (sb.get('toon') and k in ('circle', 'question', 'strip') and any(q['photo'] for q in pics))]; used = [i['design'] for i in old.get('items', [])] if again else []
         first = art.get('thumb') if art.get('thumb') in kinds and not again else None; rest = [k for k in kinds if k != first]; rng.shuffle(rest); rest.sort(key=lambda k: k in used); picks = ([first] if first else []) + rest; picks = picks[:3]
         L = looks.looks().get(sb.get('look')) or {}; pal = [_vivid(c) for c in [(L.get('th') or {}).get('c') or '#ffc72c', *(L.get('pal') or []), '#ffd21f', '#ff3b30', '#19e3a1'] if re.fullmatch('#[0-9a-fA-F]{6}', c)]; hot = list(dict.fromkeys(pal))
-        pages, items = [], []
+        pages, items = [], []; art_ = painted(p, sb, wide, again)
+        if art_:                                                                     # the painted moment is one of the three, the photos are the others
+            picks = ['bold', *[k for k in picks if k != 'bold'][:2]]; pics = [{'file': art_, 'focus': [.5, .45], 'photo': True, 'type': 'painted', 'id': 'art'}, *pics]
         for i, k in enumerate(picks):
             order = pics[i % len(pics):] + pics[:i % len(pics)]
+            if art_ and i:                                                           # only the first cover uses the painting
+                order = [q for q in order if q['type'] != 'painted'] or order
             if k in ('question', 'circle') or k == 'poster' and wide:                          # no sign across a face, no face cut by a ring or a low wide frame
                 order.sort(key=lambda q: q['type'] == 'portrait'); k = {'question': 'face', 'poster': 'frame'}.get(k, k) if order[0]['type'] == 'portrait' else k
             name = f'thumbs/{sha(key, k, i, rng.random())[:8]}.jpg'; pages.append({'html': design(k, w, h, order, W[i], num, hot[i % len(hot)], rng.randrange(10 ** 6)) + sticker(p, sb, w, h), 'w': w, 'h': h, 'out': str((p / name).resolve())}); items.append({'file': name, 'design': k, 'words': W[i]})
@@ -271,7 +318,7 @@ def choose(p, sb, items):
     sheet = p / 'thumbs' / 'sheet.tmp.jpg'
     try:
         media.contact_sheet([p / i['file'] for i in items], sheet)
-        ask = f'Three thumbnails for the video "{sb.get("yt_title")}" (it begins: "{" ".join(s["line"] for s in sb["shots"][:2])}"). On a phone they are as large as a stamp. Which one gets the most taps from strangers and is still true? Look for: one clear subject, words readable at a glance and not covering the face or subject, strong contrast, curiosity. Return ONLY JSON {{"best": 1, "why": "at most 10 words"}}.'
+        ask = f'Three thumbnails for the video "{sb.get("yt_title")}" (it begins: "{" ".join(s["line"] for s in sb["shots"][:2])}"). On a phone they are as large as a stamp. Which one gets the most taps from strangers and is still true? A picture that shows the wrong thing (a baseball where the video is about cricket, a wrong flag, a broken hand) never wins. Look for: something is happening or clearly wrong in the picture (a building, a skyline or a calm landscape loses), one clear subject, words readable at a glance and not covering the face or subject, strong contrast, curiosity. Return ONLY JSON {{"best": 1, "why": "at most 10 words"}}.'
         return min(2, max(0, int(llm.complete_json(ask, lambda d: {'best': int(d['best'])}, images=[sheet], fast=True, stage='thumbs', repairs=1)['best']) - 1))
     except Exception as e:
         log(f'thumbnails not compared ({str(e)[:80]}); using the first', 'thumbs', 'warn'); return 0

@@ -407,7 +407,7 @@ def one_alphabet(sc, line):
 def redraw(sb, ids, why='There is no real photo for these sentences, so each one needs a drawn scene that shows exactly what the sentence says.'):
     """shots whose photo does not exist anywhere, or that would repeat an animation -> {id: another scene}. One small request for all of them, so a film without photos does not turn into a slide show of titles."""
     fmt, shots = sb['format'], sb['shots']; at = {s['id']: i for i, s in enumerate(shots)}; ids = [i for i in ids if i in at]; cat = catalogue(); free = looks.room(sb, set(ids)); kinds = [k for k in library(fmt, bool(sb.get('own'))) if k not in NEEDS_MEDIA and k in cat and free.get(k)]
-    used = lambda i: shots[i]['scene']['type'] if 0 <= i < len(shots) and shots[i]['id'] not in ids else ''
+    used = lambda i: shots[i]['scene']['type'] if 0 <= i < len(shots) and shots[i]['id'] not in ids else ''; early = lambda i: at[i] < 3 and len(shots) > 5 and not sb.get('own')
     rows = '\n'.join(f'{i}: "{shots[at[i]]["line"]}"' + (f' (the neighbours are already: {", ".join(x for x in (used(at[i] - 1), used(at[i] + 1)) if x)})' if used(at[i] - 1) or used(at[i] + 1) else '') for i in ids)
     ask = f'''Short video "{sb.get('title')}" ({LANGS[sb['language']][0]}). {why}
 {rows}
@@ -415,7 +415,7 @@ def redraw(sb, ids, why='There is no real photo for these sentences, so each one
 SCENES (pick one per sentence, fill its params):
 {chr(10).join(card(k, cat, free[k]) for k in kinds)}
 
-Rules: never the type of a neighbour, and use many different types. On-screen text in the language and letters of the sentences, 1 to 4 words. Only numbers, dates and places that are in the sentence or are certainly true; never invent data.
+Rules: never the type of a neighbour, and use many different types.{f' {", ".join(i for i in ids if early(i))} are in the first eight seconds: something happens there, never {", ".join(sorted(slow(fmt) & set(kinds)))}.' if any(map(early, ids)) else ''} On-screen text in the language and letters of the sentences, 1 to 4 words. Only numbers, dates and places that are in the sentence or are certainly true; never invent data.
 Return JSON {{"scenes": {{"{ids[0]}": {{"type": "...", "...": "params"}}}}}}'''
 
     def check(r):
@@ -425,7 +425,7 @@ Return JSON {{"scenes": {{"{ids[0]}": {{"type": "...", "...": "params"}}}}}}'''
             if not isinstance(raw, dict):
                 continue
             sc, bad = clean_scene(raw.get('scene') if isinstance(raw.get('scene'), dict) else raw, fmt, '', bool(sb.get('own')))
-            if not bad and not one_alphabet(sc, shots[at[i]]['line']) and sc['type'] not in NEEDS_MEDIA and sc['type'] not in (used(at[i] - 1), used(at[i] + 1)) and left.get(sc['type']):
+            if not bad and not (early(i) and sc['type'] in slow(fmt)) and not one_alphabet(sc, shots[at[i]]['line']) and sc['type'] not in NEEDS_MEDIA and sc['type'] not in (used(at[i] - 1), used(at[i] + 1)) and left.get(sc['type']):
                 if sc['type'] not in looks.WORLDS:
                     left[sc['type']] -= 1
                 elif sc['what'] in left[sc['type']]:
@@ -618,8 +618,8 @@ def target(req, fmt):
 # ---------------------------------------------------------------- 1. the story
 def extra(req, fmt):
     """what this one video has to know besides its topic: its place in a series, and what the viewers of the channel did so far."""
-    from . import learn, presets, series
-    return ''.join(x + '\n' for x in (series.brief(req), presets.brief(req), '' if fmt == 'cartoon' else learn.brief(fmt)) if x)
+    from . import learn, market, presets, series
+    return ''.join(x + '\n' for x in (series.brief(req), presets.brief(req), market.brief(req, fmt), '' if fmt == 'cartoon' else learn.brief(fmt)) if x)
 
 
 def native(lang):
@@ -632,7 +632,7 @@ def shown(lang):
 
 
 DECENT = 'No swear words, slurs or insults anywhere, not even as a quote or in another language ("he cursed his teacher" is enough); nothing graphic about wounds, sex or drugs. Advertisers must be happy to stand next to this video.'
-THUMB = '"thumb": {"words": ["three different texts for the cover, 2 to 4 words each, in the narration language and letters: a true, concrete shock or open question that makes a stranger tap, never the title again; at least one of them names the main person, thing or place, so that everybody sees at once what the video is about"], "number": "the one most astonishing number of the story with its unit, at most 9 characters, or empty", "pictures": ["three exact titles of English Wikipedia articles whose photos tell a stranger at one glance what this video is about, the most striking first: the person, place, ship, animal, building or event itself, or its visible result (1906 San Francisco earthquake, Collapsed building, Seismometer); never something the topic is only compared with, never a district or a document"]}'
+THUMB = '"thumb": {"words": ["three different texts for the cover, 2 to 4 words each, in the narration language and letters: a true, concrete shock or open question that makes a stranger tap, never the title again; at least one of them names the main person, thing or place, so that everybody sees at once what the video is about"], "scene": "for the painter of the cover, in English, 20 to 40 words: the one most dangerous, strange or impossible moment of this true story as a single picture. One big subject in front, seen close, something visibly wrong or about to happen, strong light against dark, two strong colours. Real people only from behind or as a silhouette. No text, no blood, nothing the video does not tell", "number": "the one most astonishing number of the story with its unit, at most 9 characters, or empty", "pictures": ["three exact titles of English Wikipedia articles whose photos tell a stranger at one glance what this video is about, the most striking first: the person, place, ship, animal, building or event itself, or its visible result (1906 San Francisco earthquake, Collapsed building, Seismometer); never something the topic is only compared with, never a calm building from outside, a skyline, a stadium, an office, a district or a document unless it is being destroyed"]}'
 
 
 POLITE = {'hinglish': 'Speak to the listener with respect, always "aap": aap, aapka, aapki, aapke, aapko, aapne, with the polite verb (dekhiye, sochiye, aap jaante hain). NEVER tu, tera, tujhe, tum, tumhara, tumhe and never "socho", "dekho", "karo"; also nobody inside the story says them.',
@@ -695,9 +695,16 @@ def manners(req):
 HOOK = '''THE FIRST THREE SECONDS decide everything; most strangers leave there.
 - Sentence 1 has 5 to 9 words and is spoken in under three seconds. It drops the viewer into the one moment nobody can look away from: something concrete that should be impossible, is about to go wrong, or is shocking to hear somebody say. A picture, never a statement about the topic.
 - Sentence 2 (at most 10 words) makes it worse or stranger. It explains nothing and calms nobody. Neither begins with "he", "she" or "they" for somebody not named yet: say the name or who it is (a father, a pilot).
+- Sentence 3 is still that moment: somebody does something, or it gets worse. This is where this channel lost every sixth viewer, each time with a date, a village, a year or "this is the story of". Place and time come later, inside a sentence in which something happens.
 - The question these two open is answered only in the last quarter.
 - Work it out: think of five different openings, throw away every one that would fit another video too, that needs knowledge the viewer does not have, or that could be answered with "so what?". Take the one that a bored person with no interest in the topic would stop for. It must be true to the story.
 - Weak, because it is only normal life: "Son, give me one rupee today." Strong, because it contradicts itself: "My father is rich. Every morning he begs me for one rupee." Never use this example.'''
+
+
+HOLD = '''KEEP THEM TO THE LAST WORD
+- One secret carries the whole video: something the viewer can nearly guess, but not quite. Let him feel early that something does not fit, and never hint at the answer before the last quarter.
+- Every 12 to 15 seconds one clue brings the answer closer and opens the next small question before the last one closes. After about a third the obvious answer turns out to be wrong.
+- Be fair: the answer is concrete, true, bigger than what he guessed, and explains the first sentence. He must leave satisfied, never cheated. Never promise what the story does not hold.'''
 
 
 def room(secs):
@@ -728,9 +735,10 @@ HOW BIG THE STORY IS: {room(secs)}
 {COMPLETE}
 {('REFERENCE (from Wikipedia; trust it for names, dates and numbers; ignore it if it is about something else):' + chr(10) + ref) if ref else ''}
 {HOOK}
+{HOLD}
 THE PARTS (all eight, in this order; a listener must never notice them)
 1 hook: the two sentences described above. Its first three words already carry the shock. No greeting, no "did you know", no "imagine", no date first, no "in this video".
-2 setup: who, where, when. The listener can now see the place and the person (or the body, the country, the money).
+2 setup: who, where, when, told while something happens. It never begins with a date or a place. The listener can now see the place and the person (or the body, the country, the money).
 3 stakes: what they want or need, and what is lost if it fails. Why should I care?
 4 rise: what happens next, step by step. Each step happens BECAUSE of the one before: "so", "but", "which is why", "and then".
 5 turn: the thing nobody expected, at about two thirds.
@@ -750,7 +758,7 @@ Variation seed {random.randrange(10**6)}.
 
 {shown(req['language'])}
 Return ONLY JSON:
-{{"subject": "exact title of the English Wikipedia article this story is about", "hooks": ["three different hooks, best first", "...", "..."], "title": "short title", {TITLE}, "description": "2 sentences. The first one alone (at most 140 characters) already makes a stranger curious and holds the name people search for, because only this is seen before a tap on more; the second leaves the open question. Never repeat the title", {FOUND}, "music": "{'|'.join(MOODS)}", {THUMB},
+{{"subject": "exact title of the English Wikipedia article this story is about", "secret": "the answer the viewer waits for, one sentence; it is told only in climax or payoff", "hooks": ["three different hooks, best first", "...", "..."], "title": "short title", {TITLE}, "description": "2 sentences. The first one alone (at most 140 characters) already makes a stranger curious and holds the name people search for, because only this is seen before a tap on more; the second leaves the open question. Never repeat the title", {FOUND}, "music": "{'|'.join(MOODS)}", {THUMB},
 "story": [{{"part": "hook", "text": "..."}}, {{"part": "setup", "text": "..."}}, {{"part": "stakes", "text": "..."}}, {{"part": "rise", "text": "..."}}, {{"part": "turn", "text": "..."}}, {{"part": "climax", "text": "..."}}, {{"part": "after", "text": "..."}}, {{"part": "payoff", "text": "..."}}]}}'''
 
 
@@ -775,6 +783,57 @@ def count(parts):
     return sum(len(script.words(p['text'])) for p in parts)
 
 
+DATE = re.compile(r'\b(1[0-9]\d\d|20\d\d)\b|[१२][०-९]{3}|[૧૨][૦-૯]{3}|\b(january|february|march|april|june|july|august|september|october|november|december|janwari|farvari|agast|sitambar|aktubar|navambar|disambar)\b', re.I)
+
+
+def dated(line):
+    """does this sentence begin with a year or a month? "Yeh 26 September 1983 ki raat thi": nothing happens yet."""
+    return bool(DATE.search(' '.join(line.split()[:5])))
+
+
+def openings(parts, meta, req, fmt):
+    """the first three sentences once more, by somebody who thinks of nothing else: six different ones, judged as a stranger with his thumb on the screen. The story behind them stays."""
+    S = script.sentences(' '.join(p['text'] for p in parts[:3])); lang = LANGS[req['language']][0]; own = len(script.sentences(parts[0]['text']))
+    if len(S) < 4 or own < 3 and (len(parts) < 2 or len(script.sentences(parts[1]['text'])) < 3 - own):
+        return parts
+    from . import learn, market; tries = [0]
+    ask = f'''Half of all strangers swipe this channel's videos away within three seconds. Your only job is the opening. Narration language: {lang}.
+THE WHOLE STORY: {' '.join(p['text'] for p in parts)[:5000]}
+ITS OPENING NOW: 1) {S[0]} 2) {S[1]} 3) {S[2]}
+THEN COMES: {S[3]}
+{HOOK}
+{chr(10).join(x for x in (market.brief(req, fmt), learn.brief(fmt)) if x)}
+Write six openings that have nothing in common: (a) the worst moment, already happening, (b) a sentence that contradicts itself and is true, (c) something the viewer did or touched today that suddenly is not harmless, (d) a small wrong detail nobody can explain, (e) somebody decides something no sane person would, (f) your own idea.
+Each has three sentences: "one" 5 to 9 words, "two" at most 10 words and worse, "three" at most 14 words, still action, holding whatever of the old sentence 3 the listener needs for what comes next. No sentence begins with a date, a year or a place. Only facts of the story above. The answer is never given away. "THEN COMES" must follow naturally.
+Then be the stranger on the bus: for each opening say honestly how many of ten would still be there after three seconds ("stay"). If none reaches 8, write better ones first.
+"see": what the picture shows during sentence one, in English, 3 to 10 words: the thing itself, close, in the middle of it happening. Never a map, a date, a building from outside or a text.
+{manners(req)}
+Return ONLY JSON {{"openings": [{{"one": "...", "two": "...", "three": "...", "see": "...", "stay": 8}}], "best": 1}}'''
+
+    def check(d):
+        tries[0] += 1; L = d['openings']; best = L[max(0, min(len(L) - 1, int(d.get('best') or 1) - 1))]; bad = 'the best opening is still weak' if int(best.get('stay') or 0) < 8 else ''; best = max(L, key=lambda x: (int(x.get('stay') or 0), x is best)) if bad else best
+        T = [schema.clean(re.sub(r'\*\*|[\[\]#]', '', str(best.get(k) or '')), 200) for k in ('one', 'two', 'three')]; n = [len(script.words(t)) for t in T]; T = [t if t[-1:] in '.?!।…"”' else t + '.' for t in T]
+        if not (3 <= n[0] <= 11 and 2 <= n[1] <= 14 and 3 <= n[2] <= 20):
+            raise ValueError(f'the sentences have {n} words; they must have 5 to 9, at most 10 and at most 14')
+        if any(dated(t) for t in T):
+            raise ValueError('no sentence of the opening may begin with a date')
+        if len(re.findall(r'[\u0900-\u0aff]', ' '.join(T))) * 4 < len(re.findall(r'[\u0900-\u0aff]', ' '.join(S[:3]))):
+            raise ValueError('write the opening in the same letters as the story')
+        if bad and tries[0] < 2:
+            raise ValueError(bad + ': think again about what in this story would stop somebody who does not care')
+        return T, schema.clean(best.get('see'), 90)
+    try:
+        T, see = llm.complete_json(ask, check, fast='writer', stage='plan', repairs=2)
+    except Exception as e:                                                      # the story has an opening already
+        log(f'opening kept as it was ({str(e)[:90]})', 'plan', 'warn'); return parts
+    meta['see'] = see; out = [dict(p) for p in parts]; a = script.sentences(parts[0]['text'])
+    if own >= 3:
+        out[0]['text'] = ' '.join([*T, *a[3:]])
+    else:                                                                       # two sentences of hook, the third one opens the next part
+        out[0]['text'] = ' '.join(T[:max(1, own)]); out[1]['text'] = ' '.join([*T[max(1, own):], *script.sentences(parts[1]['text'])[3 - own:]])
+    log(f'opening: {T[0]}', 'plan', pct=10); return out
+
+
 def read_story(raw, lo, hi, strict=True):
     """the writer's reply -> clean parts, or ValueError with what is missing."""
     parts = []
@@ -793,6 +852,9 @@ def read_story(raw, lo, hi, strict=True):
         bad.append(f'the story has {n} words, it must have {lo} to {hi}')
     if parts and len(script.words(script.sentences(parts[0]['text'])[0])) > (13 if strict else 18):
         bad.append('the first sentence of the hook is too long: 5 to 9 words')
+    early = script.sentences(' '.join(p['text'] for p in parts[:2]))[:3]
+    if strict and (slow := next((x for x in early if dated(x)), None)):
+        bad.append(f'"{slow[:60]}" begins with a date: viewers leave there. Begin with what somebody does and put the time later')
     if bad:
         raise ValueError('; '.join(bad))
     return parts
@@ -812,7 +874,7 @@ NARRATION:
 1. A fact, date, age or number that is false or misleading: correct it. A famous, widely published estimate stays, called an estimate ("about", "an estimated"); never weaken a true number into "many" or "thousands". Something you have never heard of: replace it with something certain.
 2. A hole in the story: somebody or something appears without a word of introduction, a step does not follow from the one before, or the end leaves "and then what happened?" open. {COMPLETE}
 3. Chopped fragments, robotic, bookish or translated phrasing, a sentence a native speaker would not say.
-4. An opening that would not stop a bored stranger within three seconds (first sentence 5 to 9 words, a concrete moment, no general statement), or a last line that does not answer it.{(' Other openings the writer had: ' + ' | '.join(str(h)[:120] for h in meta['hooks'][:3]) + '. Use a better one if it is there.') if isinstance(meta.get('hooks'), list) else ''}{"""
+4. An opening that would not stop a bored stranger within three seconds (first sentence 5 to 9 words, a concrete moment, no general statement), a second or third sentence that begins with a date or a place, a last line that does not answer the opening, or the answer given away before the last quarter{(' (the answer: ' + str(raw_secret)[:200] + ')') if (raw_secret := meta.get('secret')) else ''}.{(' Other openings the writer had: ' + ' | '.join(str(h)[:120] for h in meta['hooks'][:3]) + '. Use a better one if it is there.') if isinstance(meta.get('hooks'), list) else ''}{"""
 5. A stretch of about sixty words without anything unexpected and without an open question: viewers leave exactly there. Put its most surprising true detail first, or cut it. Three sentences in a row that begin or are built the same way: change one.""" if req['length'] >= 90 else ''}{"""
 6. The same fact, scene or phrase told in two chapters, a chapter that opens by repeating the end of the one before, or an ending that sums up chapter by chapter.""" if req.get('wide') else ''}
 Return ONLY JSON {{"fixes": [{{"n": 3, "text": "the whole new text of that part, in the narration language"}}]}} or {{"fixes": []}} when nothing is wrong. The texts beside the video must say exactly the same as the narration after your fixes (same ages, dates, numbers, names).
@@ -941,8 +1003,8 @@ def tell_long(req, fmt, avoid=(), ref='', rows=()):
         text = llm.complete_json(chapter_prompt(req, fmt, plan, i, ref, round(each[i] * .97), round(each[i] * 1.1)), check, fast='writer', stage='plan', repairs=2); log(f'chapter {i + 1} of {n} written: {len(script.words(text))} words', 'plan', pct=6); return text
     with ThreadPoolExecutor(3) as ex:
         texts = list(ex.map(one, range(n)))
-    parts = polish([{'part': c['title'], 'text': t} for c, t in zip(C, texts)], plan, req, fmt, ref, lo, hi)
-    return {**{k: plan.get(k) for k in KEEP}, 'shape': name, 'subject': subject, 'sources': [a for a, x in zip([subject, *more], got) if x], 'titles': [c['title'] for c in C], 'ways': [c['way'] for c in C if c['way']]}, [p['text'] for p in parts]
+    parts = polish([{'part': c['title'], 'text': t} for c, t in zip(C, texts)], plan, req, fmt, ref, lo, hi); parts = openings(parts, plan, req, fmt)
+    return {**{k: plan.get(k) for k in KEEP}, 'see': plan.get('see') or '', 'shape': name, 'subject': subject, 'sources': [a for a, x in zip([subject, *more], got) if x], 'titles': [c['title'] for c in C], 'ways': [c['way'] for c in C if c['way']]}, [p['text'] for p in parts]
 
 
 def article(title, limit):
@@ -965,14 +1027,18 @@ def tell(req, fmt, avoid=(), ref='', rows=()):
     subject = schema.clean(raw.get('subject'), 90)
     if subject and (not ref or script.flat(subject) not in script.flat(ref[:200])):
         ref = facts(subject) or ref                      # check against the article the story is really about
-    parts = polish(parts, raw, req, fmt, ref, lo, hi)
-    return {**{k: raw.get(k) for k in KEEP}, 'shape': name, 'subject': subject, 'sources': [subject] if subject else []}, ' '.join(p['text'] for p in parts)
+    parts = openings(polish(parts, raw, req, fmt, ref, lo, hi), raw, req, fmt)
+    return {**{k: raw.get(k) for k in KEEP}, 'see': raw.get('see') or '', 'shape': name, 'subject': subject, 'sources': [subject] if subject else []}, ' '.join(p['text'] for p in parts)
 
 
 # ---------------------------------------------------------------- 2. the pictures
 def shares(kinds, n, groups, wide, real=.6):
     """how often one group of lines may use each scene type, so that the whole video never needs an animation twice."""
     return {k: max(1, -(-looks.quota(k, n, wide, real) // groups)) for k in kinds}
+
+
+SLOW = {'year', 'quote', 'document', 'title', 'words', 'news', 'chat', 'list', 'globe', 'map_zone', 'map_route', 'chart', 'bars', 'ratio', 'board', 'cause', 'body_graph'}      # to read or to understand: not for the first eight seconds
+slow = lambda fmt: SLOW - ({'map_zone', 'map_route', 'globe'} if fmt == 'map' else {'bars'} if fmt == 'versus' else set())
 
 
 def scene_prompt(rows, every, meta, lang, fmt, own, notes, mem=None, groups=1):
@@ -997,7 +1063,8 @@ SCENE LIBRARY: every shot picks ONE scene and fills its params (all optional unl
 RULES
 - First say in "about" what this line is about (2 to 6 words). The scene must show exactly that person, thing, place or number, not something else from the story. {PICTURES[fmt] if not own else 'Prefer real photos and portraits for real people and places, maps for places, organs for the body.'}
 - Never the same scene type twice in a row (organ, photo and portrait may, with a different subject). "at most" counts for your lines; go through the whole library and use at least {min(len(rows) * 2 // 3, 11)} different types: a viewer who has seen a kind of picture before looks away. {'The first shot is the most striking picture' + (', and NOT of the type ' + ' or '.join(opened) + ': the last videos began like that' if opened and not own else '') + '. ' if a == 1 else ''}{'The last shot is a strong picture too, not a text scene. ' if z == len(every) else ''}Scenes that are only text or paper (words, year, quote, document, news, chat, list) are at most one in four and never next to each other. {REAL[options.of(meta)['visuals']]}{' The last videos of this channel leaned on ' + ', '.join(mem['worn']) + '. This one must feel different: use ' + ', '.join(rare) + ' wherever the line really allows it.' if rare and not own else ''}
-- On-screen text (kicker, title, label, sub) in the language and the same letters as the narration lines above, 1 to 4 words, adding to the voice instead of repeating it. Numbers as digits. "value" only for a number spoken in that very line. Use a title or a value, never both; many shots need neither. Never invent data: "chart", "bars" and "ratio" only when the line itself speaks about a rise, a fall or shares, with numbers that are true. "news" and "chat" never carry the name of a real newspaper, channel or person.
+{f'''- Lines 1 to 3 are the first eight seconds, in which half of all strangers leave. Each shows the thing itself, close, while something happens to it: never {', '.join(sorted(slow(fmt) & set(kinds)))}, never a building from outside, a skyline or an empty landscape.{' Line 1 shows: ' + meta['see'] + '.' if meta.get('see') else ''}
+''' if a == 1 and not own else ''}- On-screen text (kicker, title, label, sub) in the language and the same letters as the narration lines above, 1 to 4 words, adding to the voice instead of repeating it. Numbers as digits. "value" only for a number spoken in that very line. Use a title or a value, never both; many shots need neither. Never invent data: "chart", "bars" and "ratio" only when the line itself speaks about a rise, a fall or shares, with numbers that are true. "news" and "chat" never carry the name of a real newspaper, channel or person.
 - "media_query": the exact title of the English Wikipedia article about the thing to show (Bahadur Shah Zafar / Red Fort / Siege of Delhi), required for {', '.join(sorted(NEEDS_MEDIA & set(kinds))) or 'none'}; otherwise "". Name the concrete thing of THIS story (RMS Titanic / SS Californian / Crow's nest), never a loose word (Horizon / Haze / Ocean). Different shots should ask for different articles where the story allows it.
 - "sfx": "" on most shots; boom, impact, riser, heartbeat or ding only on the hook, the turn and the ending. "transition": mostly "cut"; "zoom" at the turning points of the story.{sp_rule}{note_rule}
 
@@ -1040,6 +1107,8 @@ def read_scenes(raw, rows, total, lang, fmt, own, strict=True, opened=(), most=N
     twins = [i for i in range(1, len(types)) if types[i] == types[i - 1] and not (types[i] in ('organ', 'photo', 'portrait') and [out[i]['scene'].get('organ'), out[i]['media_query']] != [out[i - 1]['scene'].get('organ'), out[i - 1]['media_query']])]
     if rows[0][0] == 1 and not rows[0][2] and types[0] in opened and len(library(fmt, own)) - len(opened) > 2:
         bad.append(f'line 1: the last videos also began with a {types[0]} scene; open with another type')
+    if not own and rows[0][0] == 1 and total > 5 and (dull := [f'{r[0]} ({t})' for r, t in zip(rows[:3], types) if t in slow(fmt) and not r[2]]):
+        bad.append(f'line {", ".join(dull)}: the first three lines show the thing itself in action, nothing to read and no map')
     if len(twins) > 1:
         bad.append(f'same scene type back to back at lines {", ".join(str(rows[i][0]) for i in twins)}: vary the scenes')
     for t, k in Counter(types).items():
@@ -1117,6 +1186,8 @@ def write(req, avoid=(), ref=None, exclude=None):
         else:
             meta, text = tell(req, fmt, avoid, ref, rows); texts = script.lines(text, 5, 14)
     sb = dress(texts, meta, req, fmt, own, notes, looks.memory(fmt, rows)); sb['thumb'] = cover_words(sb.get('thumb'), texts)
+    if meta.get('see'):
+        sb['see'] = meta['see']
     return finish(sb, req, rows)
 
 
@@ -1151,7 +1222,7 @@ def cover_words(raw, texts):
     """the words for the thumbnails: at most four each, in the letters of the narration, the number only if the story really says it."""
     raw = raw if isinstance(raw, dict) else {}; W = raw.get('words') if isinstance(raw.get('words'), list) else [raw.get('words')]; line = ' '.join(texts[:3]); said = re.sub(r'[,\s]', '', ' '.join(texts))
     W = [short(respell(re.sub(r'["“”]', '', str(w)), texts), 30) for w in W if w]; W = [w for w in W if len(w.split()) <= 5 and not one_alphabet({'w': w}, line)]; num = schema.clean(raw.get('number'), 12)
-    digits = re.sub(r'[^\d.]', '', num).strip('.'); return {'words': W[:3], 'number': num if digits and digits in said else '', 'pictures': [q for q in (schema.clean(x, 90) for x in (raw.get('pictures') if isinstance(raw.get('pictures'), list) else [])) if q][:3], **({'fits': [str(x) for x in raw['fits']][:12]} if isinstance(raw.get('fits'), list) else {})}
+    digits = re.sub(r'[^\d.]', '', num).strip('.'); return {'words': W[:3], 'number': num if digits and digits in said else '', 'pictures': [q for q in (schema.clean(x, 90) for x in (raw.get('pictures') if isinstance(raw.get('pictures'), list) else [])) if q][:3], **({'scene': schema.clean(raw['scene'], 420)} if isinstance(raw.get('scene'), str) and len(raw['scene'].split()) > 5 else {}), **({'fits': [str(x) for x in raw['fits']][:12]} if isinstance(raw.get('fits'), list) else {})}
 
 
 # ---------------------------------------------------------------- the user's own script
