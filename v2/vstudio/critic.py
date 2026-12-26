@@ -8,18 +8,18 @@ from .util import log, run
 PER_SHEET = 8          # frames per sheet: fewer, denser sheets keep the AI quota low
 
 
-def labelled_sheet(frames, out: Path, cols=4):
+def labelled_sheet(frames, out: Path, cols=4, wide=False):
     """frames = [(path, label)]. Each cell 270x480 with safe-zone guide and shot id."""
-    inputs, chains = [], []
+    inputs, chains = [], []; W, H = (480, 270) if wide else (270, 480)
     font = "fontfile='C\\:/Windows/Fonts/arialbd.ttf':" if Path('C:/Windows/Fonts/arialbd.ttf').exists() else ''
     for i, (f, label) in enumerate(frames):
         inputs += ['-i', str(f)]
-        chains.append(f"[{i}]scale=270:480,drawbox=x=25:y=55:w=220:h=320:color=red@0.35:t=1,drawtext={font}text='{label}':fontsize=22:fontcolor=white:box=1:boxcolor=black@0.85:boxborderw=6:x=6:y=452[c{i}]")
+        chains.append(f"[{i}]scale={W}:{H},{'' if wide else 'drawbox=x=25:y=55:w=220:h=320:color=red@0.35:t=1,'}drawtext={font}text='{label}':fontsize=22:fontcolor=white:box=1:boxcolor=black@0.85:boxborderw=6:x=6:y={H - 28}[c{i}]")
     n = len(frames)
     if n == 1:
         fc = chains[0].replace('[c0]', '[o]')
     else:
-        layout = '|'.join(f'{(i % cols) * 276}_{(i // cols) * 486}' for i in range(n))
+        layout = '|'.join(f'{(i % cols) * (W + 6)}_{(i // cols) * (H + 6)}' for i in range(n))
         fc = ';'.join(chains) + ';' + ''.join(f'[c{i}]' for i in range(n)) + f'xstack=inputs={n}:layout={layout}:fill=white[o]'
     run(['ffmpeg', '-v', 'error', '-y', *inputs, '-filter_complex', fc, '-map', '[o]', '-frames:v', '1', '-q:v', '3', out])
     return out

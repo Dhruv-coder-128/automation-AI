@@ -162,6 +162,18 @@ The server listens on 127.0.0.1 only. `tailscale serve --http` forwards the priv
 
 A job of the kind `change`: copy the program to `data/workshop/<id>/app`, let `agy` work there with file tools only (no commands; every path outside is refused by Antigravity), then `gate`: syntax, a start on a free port, the locks of the server (`_door`), all tests; tests that already fail in the app as it is do not count. A failed gate goes back to the AI twice. `install` needs the user's click, an idle queue and unchanged originals, and keeps the replaced files in `before/`. `workshop.py`, `rescue.py` and `phone.py` cannot be changed this way. `rescue.py` uses only the standard library, so `undo_last_change.bat` also works when the program does not start.
 
+## Drawn 3D films (`world.py`, `engine/kit/film*.js`)
+- Formats `machine` and `tale` (`world.KINDS`), one scene type `film`. `sb['film']` = `{places, cast, models, ink, ready, score}`; every shot's scene says who stands where, camera stops with trigger words, model states and labels. `world.direct` writes both, `world.shot` and `world.bible` replace or refuse what does not exist.
+- `world.build_models`: the AI writes one `KIT.model(id, m => {...; return (states, t) => {...}})` per machine (`scene/model_<id>.js`, joined in `scene/film.js`); `check_code` first, then the engine. `world.make`: stills (`preview`), a viewer with marks (`watch`), repairs of scenes and machines, the best version is kept, below 5/10 the video fails.
+- Engine: `film_people.js` (people as flat cards), `film_sets.js` (tool box `m`, props, places, toon materials), `film.js` (time line `compile`, camera `aim`/`stop`/`look`, `paint` = colour pass + ink lines from depth, normals and ids + people). The camera avoids walls and people before the lens, widens its lens in small rooms, and `faults()` reports hidden or cut subjects to `VS.check`.
+- **A new place, prop, pose or face:** one entry in `PLACES`, `PROPS` (film_sets.js), `POSE` or `FACE` (film_people.js) and the same word in the lists at the top of `world.py`.
+
+## Google Drive (`drive.py`)
+- Scope `drive.file`, signed in with the YouTube OAuth client (`data/drive.json`, locked like accounts.json). `drive.tick` runs in the loop of auto mode: `send` (resumable, size and MD5 compared), `shrink` (asks Drive once more, then puts a 360p preview in place), `full` (fetches the film back). Whoever needs the real film asks `paths.film(p)`; `paths.final(p)` may be the preview.
+
+## Quality gate
+- `doctor.look` returns `weak` scenes and a score besides wrong ones; `repair` redraws them once; `check.json` keeps `score`. `pipeline.daily` drops videos under `WEAK`.
+
 ## Cartoons (`toon.py`, `engine/kit/toon.js`)
 - Format `cartoon`, one scene type `toon`. `toon.js` draws everything on the flat canvas: `ARTS` (5 styles), `PL` places, `TIME`, `ACT` poses, `MOOD` faces, `BEAST`, `THING`, `PROP`, `SET`, `FX`. The same words stand in `toon.py` (`PLACES`, `ACTS`, ...), where the writer reads them; `tests/test_make.py` compares both.
 - `toon.write` asks once for a Short (story, cast and pictures together), a long film in pieces. `film` is the cutter (camera never stays, first picture leaves room for the headline), `heal` fills a shot without anybody, `complete` handles typed lines, `again` is the button for another picture. `storyboard.toon = {art, cast, told}` goes to the page as `KIT.data.toon`.

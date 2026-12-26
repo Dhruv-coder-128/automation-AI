@@ -1,0 +1,273 @@
+"""Finished videos go to the user's own Google Drive, into the folder "AI videos". The studio may only see files it put there itself (scope drive.file).
+The upload is checked byte for byte (size and MD5) before anything on this PC gets smaller; then a small preview stays here under the old name,
+so every page still works, and the full film is fetched back by itself whenever something needs it (posting, a new cover, Shorts out of a film)."""
+import base64, hashlib, io, json, os, re, secrets, subprocess, threading, time, urllib.parse
+from pathlib import Path
+from . import jobs, paths, publish, vault
+from .util import log, read_json, write_json
+
+FILE = paths.DATA / 'drive.json'; NAME = 'drive.json'                       # the account and the switches; in a project: where its film is
+SCOPE = 'https://www.googleapis.com/auth/drive.file'; API = 'https://www.googleapis.com/drive/v3'; UP = 'https://www.googleapis.com/upload/drive/v3/files'
+KEEP = {'posted': 'until it is posted, at most two days', 'now': 'only until Drive has it', 'always': 'for ever'}
+DEFAULT = {'on': False, 'keep': 'posted', 'folder': 'AI videos', 'old': False}
+_lock, _tok, _pending = threading.RLock(), {}, {}; _busy = {'project': '', 'pct': 0}
+
+
+def settings():
+    return {**DEFAULT, **{k: v for k, v in read_json(FILE, {}).items() if k in DEFAULT}}
+
+
+def save(d):
+    with _lock:
+        s = read_json(FILE, {})
+        for k in ('on', 'old'):
+            if isinstance(d.get(k), bool):
+                s[k] = d[k]
+        if d.get('keep') in KEEP:
+            s['keep'] = d['keep']
+        if isinstance(d.get('folder'), str) and (n := re.sub(r'[\\/:*?"<>|\x00-\x1f]', ' ', d['folder']).strip()[:60]) and n != settings()['folder']:
+            s['folder'] = n; s.pop('folder_id', None)
+        write_json(FILE, s)
+    return settings()
+
+
+def connected():
+    d = read_json(FILE, {}); return bool(d.get('_')) and not d.get('problem')
+
+
+# ---------------------------------------------------------------- the account
+def begin(port):
+    """the address of Google's own page. It uses the Google project the user already made for YouTube; nothing new has to be created."""
+    yt = vault.secret('youtube')
+    if not yt.get('client'):
+        raise ValueError('connect YouTube on My channel first: Drive uses the same Google project')
+    state = 'gd-' + secrets.token_urlsafe(24); check = secrets.token_urlsafe(48); back = f'http://127.0.0.1:{port}'; _pending.clear(); _pending[state] = {'check': check, 'back': back, 'at': time.time()}
+    return publish.NET['g_auth'] + '?' + urllib.parse.urlencode({'client_id': yt['client'], 'redirect_uri': back, 'response_type': 'code', 'scope': SCOPE, 'access_type': 'offline', 'prompt': 'consent', 'state': state,
+                                                                 'code_challenge': base64.urlsafe_b64encode(hashlib.sha256(check.encode()).digest()).rstrip(b'=').decode(), 'code_challenge_method': 'S256'})
+
+
+def finish(q):
+    s = _pending.pop(q.get('state', ''), None)
+    if not s or time.time() - s['at'] > 1800:
+        raise ValueError('this sign-in is too old or did not start here: press Connect again')
+    if q.get('error') or not q.get('code'):
+        raise ValueError('the permission was not given')
+    yt = vault.secret('youtube'); t = publish.call(publish.NET['g_token'], {'code': q['code'], 'client_id': yt['client'], 'client_secret': yt['secret'], 'redirect_uri': s['back'], 'grant_type': 'authorization_code', 'code_verifier': s['check']})
+    if SCOPE not in t.get('scope', '').split() or not t.get('refresh_token'):
+        raise ValueError('the box for Google Drive was not ticked: press Connect again and tick it')
+    with _lock:
+        d = read_json(FILE, {}); d.update({'_': vault.lock({'client': yt['client'], 'secret': yt['secret'], 'refresh': t['refresh_token']}), 'problem': '', 'on': True}); d.pop('folder_id', None); write_json(FILE, d); _tok.clear()
+    return 'Google Drive'
+
+
+def drop():
+    with _lock:
+        d = read_json(FILE, {})
+        for k in ('_', 'problem', 'folder_id', 'space'):
+            d.pop(k, None)
+        write_json(FILE, {**d, 'on': False}); _tok.clear()
+
+
+def _auth():
+    if time.time() > _tok.get('until', 0) - 120:
+        s = vault.unlock(read_json(FILE, {}).get('_'))
+        if not s.get('refresh'):
+            raise publish.PostError('Google Drive is not connected', auth=True)
+        r = publish.call(publish.NET['g_token'], {'client_id': s['client'], 'client_secret': s['secret'], 'refresh_token': s['refresh'], 'grant_type': 'refresh_token'}); _tok.update(t=r['access_token'], until=time.time() + int(r.get('expires_in') or 3600))
+    return {'Authorization': 'Bearer ' + _tok['t']}
+
+
+def _call(path, body=None, method=None, **q):
+    try:
+        return publish.call(f'{API}{path}?{urllib.parse.urlencode(q)}', None if body is None else json.dumps(body, ensure_ascii=False).encode(), {**_auth(), **({'Content-Type': 'application/json; charset=UTF-8'} if body is not None else {})}, method)
+    except publish.PostError as e:
+        if e.reason == 'accessNotConfigured':
+            raise publish.PostError('the Google Drive API is not switched on yet in your Google project: open the link below, press Enable, wait a minute, then press Try again', reason=e.reason) from None
+        raise
+
+
+def _folder(fresh=False):
+    d = read_json(FILE, {}); n = settings()['folder']
+    if d.get('folder_id') and not fresh:
+        return d['folder_id']
+    kind = 'application/vnd.google-apps.folder'; safe = n.replace('\\', '\\\\').replace("'", "\\'"); have = _call('/files', q=f"name = '{safe}' and mimeType = '{kind}' and trashed = false", fields='files(id)').get('files') or []
+    i = have[0]['id'] if have else _call('/files', {'name': n, 'mimeType': kind}, 'POST', fields='id')['id']
+    with _lock:
+        write_json(FILE, {**read_json(FILE, {}), 'folder_id': i})
+    return i
+
+
+# ---------------------------------------------------------------- there and back
+def _md5(f):
+    h = hashlib.md5()
+    with open(f, 'rb') as x:
+        while b := x.read(1 << 20):
+            h.update(b)
+    return h.hexdigest()
+
+
+def where(p):
+    """what is known about the film of a project: {} when Drive does not have the present version."""
+    d = read_json(p / NAME, {}); f = paths.final(p)
+    return d if d.get('id') and f.exists() and d.get('mtime') == f.stat().st_mtime and f.stat().st_size == (d.get('small') or d['size']) else {}
+
+
+def is_small(p):
+    d = read_json(p / NAME, {}); f = paths.final(p); return bool(d.get('small')) and f.exists() and f.stat().st_size == d['small']
+
+
+def send(p):
+    """uploads the finished film and makes sure that Drive has exactly this file."""
+    f = paths.final(p); size, mt = f.stat().st_size, f.stat().st_mtime; t = publish.texts(p); md5 = _md5(f); title = re.sub(r'[\\/:*?"<>|\x00-\x1f]', ' ', re.sub(r'\s*#\S+', '', t['title'])).strip()[:100] or p.name
+    old = read_json(p / NAME, {}); meta = {'name': f'{p.name[:10]} {title}.mp4', 'description': (t['title'] + '\n\n' + t['description'])[:4000], 'mimeType': 'video/mp4'}; at = 0; sess = ''; slow = 0; got = {}; _busy.update(project=p.name, pct=0)
+    try:
+        while not got.get('id'):
+            try:
+                if not sess:
+                    new = not old.get('id'); body = {**meta, **({'parents': [_folder(slow > 0)]} if new else {})}          # built again: the file in Drive becomes the new version
+                    try:
+                        _, h, _ = publish.call(UP + ('' if new else '/' + old['id']) + '?uploadType=resumable&fields=id,size,md5Checksum,webViewLink', json.dumps(body, ensure_ascii=False).encode(), {**_auth(), 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Length': str(size), 'X-Upload-Content-Type': 'video/mp4'}, 'POST' if new else 'PATCH', full=True)
+                    except publish.PostError as e:
+                        if e.code == 404 and slow < 3:                    # the file or the folder was deleted in Drive: a new one
+                            old, slow = {}, slow + 1; continue
+                        raise
+                    sess = h.get('Location') or ''; u = urllib.parse.urlsplit(sess)
+                    if u.scheme != 'https' or not (u.hostname or '').endswith('.googleapis.com'):
+                        raise publish.PostError('Google Drive gave no upload address', retry=True)
+                    at = 0
+                if at < 0:
+                    code, h, r = publish.call(sess, b'', {'Content-Range': f'bytes */{size}'}, 'PUT', full=True)
+                else:
+                    with open(f, 'rb') as x:
+                        x.seek(at); part = x.read(publish.CHUNK)
+                    code, h, r = publish.call(sess, publish._Counted(io.BytesIO(part), len(part)), {'Content-Length': str(len(part)), 'Content-Range': f'bytes {at}-{at + len(part) - 1}/{size}'}, 'PUT', publish.STALL, full=True)
+                if code == 308:
+                    m = re.search(r'-(\d+)', h.get('Range') or ''); at = int(m[1]) + 1 if m else 0; slow = 0; _busy['pct'] = round(100 * at / size); continue
+                got = r
+                if not got.get('id'):
+                    raise publish.PostError('Google Drive did not confirm the video', retry=True)
+            except publish.PostError as e:
+                slow += 1
+                if e.code in (404, 410):
+                    sess = ''
+                if e.code == 401 and slow < 3:
+                    _tok.clear(); continue
+                if not e.retry and e.code not in (404, 410) or slow > 5:
+                    raise
+                time.sleep(publish.WAIT * min(60, 3 * 2 ** slow)); at = -1 if sess else 0
+    finally:
+        _busy.update(project='', pct=0)
+    if int(got.get('size') or 0) != size or got.get('md5Checksum') != md5:
+        got = {**got, **_call('/files/' + got['id'], fields='id,size,md5Checksum,webViewLink')}
+    if int(got.get('size') or 0) != size or got.get('md5Checksum') != md5:
+        raise publish.PostError('the copy in Google Drive is not the same as the film; nothing was removed here, it is sent again later', retry=True)
+    if not f.exists() or f.stat().st_mtime != mt:
+        raise publish.PostError('the film was made again while it was sent', retry=True)
+    d = {'id': got['id'], 'url': got.get('webViewLink') or f'https://drive.google.com/file/d/{got["id"]}/view', 'size': size, 'md5': md5, 'mtime': mt, 'at': time.time()}; write_json(p / NAME, d); log(f'Google Drive has "{title}" ({round(size / 1e6)} MB)', 'drive'); return d
+
+
+def shrink(p):
+    """Drive has the film: here a small preview takes its place. Its date stays, because covers, subtitles and checks belong to that date."""
+    d = where(p); f = paths.final(p)
+    if not d or d.get('small') or f.stat().st_size != d['size'] or _md5(f) != d['md5']:
+        return False
+    far = _call('/files/' + d['id'], fields='size,md5Checksum,trashed')                              # still there right now?
+    if far.get('trashed') or far.get('md5Checksum') != d['md5']:
+        (p / NAME).unlink(missing_ok=True)
+        with _lock:
+            write_json(FILE, {k: v for k, v in read_json(FILE, {}).items() if k != 'folder_id'})
+        return False
+    tmp = p / 'preview.part.mp4'; w = '640:360' if paths.is_wide(p) else '360:640'
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(f), '-vf', f'scale={w}', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '30', '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', str(tmp)], check=True, timeout=900, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    if tmp.stat().st_size >= d['size']:
+        tmp.unlink(); return False
+    write_json(p / NAME, {**d, 'small': tmp.stat().st_size}); os.utime(tmp, (d['mtime'], d['mtime'])); os.replace(tmp, f); return True
+
+
+def full(p):
+    """the film in full quality: fetched back from Drive when only the preview is here. Every part that reads the picture or sound of a finished film asks here."""
+    f = paths.final(p)
+    if not is_small(p):
+        return f
+    import urllib.request
+    with _lock:
+        if not is_small(p):
+            return f
+        d = read_json(p / NAME); tmp = p / 'final.part.mp4'; log('fetching the film back from Google Drive', 'drive')
+        try:
+            with urllib.request.urlopen(urllib.request.Request(f'{API}/files/{d["id"]}?alt=media', headers={**_auth(), 'User-Agent': 'VideoStudio/2'}), timeout=60) as r, open(tmp, 'wb') as o:
+                while b := r.read(1 << 20):
+                    o.write(b)
+        except OSError as e:
+            tmp.unlink(missing_ok=True); raise publish.PostError(f'the film could not be fetched from Google Drive ({type(e).__name__}); is the file still in the folder "{settings()["folder"]}"?', retry=True) from None
+        if tmp.stat().st_size != d['size'] or _md5(tmp) != d['md5']:
+            tmp.unlink(missing_ok=True); raise publish.PostError('the film in Google Drive is not the one that was sent', retry=True)
+        os.utime(tmp, (d['mtime'], d['mtime'])); os.replace(tmp, f); d.pop('small'); write_json(p / NAME, {**d, 'back': time.time()}); return f
+
+
+# ---------------------------------------------------------------- by itself
+def _done(p):
+    from . import auto
+    return auto.finished(p) and not jobs.busy(p.name)
+
+
+def due():
+    """(films to send, films that may get small), newest first. Films from before the switch was turned on only when the user asked for them."""
+    s = settings(); since = read_json(FILE, {}).get('since', 0); up, small = [], []
+    for p in sorted((x for x in paths.OUTPUT.glob('*') if x.is_dir()), key=lambda x: x.name, reverse=True):
+        f = paths.final(p)
+        if not f.exists() or is_small(p) or not _done(p) or not s['old'] and f.stat().st_mtime < since:
+            continue
+        if not where(p):
+            up.append(p); continue
+        d = where(p); posted = [v for v in publish.posted(p).values() if v.get('state') == 'live']; rest = max(d['at'], d.get('back', 0))
+        if s['keep'] == 'now' and time.time() - rest > 600 or s['keep'] == 'posted' and (posted and time.time() - rest > 3600 or time.time() - rest > 2 * 86400):
+            small.append(p)
+    return up, small
+
+
+def tick():
+    """one round of the background: called every few minutes, one film at a time."""
+    if not connected() or not settings()['on'] or jobs.posting() or not _run.acquire(blocking=False):
+        return
+    try:
+        d = read_json(FILE, {})
+        if not d.get('since'):
+            write_json(FILE, {**d, 'since': time.time() - 3 * 86400})
+        up, small = due()
+        for p in up[:1]:
+            send(p)
+        for p in small[:2]:
+            shrink(p)
+        _note(''); space()
+    except publish.PostError as e:
+        log(f'Google Drive: {e}', 'drive', 'warn'); _note(str(e), e.auth)
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        log(f'Google Drive: {type(e).__name__} {str(e)[:160]}', 'drive', 'warn')
+    finally:
+        _run.release()
+
+
+_run = threading.Lock()
+
+
+def _note(text, auth=False):
+    with _lock:
+        d = read_json(FILE, {})
+        if d.get('note', '') != text or bool(d.get('problem')) != auth:
+            write_json(FILE, {**d, 'note': text, 'problem': text if auth else ''})
+
+
+def space():
+    """how much room the account has left, at most once an hour."""
+    d = read_json(FILE, {})
+    if time.time() - (d.get('space') or {}).get('at', 0) > 3600:
+        q = _call('/about', fields='storageQuota').get('storageQuota') or {}
+        with _lock:
+            write_json(FILE, {**read_json(FILE, {}), 'space': {'used': int(q.get('usage') or 0), 'of': int(q.get('limit') or 0), 'at': time.time()}})
+
+
+def card():
+    d = read_json(FILE, {}); up, small = due() if connected() and settings()['on'] else ([], []); P = [x for x in paths.OUTPUT.glob('*/' + NAME)]; there = [read_json(x, {}) for x in P]
+    return {'settings': settings(), 'keeps': KEEP, 'connected': connected(), 'linked': bool(d.get('_')), 'problem': d.get('problem') or '', 'note': d.get('note') or '', 'space': d.get('space'), 'youtube': bool(vault.info('youtube')), 'waiting': len(up), 'there': len(there), 'saved': sum(x['size'] - x['small'] for x in there if x.get('small')),
+            'busy': dict(_busy) if _busy['project'] else None, 'folder': f'https://drive.google.com/drive/folders/{d["folder_id"]}' if d.get('folder_id') else ''}

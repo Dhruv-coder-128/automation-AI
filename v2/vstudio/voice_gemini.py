@@ -15,7 +15,7 @@ CHIRP = chirp.MODEL                                                     # Google
 _spare = None
 VOICES = {'Charon': 'Charon - deep man, clear', 'Algenib': 'Algenib - gravelly man, dramatic', 'Algieba': 'Algieba - smooth man', 'Fenrir': 'Fenrir - excited man', 'Orus': 'Orus - firm man', 'Puck': 'Puck - upbeat young man',
           'Sulafat': 'Sulafat - warm woman', 'Kore': 'Kore - firm woman', 'Aoede': 'Aoede - light woman', 'Leda': 'Leda - young woman'}
-AUTO = {'body': 'Charon', 'history': 'Algenib', 'map': 'Orus', 'case': 'Algenib', 'money': 'Algieba', 'scale': 'Charon', 'versus': 'Fenrir', 'quiz': 'Puck', 'how': 'Orus', 'imagine': 'Fenrir', 'life': 'Algenib', 'nature': 'Charon', 'cartoon': 'Algieba', 'whatif': 'Fenrir', 'engineering': 'Orus', 'roblox': 'Puck', 'stickman': 'Puck'}
+AUTO = {'body': 'Charon', 'history': 'Algenib', 'map': 'Orus', 'case': 'Algenib', 'money': 'Algieba', 'scale': 'Charon', 'versus': 'Fenrir', 'quiz': 'Puck', 'how': 'Orus', 'imagine': 'Fenrir', 'life': 'Algenib', 'nature': 'Charon', 'cartoon': 'Algieba', 'machine': 'Charon', 'tale': 'Algenib', 'whatif': 'Fenrir', 'engineering': 'Orus', 'roblox': 'Puck', 'stickman': 'Puck'}
 STYLE = {
     'body': 'A gripping science storyteller. Intimate and close to the microphone, curious suspense in the first line, a small shock in the voice on every reveal, calm authority on the facts.',
     'history': 'A cinematic history storyteller. Low, warm and grave, quiet tension, weight on names and dates, a short silence before the twist, quiet emotion at the end.',
@@ -25,6 +25,8 @@ STYLE = {
     'scale': 'A storyteller full of awe. Starts small and calm, grows in wonder as things get bigger.',
     'versus': 'A sports commentator who knows his facts: playful, building up every round, a beat of silence before the winner.',
     'quiz': 'A cheerful quiz host who dares the listener. Clear on every option with a tiny pause between them, teasing before the answer, delighted on the reason.',
+    'machine': 'A storyteller who knows the secret inside the machine: low, gripping, quick through the easy parts, slow and precise on the one clever trick, real tension when it breaks.',
+    'tale': 'A gripping storyteller with a dry smile who tells something nobody will believe: a dramatic first line, dead serious about the absurd, tension that grows, a small silence before the turn.',
     'how': 'The best teacher you ever had: curious, clear, delighted when it clicks, a tiny pause before the surprising step.',
     'imagine': 'A storyteller imagining the impossible out loud: calm at first, more and more breathless as the consequences grow.',
     'life': 'A warm biographer who admires this person. Close and human, quiet on the hard moments, proud but never loud at the end.',

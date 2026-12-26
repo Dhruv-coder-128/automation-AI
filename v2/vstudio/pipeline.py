@@ -1,7 +1,7 @@
 """Stages. Every stage is idempotent and resumable: it reads project files, writes project files."""
 import datetime, json, random, re, shutil, time, unicodedata
 from pathlib import Path
-from . import clips, hits, insta, jobs, voice_gemini, paths, styles, story, script, looks, thumbs, series, shorts, director, schema, voice, coder, media, critic, render, llm, formats, trending, options, presets, toon, paint
+from . import clips, hits, insta, jobs, voice_gemini, paths, styles, story, script, looks, thumbs, series, shorts, director, schema, voice, coder, media, critic, render, llm, formats, trending, options, presets, toon, paint, world
 from .util import log, read_json, write_json
 
 LENGTHS = (30, 45, 60, 90, 120, 180)             # three minutes is the limit for YouTube Shorts and Instagram Reels
@@ -170,6 +170,10 @@ def assets(p: Path):
                     raise RuntimeError(f'{e}. Close games and other AI programs, then press the button again: what is painted stays. Or choose one of the drawn styles') from e
                 log(f'{str(e)[:140]}; this cartoon is drawn in the simple style', 'assets', 'warn'); sb['toon']['art'] = toon.PLAIN[sb['toon']['art']]; write_json(p / 'storyboard.json', sb)
         return
+    if sb.get('film'):
+        if not sb['film'].get('ready') or not (p / 'scene' / 'film.js').exists():
+            world.make(p, sb)
+        return
     if sb.get('engine') == 'scenes':
         cover = thumbs.cover_shots(sb)                             # the thumbnails get photos of their own, chosen and checked together with the others
         if cover or any(s.get('media_query') for s in sb['shots']):
@@ -267,7 +271,7 @@ def render_scenes(p: Path, data, sb):
         replaced += sorted(crit); log(f'replacing {", ".join(replaced)}: {"; ".join(m for v in crit.values() for m in v)[:200]}', 'critic', 'warn')
         for s in sb['shots']:
             if s['id'] in crit:
-                s['scene'] = story.fallback(s, sb.get('format')); (p / 'scene' / f'shot_{s["id"]}.js').unlink(missing_ok=True)
+                s['scene'] = world.safe(s['scene']) if world.is_film(s) and not round_ else story.fallback(s, sb.get('format')); (p / 'scene' / f'shot_{s["id"]}.js').unlink(missing_ok=True)
         looks.assign(sb); write_json(p / 'storyboard.json', sb); data = data_for(p)[0]; again = {}
         files = render.render_shots(p, data, snaps=again); snaps.update(again); crit, warn = critic.programmatic(snaps)
     old = read_json(p / 'qa.json', {}).get('snaps', {})                      # shots that came from the cache keep their earlier frames
@@ -361,6 +365,9 @@ def build(p: Path, auto=None):
     return 'done'
 
 
+WEAK = 4.5                                # of 10: daily videos below are not posted
+
+
 def daily(count=3, language='en', length=60, style_ids=None, only=(), day=None, long=0, long_length=480, clips_=False, cuts=0):
     """N fresh videos from today's live trends: one format per video where possible, never a repeated idea. `long` of them are 16:9 films, `cuts` of the
     Shorts come out of that film, and a series that is switched on gets its next part. day: set by auto mode, so the studio knows which videos belong to it.
@@ -372,7 +379,10 @@ def daily(count=3, language='en', length=60, style_ids=None, only=(), day=None, 
         nonlocal later
         for attempt in (0, 1):
             try:
-                build(p, auto=True); made.append(p.name); return 'made'
+                build(p, auto=True); score = read_json(p / 'check.json', {}).get('score')
+                if day and isinstance(score, (int, float)) and score < WEAK:      # finished, but nobody would watch it to the end: it stays in the Library and another topic takes its place
+                    r = read_json(p / 'request.json'); r.pop('auto', None); r['weak'] = score; write_json(p / 'request.json', r); log(f'this video only got {score}/10 for its pictures, so it is not offered for posting; another one is made', 'daily', 'warn'); return 'failed'
+                made.append(p.name); return 'made'
             except voice_gemini.Later as e:                   # auto mode goes on with exactly this video when the voice is back
                 log(f"{e}; the rest is made {'when it is back at ' + time.strftime('%H:%M', time.localtime(e.until)) if e.until else 'in a few minutes'}", 'daily', 'warn')
                 if not day:
@@ -412,7 +422,9 @@ def daily(count=3, language='en', length=60, style_ids=None, only=(), day=None, 
             continue
         if own and not only:
             n += 1; continue
-        picks = trending.take(len(kinds), tried, only)
+        from . import auto as day_; picks = trending.take(len(kinds), tried, only, max(0, day_.settings()['drawn'] - sum((read_json(paths.OUTPUT / x / 'request.json', {}) or {}).get('format') in world.KINDS for x in made)))
+        if kinds[0] == 'long' and len(kinds) > 1:                 # a film of eight minutes lives from real pictures; the drawn world is for the Shorts
+            picks.sort(key=lambda x: x['format'] in world.KINDS)
         if not picks:
             log('no new topic could be found right now', 'daily', 'warn'); break
         for pick in picks[:count + 2 - n]:

@@ -15,7 +15,7 @@ NEED = {'number': 'number', 'split': 'two', 'strip': 'two'}
 
 def cover_shots(sb):
     """the wish for up to three photos made only for the thumbnails. Films about the body keep their 3D organs."""
-    L = [q for q in (sb.get('thumb') or {}).get('pictures') or [] if q] if sb.get('format') not in ('body', 'cartoon') else []
+    L = [q for q in (sb.get('thumb') or {}).get('pictures') or [] if q] if sb.get('format') not in ('body', 'cartoon', 'machine', 'tale') else []
     return [{'id': f'front{i + 1}', 'line': f'{sb.get("yt_title") or sb.get("title")} ({q})', 'media_query': q, 'scene': {'type': 'photo'}} for i, q in enumerate(L[:3])]
 
 
@@ -70,6 +70,8 @@ def pictures(p, sb, tl, wide, out):
     names = lambda *t: {w for w in re.findall(r'[^\W\d_]{4,}', ' '.join(str(x or '') for x in t).lower())} - {'video', 'kahani', 'story', 'kaise', 'kyun', 'what', 'when', 'with', 'from', 'that', 'this', 'mein', 'hota'}; fits = (sb.get('thumb') or {}).get('fits') or None; topic = names(sb.get('title'), sb.get('yt_title'), sb.get('subject'), *(sb.get('sources') or [])[:1])
     for i, s in enumerate(shots):
         sc = s.get('scene') or {}; t = sc.get('type'); m = man.get(s['id'], {}); f = p / m['file'] if m.get('file') else None; pic = t in ('photo', 'portrait') and f and f.exists()
+        if t == 'film':                                                            # a drawn world: the machine or a face that feels something, near the beginning
+            c = (sc.get('cam') or [{}])[-1]; q = 5 + {'face': 2, 'half': 2.5, 'close': 2, 'full': 2.5, 'wide': .5, 'world': 1}.get(c.get('size'), 0) + 2 * any(w.get('face') in ('shock', 'scared', 'angry', 'laugh', 'cry') for w in sc.get('people') or []) + 1.5 * any('.' in x or x in sb['film']['models'] for x in c.get('on') or []) - (3 if i > n * .8 else 0); rows.append((q, i, s, None, [.5, .4], True)); continue
         if t == 'toon':                                                            # a cartoon: big faces with a strong feeling, and the moment in the middle, not the end
             mood = {w.get('feel') or w.get('mood') for w in sc.get('who') or []}; q = 5 + {'extreme': 1, 'close': 2.5, 'medium': 2.5, 'two': 2}.get(sc.get('camera'), 0) + 2.5 * bool(mood & {'shock', 'scared', 'angry', 'laugh', 'cry', 'love'}) + (1 if len(sc.get('who') or []) > 1 else 0) - (3 if i > n * .8 else 0); own = m.get('kind') == 'painted' and f and f.exists(); rows.append((q, i, s, f if own else None, m.get('focus') or [.5, .4] if own else [.5, .5], True)); continue
         if t not in STRONG or t in ('photo', 'portrait') and not pic:
@@ -89,7 +91,7 @@ def pictures(p, sb, tl, wide, out):
     rows.sort(key=lambda r: -r[0]); best, kinds = [], []
     for r in rows:                                                                # not four times the same kind of picture
         t = r[2]['scene']['type']
-        if kinds.count(t) < (4 if t == 'toon' else 2) and not (t == 'toon' and any(abs(r[1] - b[1]) < 2 for b in best)) or r[2]['id'].startswith('front'):
+        if kinds.count(t) < (4 if t in ('toon', 'film') else 2) and not (t in ('toon', 'film') and any(abs(r[1] - b[1]) < 2 for b in best)) or r[2]['id'].startswith('front'):
             best.append(r); kinds.append(t)
         if len(best) == 4:
             break
@@ -289,7 +291,7 @@ def make(p: Path, own=None, again=False, judge=True):
         pics = pictures(p, sb, tl, wide, Path(d)) if sb.get('engine') == 'scenes' else []
         if not pics:                                                                 # a film of coded scenes: its own frames
             for i, k in enumerate((.12, .5, .8)):
-                f = Path(d) / f'f{i}.jpg'; run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{tl["duration"] * k:.2f}', '-i', paths.final(p), '-frames:v', '1', '-q:v', '2', f]); pics.append({'file': f, 'focus': [.5, .4], 'photo': True, 'type': 'frame', 'id': str(i)})
+                f = Path(d) / f'f{i}.jpg'; run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{tl["duration"] * k:.2f}', '-i', paths.film(p), '-frames:v', '1', '-q:v', '2', f]); pics.append({'file': f, 'focus': [.5, .4], 'photo': True, 'type': 'frame', 'id': str(i)})
         kinds = [k for k in looks.AXES['thumb'] if (NEED.get(k) != 'number' or num) and (NEED.get(k) != 'two' or len(pics) > 1) and not (sb.get('toon') and k in ('circle', 'question', 'strip') and any(q['photo'] for q in pics))]; used = [i['design'] for i in old.get('items', [])] if again else []
         first = art.get('thumb') if art.get('thumb') in kinds and not again else None; rest = [k for k in kinds if k != first]; rng.shuffle(rest); rest.sort(key=lambda k: k in used); picks = ([first] if first else []) + rest; picks = picks[:3]
         L = looks.looks().get(sb.get('look')) or {}; pal = [_vivid(c) for c in [(L.get('th') or {}).get('c') or '#ffc72c', *(L.get('pal') or []), '#ffd21f', '#ff3b30', '#19e3a1'] if re.fullmatch('#[0-9a-fA-F]{6}', c)]; hot = list(dict.fromkeys(pal))

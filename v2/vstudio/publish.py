@@ -257,6 +257,7 @@ BROAD = {'body': ('humanbody', 'health', 'science', 'healthfacts', 'anatomy', 'b
          'map': ('geography', 'maps', 'worldmap', 'geopolitics', 'geographyfacts', 'world', 'upsc', 'worldfacts'), 'money': ('money', 'business', 'finance', 'economy', 'businessstory', 'paisa', 'moneyfacts', 'businesscasestudy'),
          'case': ('mystery', 'truestory', 'unsolved', 'rahasya', 'truecrime', 'unsolvedmystery', 'casestudy', 'suspense'), 'scale': ('science', 'space', 'universe', 'sciencefacts', 'astronomy', 'comparison', 'antariksh', 'brahmand'),
          'versus': ('comparison', 'facts', 'versus', 'vs', 'thenandnow', 'factsinhindi', 'interestingfacts', 'compare'), 'quiz': ('quiz', 'generalknowledge', 'gk', 'gkquiz', 'gkinhindi', 'quiztime', 'brainteaser', 'upsc'),
+         'machine': ('howitworks', 'engineering', '3danimation', 'mechanical', 'science', 'engineeringfacts', 'explained', 'technology'), 'tale': ('truestory', 'animatedstory', '3danimation', 'history', 'storytime', 'unbelievable', 'sachikahani', 'historyfacts'),
          'cartoon': ('cartoon', 'animation', 'animatedstory', 'cartoonstory', 'kahani', 'hindikahani', 'hindistory', 'animatedshorts', 'storytime', 'cartoonvideo'), 'how': ('howitworks', 'science', 'engineering', 'sciencefacts', 'technology', 'explained', 'knowledge', 'education'),
          'imagine': ('whatif', 'science', 'sciencefacts', 'kyahogaagar', 'imagination', 'universe', 'knowledge', 'facts'), 'life': ('biography', 'inspiration', 'truestory', 'lifestory', 'motivation', 'indianheroes', 'realstory', 'inspiring'),
          'nature': ('wildlife', 'nature', 'animals', 'animalfacts', 'wildlifefacts', 'junglelife', 'amazinganimals', 'naturefacts')}
@@ -431,7 +432,8 @@ def _yt_find(title, since):
 
 def youtube(p: Path, t, st, save, privacy='public', aim=0):
     when = {'publishAt': datetime.datetime.fromtimestamp(aim, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')} if aim else {}        # YouTube itself makes it public at that time, also when this PC is off
-    video = paths.final(p); size = video.stat().st_size; vid = st.get('id')
+    from . import drive
+    video = drive.full(p); size = video.stat().st_size; vid = st.get('id')
     if not vid and st.get('started'):                                            # an earlier try stopped half way
         vid = _yt_find(t['title'], st['started'])
     if not vid:
@@ -498,7 +500,7 @@ def youtube(p: Path, t, st, save, privacy='public', aim=0):
 def cover(p: Path):
     out = p / 'cover.jpg'
     if not out.exists():
-        run(['ffmpeg', '-v', 'error', '-y', '-ss', '1.2', '-i', paths.final(p), '-frames:v', '1', '-q:v', '3', out])
+        run(['ffmpeg', '-v', 'error', '-y', '-ss', '1.2', '-i', paths.film(p), '-frames:v', '1', '-q:v', '3', out])
     return out
 
 

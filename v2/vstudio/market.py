@@ -9,9 +9,9 @@ from .util import log, read_json, sha, write_json
 
 FILE = paths.DATA / 'market.json'; _lock = threading.Lock()
 FRESH, KEEP, SPAN, ASKS, LEAST = 20 * 3600, 21, 21, 3, 50_000           # how old a list may be; days a video stays in it; days back; searches a day; fewest views
-HINDI = {'how': ('kaise kaam karta hai engineering', 'कैसे बनता है'), 'imagine': ('kya hoga agar', 'क्यों नहीं facts'), 'body': ('sharir ke andar kya hota hai',), 'history': ('sachi kahani itihas',), 'life': ('success story hindi',),
+HINDI = {'machine': ('machine kaise kaam karti hai 3d', 'engineering facts hindi 3d animation'), 'tale': ('ajeeb sachi kahani 3d animation',), 'how': ('kaise kaam karta hai engineering', 'कैसे बनता है'), 'imagine': ('kya hoga agar', 'क्यों नहीं facts'), 'body': ('sharir ke andar kya hota hai',), 'history': ('sachi kahani itihas',), 'life': ('success story hindi',),
          'scale': ('space facts hindi',), 'nature': ('janwar facts hindi',), 'map': ('desh geography facts hindi',), 'money': ('business story hindi',), 'case': ('rahasya mystery sach hindi',), 'versus': ('comparison facts hindi',), 'cartoon': ('3d animation kahani hindi',)}
-WORLD = {'how': ('how it works',), 'imagine': ('what would happen if',), 'history': ('true story history',), 'body': ('what happens inside your body',), 'case': ('unsolved mystery',), 'nature': ('animal facts',), 'money': ('business story explained',), 'scale': ('space facts',), 'map': ('geography explained',)}
+WORLD = {'machine': ('how it works 3d animation short', 'why engineering explained short'), 'tale': ('strange true history animation short',), 'how': ('how it works',), 'imagine': ('what would happen if',), 'history': ('true story history',), 'body': ('what happens inside your body',), 'case': ('unsolved mystery',), 'nature': ('animal facts',), 'money': ('business story explained',), 'scale': ('space facts',), 'map': ('geography explained',)}
 JUNK = re.compile(r'official (video|trailer|song)|trailer|teaser|lyric|full movie|movie explained|web ?series|episode|\bsong\b|gaana|\blive\b|roblox|minecraft|free ?fire|bgmi|gameplay|prank|\bvlog|unboxing|bollywood|\bdance\b|status video', re.I)
 
 
@@ -58,7 +58,7 @@ def search(wide=False):
         f, q, region, lang = j
         r = _yt('search', part='id', type='video', q=q, order='viewCount', videoDuration='medium' if wide else 'short', regionCode=region, relevanceLanguage=lang, publishedAfter=since, safeSearch='strict', maxResults=25); return [(i['id']['videoId'], f) for i in r.get('items', []) if i.get('id', {}).get('videoId')]
     if wide:
-        jobs = [j for j in jobs if j[0] in ('how', 'history', 'case', 'money', 'life', 'body', 'imagine')][:12]
+        jobs = [j for j in jobs if j[0] in ('machine', 'tale', 'how', 'history', 'case', 'money', 'life', 'body', 'imagine')][:12]
     with ThreadPoolExecutor(4) as ex:
         found = dict(x for L in ex.map(one, jobs) for x in L)
     rows = [{**r, 'near': found.get(r['vid'], '')} for r in details(list(found)) if r['views'] >= (LEAST // 5 if wide else LEAST) and not JUNK.search(r['title']) and (wide or r['seconds'] <= 185)]; rows.sort(key=lambda r: -heat(r)); many, out = {}, []

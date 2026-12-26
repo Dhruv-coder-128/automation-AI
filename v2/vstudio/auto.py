@@ -6,7 +6,7 @@ from . import backup, config, director, formats, hits, insta, jobs, learn, paths
 from .util import log, read_json, write_json
 
 SETTINGS, DAYS = paths.DATA / 'auto.json', paths.DATA / 'auto_days.json'
-DEFAULT = {'ahead': True, 'opts': {}, 'mode': 'off', 'count': 3, 'language': 'hinglish', 'length': 45, 'long': 1, 'long_length': 480, 'formats': [], 'start': '08:00', 'times': ['12:30', '17:30', '20:30'], 'youtube': True, 'instagram': True, 'privacy': 'public', 'keep': 0, 'open': True, 'logo': True, 'ask': True, 'ends': True, 'clips': False, 'cuts': 1, 'learn': True, 'comments': True, 'sequels': True, 'subtitles': True, 'titles': True, 'market': True, 'art_cover': True, 'ig_follow': True, 'narrator': 'google'}
+DEFAULT = {'ahead': True, 'opts': {}, 'mode': 'off', 'count': 3, 'language': 'hinglish', 'length': 45, 'long': 1, 'long_length': 480, 'formats': [], 'start': '08:00', 'times': ['12:30', '17:30', '20:30'], 'youtube': True, 'instagram': True, 'privacy': 'public', 'keep': 0, 'open': True, 'logo': True, 'ask': True, 'ends': True, 'clips': False, 'cuts': 1, 'learn': True, 'comments': True, 'sequels': True, 'subtitles': True, 'titles': True, 'market': True, 'art_cover': True, 'ig_follow': True, 'narrator': 'google', 'drawn': 2}
 GAP = 30 * 60                                                 # full auto never posts two videos closer together than this
 _lock = threading.RLock()
 page_seen = 0.0                                               # last time an open page asked for something
@@ -62,6 +62,8 @@ def save(d):
         if isinstance(d.get('opts'), dict):
             from . import options
             s['opts'] = options.clean(d['opts'])
+        if isinstance(d.get('drawn'), int) and not isinstance(d['drawn'], bool):       # how many of the daily videos are drawn 3D films
+            s['drawn'] = min(5, max(0, d['drawn']))
         if d.get('narrator') in ('google', 'both', 'home'):         # Google and wait, Google and then this PC, always this PC
             s['narrator'] = d['narrator']
         if d.get('privacy') in ('public', 'unlisted', 'private'):
@@ -308,6 +310,9 @@ def tick(now=None):
             log(f'no safety copy: {e}', 'backup', 'warn')
     if vault.info() and time.time() - _numbers > (4 * 3600 if not any(a.get('problem') for a in vault.info().values()) else 1800) and not jobs.posting():
         _numbers = time.time(); threading.Thread(target=numbers, daemon=True).start()
+    from . import drive
+    if drive.connected():
+        threading.Thread(target=drive.tick, daemon=True).start()
 
 
 def numbers():

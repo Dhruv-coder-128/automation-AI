@@ -97,7 +97,7 @@ class Growth(Base):
         self.google(); self.views(440, 300, 90, 10); asked, ai = self.plans('Why the jeweller recut the diamond', 'Who paid for the wreck expedition'); order = []; n = iter(range(99))
         with ai:
             hits.refresh(True)
-        with mock.patch.object(trending, 'take', lambda c, tried, only: [{'idea': f'topic {next(n)}', 'format': 'history', 'style': 'history-doc'} for _ in range(c)]), mock.patch.object(pipeline, 'build', lambda p, auto: order.append('part' if read_json(p / 'request.json').get('series') else 'topic')):
+        with mock.patch.object(trending, 'take', lambda c, tried, only, drawn=0: [{'idea': f'topic {next(n)}', 'format': 'history', 'style': 'history-doc'} for _ in range(c)]), mock.patch.object(pipeline, 'build', lambda p, auto: order.append('part' if read_json(p / 'request.json').get('series') else 'topic')):
             pipeline.daily(2, 'hi', 60, day='2026-12-24'); pipeline.daily(1, 'hi', 60, day='2026-12-24'); pipeline.daily(1, 'hi', 60, day='2026-12-25'); pipeline.daily(1, 'hi', 60)
         self.assertEqual(order, ['part', 'topic', 'topic', 'part', 'topic'])
 
@@ -219,10 +219,10 @@ class Growth(Base):
             r = read_json(p / 'request.json'); order.append('film' if r.get('wide') else 'part' if r.get('series') else 'cut' if r.get('from') else 'topic')
         def cut(p, k, auto=None):
             q = paths.OUTPUT / 'cut1'; q.mkdir(); write_json(q / 'request.json', {'from': {'project': p.name}, 'auto': auto}); return [q]
-        with mock.patch.object(trending, 'take', lambda c, tried, only: [{'idea': f'topic {next(n)}', 'format': 'history', 'style': 'history-doc'} for _ in range(c)]), mock.patch.object(pipeline, 'build', build), mock.patch.object(shorts, 'cut', cut):
+        with mock.patch.object(trending, 'take', lambda c, tried, only, drawn=0: [{'idea': f'topic {next(n)}', 'format': 'history', 'style': 'history-doc'} for _ in range(c)]), mock.patch.object(pipeline, 'build', build), mock.patch.object(shorts, 'cut', cut):
             self.assertEqual(len(pipeline.daily(4, 'hi', 60, day='2026-12-24', long=1, cuts=1)), 4); self.assertEqual(sorted(order), ['cut', 'film', 'part', 'topic']); self.assertEqual(order[:2], ['film', 'cut'])
             order.clear(); self.assertEqual(len(pipeline.daily(2, 'hi', 60, day='2026-12-25', long=1, cuts=2)), 2) if not (__import__('shutil').rmtree(paths.OUTPUT / 'cut1')) else None; self.assertEqual(order, ['film', 'cut'])
-        with mock.patch.object(trending, 'take', lambda c, tried, only: [{'idea': f'topic {next(n)}', 'format': 'history', 'style': 'history-doc'} for _ in range(c)]), mock.patch.object(pipeline, 'build', build), mock.patch.object(shorts, 'cut', side_effect=ValueError('x')):
+        with mock.patch.object(trending, 'take', lambda c, tried, only, drawn=0: [{'idea': f'topic {next(n)}', 'format': 'history', 'style': 'history-doc'} for _ in range(c)]), mock.patch.object(pipeline, 'build', build), mock.patch.object(shorts, 'cut', side_effect=ValueError('x')):
             order.clear(); series.change(s['id'], on=False); self.assertEqual(len(pipeline.daily(2, 'hi', 60, day='2026-12-26', long=1, cuts=1)), 2); self.assertEqual(order, ['film', 'topic'])
 
     # ---- Shorts from a film

@@ -3,11 +3,12 @@ Runs by itself after every build, and behind the button "Check and fix" of every
 import re, subprocess, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from . import critic, llm, looks, paths, quiz, render, story, voice, voice_gemini, voice_sync
+from . import critic, ends, llm, looks, paths, quiz, render, story, voice, voice_gemini, voice_sync
 from .util import log, read_json, run, write_json
 
 NAME = 'check.json'
-SAY = {'silent': 'a subtitle without voice', 'missing': 'words the voice left out', 'extra': 'the voice says something twice or adds words', 'late': 'voice and subtitle are apart', 'hole': 'a long silence in the voice',
+SCORE = {}                           # project -> what the viewer thought of its pictures, while check() runs
+SAY = {'weak': 'the picture was too weak and got a better one', 'silent': 'a subtitle without voice', 'missing': 'words the voice left out', 'extra': 'the voice says something twice or adds words', 'late': 'voice and subtitle are apart', 'hole': 'a long silence in the voice',
        'blank': 'an empty picture', 'picture': 'a picture that does not fit its sentence', 'repeat': 'an animation that comes twice', 'loud': 'the loudness is off', 'length': 'picture and sound have different lengths'}
 SOUND = ('silent', 'missing', 'extra', 'late', 'hole')
 
@@ -39,7 +40,7 @@ def subtitles(p, sb, tl):
 def listen(p, sb, tl, key):
     """the sound of the finished film, written down by a listener and compared with the subtitles word by word."""
     with tempfile.TemporaryDirectory(prefix='vs_doctor_') as d:
-        wav = Path(d) / 'film.wav'; run(['ffmpeg', '-v', 'error', '-y', '-i', paths.final(p), '-vn', '-ac', '1', '-ar', '24000', wav]); heard = voice_sync.listen_long(wav, key)
+        wav = Path(d) / 'film.wav'; run(['ffmpeg', '-v', 'error', '-y', '-i', paths.film(p), '-vn', '-ac', '1', '-ar', '24000', wav]); heard = voice_sync.listen_long(wav, key)
     said, shown, where = [], [], []
     for s, t in zip(sb['shots'], tl['shots']):
         for w, a, b in t['words']:
@@ -67,7 +68,7 @@ def listen(p, sb, tl, key):
 
 def frames(p, tl, d):
     """one picture of every scene, taken out of the finished film."""
-    film = paths.final(p)
+    film = paths.film(p)
     def one(t):
         f = Path(d) / f'{t["id"]}.jpg'; run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{t["start"] + t["dur"] * .7:.2f}', '-i', film, '-frames:v', '1', '-vf', 'scale=540:-2', '-q:v', '3', f]); return t['id'], f
     with ThreadPoolExecutor(4) as ex:
@@ -90,7 +91,7 @@ def certain(p, s, t, why, d):
     """a second look at one suspicious scene, in large pictures: small ones on a sheet are easily misread."""
     two = []
     for n, k in enumerate((.5, .86)):
-        f = Path(d) / f'{s["id"]}_{n}.jpg'; run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{t["start"] + t["dur"] * k:.2f}', '-i', paths.final(p), '-frames:v', '1', '-vf', 'scale=900:-2', '-q:v', '3', f]); two.append(f)
+        f = Path(d) / f'{s["id"]}_{n}.jpg'; run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{t["start"] + t["dur"] * k:.2f}', '-i', paths.film(p), '-frames:v', '1', '-vf', 'scale=900:-2', '-q:v', '3', f]); two.append(f)
     r = llm.complete_json(f'''Two frames of one scene of a finished video. The narrator says: "{s["line"]}"
 A colleague who only saw a small picture claims: "{why}"
 Look closely. The subtitle word at the bottom does not matter; drawn symbols and a modern drawing of an old thing are fine as long as they show what the sentence is about. Is the claim right AND would an ordinary viewer call this scene wrong?
@@ -112,8 +113,13 @@ def look(p, sb, tl):
 {rows}
 The scenes are drawn, symbolic animations and archive photos; a symbol, a map, a chart or big words are fine. The word at the bottom is the subtitle and changes all the time, ignore it. Text on paper, screens and signs is being written letter by letter while the picture was taken, so an unfinished last word is no mistake.
 Name ONLY scenes in which every viewer would see a plain mistake: a number, name, date or place on the screen that contradicts the sentence; a picture of something clearly different or of the wrong century; text cut off or unreadable; nothing to see. When in doubt leave it out; most videos have none.
-Return JSON {{"wrong": [{{"shot": "s01", "why": "at most 15 words"}}]}}''', _listed, images=[sheet], fast=True, stage='critic', repairs=0)
-            return [('picture', w['shot'], str(w.get('why') or '')[:160]) for w in r['wrong'] if isinstance(w, dict) and w.get('shot') in part]
+Then name in "weak" the scenes that make a viewer swipe away, the worst first, at most {max(1, len(part) // 4)}: only words or a number in a box on an empty ground, a photo that has nothing to do with the sentence or shows only a pretty place, abstract blocks that explain nothing, nearly the same picture as the scene before. And give the whole sheet a "score" from 0 to 10 (2: slides with words, 5: an ordinary video that is fine, 7: one watches to the end, 9: nobody can stop watching).
+Return JSON {{"wrong": [{{"shot": "s01", "why": "at most 15 words"}}], "weak": [{{"shot": "s02", "why": "at most 15 words"}}], "score": 7}}''', _listed, images=[sheet], fast=True, stage='critic', repairs=0)
+            if isinstance(r.get('score'), (int, float)) and not isinstance(r['score'], bool):
+                SCORE.setdefault(p.name, []).append(min(10, max(0, r['score'])))
+            wrong = [('picture', w['shot'], str(w.get('why') or '')[:160]) for w in r['wrong'] if isinstance(w, dict) and w.get('shot') in part]; own = bool(sb.get('own'))
+            weak = [('weak', w['shot'], str(w.get('why') or '')[:160]) for w in (r.get('weak') or [])[:max(1, len(part) // 4)] if isinstance(w, dict) and w.get('shot') in part and not own and not ends.is_card(shots[w['shot']]) and shots[w['shot']]['scene'].get('type') != 'film' and w['shot'] not in {x[1] for x in wrong}] if isinstance(r.get('weak') or [], list) else []
+            return wrong + weak
         with ThreadPoolExecutor(3) as ex:
             for job in [ex.submit(ask, n) for n in range(0, len(ids), size)]:
                 try:
@@ -143,7 +149,7 @@ def find(p, eyes=True, ears=True):
         out += look(p, sb, tl)
     if sb.get('engine') == 'scenes':
         out += [('repeat', sb['shots'][i]['id'], '') for i in looks.again(sb)]
-    info = render.measure(paths.final(p))
+    info = render.measure(paths.film(p))
     if not -16 <= info['lufs'] <= -12 or info['true_peak'] > 0:
         out.append(('loud', '', f'{info["lufs"]} LUFS'))
     if abs(info['picture'] - info['duration']) > .3 or abs(info['duration'] - tl['duration']) > .4:
@@ -160,7 +166,7 @@ def repair(p, found):
             words[i]['bad'] = True
         write_json(p / 'words.json', words); did = True
     if sb.get('engine') == 'scenes':
-        pics = ids('blank', 'picture'); why = {i: t for k, i, t in found if k == 'picture'}; new = {}
+        pics = ids('blank', 'picture', 'weak'); why = {i: t for k, i, t in found if k in ('picture', 'weak')}; new = {}
         if pics:
             if llm.provider_name() != 'offline':
                 try:
@@ -191,7 +197,7 @@ def texts(found):
 def check(p, rounds=2, eyes=True, full=False):
     """watch, repair, watch again. full: asked for with the button. -> what check.json holds"""
     from . import pipeline
-    old = read_json(p / NAME, {}); first = old.get('found') if old.get('open') else None; stop = False; sure = None
+    SCORE.pop(p.name, None); old = read_json(p / NAME, {}); first = old.get('found') if old.get('open') else None; stop = False; sure = None
     for n in range(rounds + 1):
         log('watching and listening to the finished video' if not n else 'looking at the repaired video once more', 'check', pct=94 if not full else 12 + 60 * min(n, 1))
         found, sure2 = find(p, eyes and not stop, not stop); sure = sure2 or sure; first = texts(found) if first is None else first
@@ -203,7 +209,7 @@ def check(p, rounds=2, eyes=True, full=False):
             break
         pipeline.build_video(p, check=False)
         stop = not any(x[0] in (*SOUND, 'blank') for x in found) and not full          # after a small repair only what can be measured is measured again; a changed picture is looked at again when somebody asked for it
-    left = texts(found); res = {'when': time.time(), 'final': paths.final(p).stat().st_mtime, 'found': first or [], 'left': left, 'heard': round(100 * sure) if sure else None, 'scenes': len(read_json(p / 'timeline.json')['shots'])}
+    left = texts(found); res = {'when': time.time(), 'final': paths.final(p).stat().st_mtime, 'found': first or [], 'left': left, 'heard': round(100 * sure) if sure else None, **({'score': round(sum(q) / len(q), 1)} if (q := SCORE.pop(p.name, None)) else {}), 'scenes': len(read_json(p / 'timeline.json')['shots'])}
     write_json(p / NAME, res); log('checked: everything is in its place' if not left else 'checked, still open: ' + '; '.join(left[:4]), 'check', 'warn' if left else 'info', pct=100); return res
 
 

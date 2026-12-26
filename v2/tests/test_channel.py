@@ -261,7 +261,7 @@ class AutoMode(Base):
         self.google(); s = auto.save({'mode': 'ask', 'count': 3, 'long': 5, 'long_length': 600}); self.assertEqual((s['long'], s['long_length']), (2, 600)); self.assertEqual(auto.save({'long': 1, 'long_length': 777})['long_length'], 600)
         self.assertEqual(auto.save({'count': 1, 'long': 2})['long'], 1)
         made = []
-        with mock.patch.object(trending, 'take', lambda n, tried, only: [{'idea': f'idea {len(tried)}-{i}', 'format': 'history', 'style': 'history-doc'} for i in range(n)]), mock.patch.object(pipeline, 'build', lambda p, auto=False: made.append(read_json(p / 'request.json'))):
+        with mock.patch.object(trending, 'take', lambda n, tried, only, drawn=0: [{'idea': f'idea {len(tried)}-{i}', 'format': 'history', 'style': 'history-doc'} for i in range(n)]), mock.patch.object(pipeline, 'build', lambda p, auto=False: made.append(read_json(p / 'request.json'))):
             pipeline.daily(3, 'hinglish', 45, long=1, long_length=480)
             self.assertEqual([(bool(r.get('wide')), r['length']) for r in made], [(True, 480), (False, 45), (False, 45)])
             made.clear(); real = pipeline.build
@@ -350,7 +350,7 @@ class Topics(Base):
 
     def test_a_failed_video_is_replaced(self):
         n = iter(range(99)); fail = [True, False, False]
-        with mock.patch.object(trending, 'take', lambda c, tried, only: [{'idea': f'topic {next(n)}', 'format': 'history', 'style': 'history-doc'} for _ in range(c)]), mock.patch.object(pipeline, 'log', lambda *a, **k: None), mock.patch.object(pipeline, 'build', lambda p, auto: (_ for _ in ()).throw(RuntimeError('x')) if fail.pop(0) else None):
+        with mock.patch.object(trending, 'take', lambda c, tried, only, drawn=0: [{'idea': f'topic {next(n)}', 'format': 'history', 'style': 'history-doc'} for _ in range(c)]), mock.patch.object(pipeline, 'log', lambda *a, **k: None), mock.patch.object(pipeline, 'build', lambda p, auto: (_ for _ in ()).throw(RuntimeError('x')) if fail.pop(0) else None):
             self.assertEqual(len(pipeline.daily(2, 'hi', 45, day='2026-12-24')), 2); self.assertEqual({read_json(p / 'request.json')['auto'] for p in paths.OUTPUT.glob('*/')}, {'2026-12-24'})
 
 

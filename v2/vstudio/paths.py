@@ -27,6 +27,12 @@ def final(p: Path) -> Path:
     return p / ('final_16x9.mp4' if is_wide(p) else 'final_9x16.mp4')
 
 
+def film(p: Path) -> Path:
+    """the same in full quality, also when only a preview is here and the film itself is in Google Drive (drive.py)."""
+    from . import drive
+    return drive.full(p)
+
+
 def venv_python() -> str:
     for p in (KIT / '.venv' / 'Scripts' / 'python.exe', KIT / '.venv' / 'bin' / 'python'):
         if p.exists():

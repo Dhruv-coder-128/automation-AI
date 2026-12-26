@@ -87,10 +87,10 @@ class Workshop(unittest.TestCase):
 
 class NewKinds(unittest.TestCase):
     def test_every_kind_is_complete(self):
-        self.assertEqual(len(formats.PRO), 13)
+        self.assertEqual(len(formats.PRO), 15)
         for k in formats.PRO:
-            self.assertIn(k, story.SCENES); self.assertIn(k, story.CRAFT); self.assertIn(k, story.PICTURES); self.assertIn(k, voice_gemini.AUTO); self.assertIn(k, voice_gemini.STYLE); self.assertGreaterEqual(len(formats.FORMATS[k]['ideas']), 5)
-            self.assertTrue(all(k in w for w in cta.WORDS.values()), k); self.assertGreaterEqual(sum(k in v['formats'] for v in looks.looks().values()), 0 if k == 'cartoon' else 5, k); self.assertTrue(looks.assign({'engine': 'scenes', 'format': k, 'language': 'en', 'title': 'T', 'music': 'tense', 'shots': [{'id': 's01', 'line': 'x', 'scene': {'type': 'title', 'title': 'x'}}]}, [], seed=3) or True)
+            self.assertIn(k, story.SCENES); self.assertIn(k, story.CRAFT); self.assertTrue(k in story.PICTURES or k in ('machine', 'tale')); self.assertIn(k, voice_gemini.AUTO); self.assertIn(k, voice_gemini.STYLE); self.assertGreaterEqual(len(formats.FORMATS[k]['ideas']), 5)
+            self.assertTrue(all(k in w for w in cta.WORDS.values()), k); self.assertGreaterEqual(sum(k in v['formats'] for v in looks.looks().values()), 0 if k in ('cartoon', 'machine', 'tale') else 5, k); self.assertTrue(looks.assign({'engine': 'scenes', 'format': k, 'language': 'en', 'title': 'T', 'music': 'tense', 'shots': [{'id': 's01', 'line': 'x', 'scene': {'type': 'title', 'title': 'x'}}]}, [], seed=3) or True)
             self.assertTrue((paths.WEB / 'thumbs' / f'pro-{k}.jpg').exists() and (paths.WEB / 'thumbs' / f'pro-{k}.mp4').exists(), k)
 
     def test_a_diagram_gets_its_drawings(self):

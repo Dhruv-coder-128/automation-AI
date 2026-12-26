@@ -63,10 +63,12 @@ def page_data(project: Path, sb, tl, style, geo=None, media=None):
             if w and sc.get('type') in ('photo', 'portrait') and sc.get('title') and not sc.get('value') and (looks.variants().get(sc['type'], {}).get(sc.get('v')) or {}).get('needs') != 'title':
                 out['scene'] = {**sc, 'title': '', 'sub': ''}           # one large line is stronger than two
         return out
+    if sb.get('film'):
+        scripts += ['/project/scene/film.js'] if (project / 'scene' / 'film.js').exists() else []
     from . import clips, publish
     film = clips.frames(project, sb, tl, media or {})
     return {
-        'names': publish.names([v.get('credit') or '' for v in (media or {}).values()] + ([read_json(paths.ASSETS / 'anatomy' / 'body.json', {}).get('credit', '')] if any((s.get('scene') or {}).get('type') in ('organ', 'body_scan', 'travel', 'organ_compare', 'body_graph', 'body_clock') for s in sb['shots']) else [])) if sb.get('engine') == 'scenes' else '', 'toon': sb.get('toon'),
+        'names': publish.names([v.get('credit') or '' for v in (media or {}).values()] + ([read_json(paths.ASSETS / 'anatomy' / 'body.json', {}).get('credit', '')] if any((s.get('scene') or {}).get('type') in ('organ', 'body_scan', 'travel', 'organ_compare', 'body_graph', 'body_clock') for s in sb['shots']) else [])) if sb.get('engine') == 'scenes' else '', 'toon': sb.get('toon'), 'film': sb.get('film'),
         'title': sb['title'], 'era': era(sb), 'brand': {'name': cta.channel()[0], 'end': images.get('__end', '')}, 'wide': bool(sb.get('wide')), 'fps': tl['fps'], 'seed': seed, 'cast': sb['cast'], 'geo': geo, 'images': images, 'main': main_pictures(sb, media), 'focus': {k: v.get('focus') for k, v in (media or {}).items()},
         'tone': {k: 'new' if re.search(r'cc[ -]?by|, by(-sa)? \d|cc0', v.get('credit', ''), re.I) else 'old' for k, v in (media or {}).items()}, 'scripts': scripts,
         'style': {k: style[k] for k in ('id', 'name', 'dimension', 'look', 'palette', 'captions')} | ({'format': sb.get('format'), 'art': L, 'dir': {k: art[k] for k in ('layout', 'medium', 'caption', 'motion', 'backdrop', 'panel') if art.get(k)}} if sb.get('engine') == 'scenes' else {}),
@@ -140,7 +142,8 @@ def shot_key(project: Path, data, shot, eh):
     img = project / 'media' / f'{shot["id"]}.jpg'; film = project / 'media' / f'{shot["id"]}.mp4'
     board = sorted((project / 'media').glob('*.jpg')) if (shot.get('scene') or {}).get('type') in ('board', 'versus', 'photo') else []      # these show other shots' photos too
     index = [s['id'] for s in data['shots']].index(shot['id']); logo = project / 'logo.png'; card = [data.get('brand'), logo.read_bytes() if logo.exists() else b''] if (shot.get('scene') or {}).get('type') in ('intro', 'outro') else []
-    return sha(*card, shot, index, data.get('era'), data['style'], data['wide'], data['title'] if 'rail' in str((data['style'].get('dir') or {}).get('layout')) else '', data['cast'], data['seed'], data['geo'] is not None, eh,
+    world = [data.get('film'), [[s['id'], s['dur'], s['words'], s.get('scene')] for s in data['shots']], (project / 'scene' / 'film.js').read_bytes() if (project / 'scene' / 'film.js').exists() else b''] if (shot.get('scene') or {}).get('type') == 'film' else []          # one world: every scene depends on the whole description
+    return sha(*card, *world, shot, index, data.get('era'), data['style'], data['wide'], data['title'] if 'rail' in str((data['style'].get('dir') or {}).get('layout')) else '', data['cast'], data['seed'], data['geo'] is not None, eh,
                scene.read_bytes() if scene.exists() else b'', img.read_bytes() if img.exists() else b'', *([film.read_bytes()] if shot.get('clip') and film.exists() else []), *[b.read_bytes() for b in board],
                (paths.STYLES / data['style']['id'] / 'kit.js').read_bytes())[:20]
 
@@ -230,9 +233,9 @@ def sfx_plan(sb, tl):
             cues.append((1, {'name': 'whoosh', 'at': max(0, t['start'] - .2), 'gain': .45}))
     if not any(c['at'] < 1.5 for _, c in cues):
         cues.append((6, {'name': 'impact', 'at': 0.05, 'gain': .6}))
-    budget = max(2, round(tl['duration'] / (10 if tl['duration'] < 200 else 14))); picked = []
+    film = bool(sb.get('film')); budget = max(2, round(tl['duration'] / (4.5 if film else 10 if tl['duration'] < 200 else 14))); picked = []
     for _, c in sorted(cues, key=lambda x: -x[0]):
-        if len(picked) < budget and all(abs(c['at'] - p['at']) >= 3.5 for p in picked):
+        if len(picked) < budget and all(abs(c['at'] - p['at']) >= (2.2 if film else 3.5) for p in picked):
             picked.append(c)
     return sorted(picked, key=lambda c: c['at'])
 
@@ -291,7 +294,7 @@ def measure(video: Path):
 
 
 def extras(project: Path, sb, tl, media):
-    final = paths.final(project); wide = bool(sb.get('wide')); size = '640:360' if wide else '360:640'
+    final = paths.film(project); wide = bool(sb.get('wide')); size = '640:360' if wide else '360:640'
     n = 8; dur = tl['duration']
     run(['ffmpeg', '-v', 'error', '-y', '-i', final, '-vf', f'fps={n}/{dur:.3f},scale={size},tile=4x2:padding=6', '-frames:v', '1', '-q:v', '3', project / 'sheet.jpg'])
     run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{min(1.2, dur / 3):.2f}', '-i', final, '-frames:v', '1', '-vf', f'scale={size}', '-q:v', '3', project / 'thumb.jpg'])

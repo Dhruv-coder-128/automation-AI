@@ -31,13 +31,13 @@ NARRATORS = {   # Gemini voices that suit each kind of video
     'body': ('Charon', 'Sulafat', 'Puck', 'Kore', 'Algieba'), 'history': ('Algenib', 'Charon', 'Sulafat', 'Orus', 'Algieba'), 'map': ('Orus', 'Kore', 'Puck', 'Charon', 'Fenrir'),
     'case': ('Algenib', 'Kore', 'Charon', 'Algieba', 'Sulafat'), 'money': ('Algieba', 'Puck', 'Kore', 'Orus', 'Sulafat'), 'scale': ('Charon', 'Aoede', 'Fenrir', 'Sulafat', 'Puck'),
     'versus': ('Fenrir', 'Puck', 'Orus', 'Kore', 'Charon'), 'quiz': ('Puck', 'Kore', 'Fenrir', 'Sulafat', 'Leda'),
-    'how': ('Orus', 'Charon', 'Kore', 'Puck', 'Algieba'), 'imagine': ('Fenrir', 'Charon', 'Aoede', 'Algenib', 'Puck'), 'life': ('Algenib', 'Sulafat', 'Charon', 'Algieba', 'Orus'), 'nature': ('Charon', 'Aoede', 'Algieba', 'Sulafat', 'Fenrir'), 'cartoon': ('Algieba', 'Puck', 'Sulafat', 'Algenib', 'Aoede')}
-FIRST = {'medium': 'film', 'layout': 'full', 'caption': 'pop', 'motion': 'glide', 'narrator': {'body': 'Charon', 'history': 'Algenib', 'map': 'Orus', 'case': 'Algenib', 'money': 'Algieba', 'scale': 'Charon', 'versus': 'Fenrir', 'quiz': 'Puck', 'how': 'Orus', 'imagine': 'Fenrir', 'life': 'Algenib', 'nature': 'Charon', 'cartoon': 'Algieba'}}      # what every video had before directors existed
+    'how': ('Orus', 'Charon', 'Kore', 'Puck', 'Algieba'), 'imagine': ('Fenrir', 'Charon', 'Aoede', 'Algenib', 'Puck'), 'life': ('Algenib', 'Sulafat', 'Charon', 'Algieba', 'Orus'), 'nature': ('Charon', 'Aoede', 'Algieba', 'Sulafat', 'Fenrir'), 'cartoon': ('Algieba', 'Puck', 'Sulafat', 'Algenib', 'Aoede'), 'machine': ('Charon', 'Algenib', 'Orus', 'Fenrir', 'Algieba'), 'tale': ('Algenib', 'Charon', 'Algieba', 'Sulafat', 'Orus')}
+FIRST = {'medium': 'film', 'layout': 'full', 'caption': 'pop', 'motion': 'glide', 'narrator': {'body': 'Charon', 'history': 'Algenib', 'map': 'Orus', 'case': 'Algenib', 'money': 'Algieba', 'scale': 'Charon', 'versus': 'Fenrir', 'quiz': 'Puck', 'how': 'Orus', 'imagine': 'Fenrir', 'life': 'Algenib', 'nature': 'Charon', 'cartoon': 'Algieba', 'machine': 'Charon', 'tale': 'Algenib'}}      # what every video had before directors existed
 OWN = {'photo': ('table', 'archive'), 'intro': (), 'outro': (), 'clip': (), 'quiz': ()}                   # stagings built into the plain scene; every other scene has one plain staging
 RETIRED = {              # never chosen again: toy models and stock pictures that looked the same in every film (peg people, coins, domino, iceberg, speedometer, orbit rings). Old films keep them.
     'object': '*', 'split': '*', 'crowd': '*', 'nature': '*', 'place': '*', 'move': '*', 'hidden': 'plain torn roots', 'meter': 'plain thermo leds', 'cause': 'plain gears fuse', 'flow': 'plain belt carousel ring stairs', 'choice': 'plain signpost coinflip', 'money': 'plain storm ingots',
     'ratio': 'plain person ring', 'list': 'plain pillars tower', 'scale': 'rings', 'map_zone': 'marker', 'year': 'leader', 'body_scan': 'ring', 'organ': 'hologram dive jar pedestal', 'habit': 'hero', 'depth': 'plain tunnel', 'outro': 'rings', 'quiz': 'ring', 'versus': 'plain tug balance towers', 'duel': 'tug balance lanes', 'bars': 'dials', 'diagram': 'plain'}
-FREE = ('custom', 'toon')                                 # pictures that are made for their sentence: no stagings to choose from, never a repetition
+FREE = ('custom', 'toon', 'film')                                 # pictures that are made for their sentence: no stagings to choose from, never a repetition
 GONE = tuple(t for t, v in RETIRED.items() if v == '*')                 # whole scene types the art director is no longer offered; real photos show these things now
 WORLDS = ('place', 'nature', 'crowd', 'move')            # scenes whose param "what" is the staging itself: a fort can only be shown as a fort
 SMALL = ('card', 'page', 'rail')                         # layouts that leave a part of the screen empty: never for more than one section
@@ -99,7 +99,7 @@ def options(sc):
 def row(sb):
     """what one video looked and sounded like."""
     art, fmt = sb.get('art') or {}, sb.get('format'); shots = [s for s in sb.get('shots') or [] if s.get('scene')]
-    return {**{k: v[fmt] if isinstance(v, dict) and fmt in v else v if isinstance(v, str) else None for k, v in FIRST.items()}, **art, 'format': fmt, 'look': sb.get('look'), 'music': sb.get('music'), 'shape': sb.get('shape'), 'ways': sb.get('ways') or [], 'toon': (sb.get('toon') or {}).get('art'),
+    return {**{k: v[fmt] if isinstance(v, dict) and fmt in v else v if isinstance(v, str) else None for k, v in FIRST.items()}, **art, 'format': fmt, 'look': sb.get('look'), 'music': sb.get('music'), 'shape': sb.get('shape'), 'ways': sb.get('ways') or [], 'toon': (sb.get('toon') or {}).get('art'), 'ink': ((sb.get('film') or {}).get('ink') or {}).get('n'),
             'trans': tuple(art.get('trans') or ()), 'opening': shots[0]['scene'].get('type') if shots else None, 'types': Counter(s['scene'].get('type') for s in shots), 'v': {(s['scene'].get('type'), s['scene'].get('v')) for s in shots}}
 
 
@@ -186,6 +186,10 @@ def sections(sb, art, lay, mo, other, tech, back):
 
 def cut(sb, rng):
     """transitions at the turning points the writer marked, topped up evenly; everything else is a hard cut."""
+    if sb.get('film'):                                    # one world, one camera: nothing is wiped away
+        for s in sb['shots']:
+            s['transition'] = 'cut'
+        return
     shots = sb['shots']; marked = [i for i, s in enumerate(shots) if i and s.get('transition', 'cut') != 'cut']; starts = [c['shot'] for c in sb.get('chapters') or [] if c.get('shot')] + [x['from'] for x in sb['art'].get('sections') or [] if x['from']]
     want = max(2, round(len(shots) / 5)); turns = list(dict.fromkeys(starts + marked))[:want + 2]
     for i in (round((j + 1) * len(shots) / (want + 1)) for j in range(want)):
@@ -208,7 +212,7 @@ def real(sb):
 
 def quota(t, n, wide=False, real=.6):
     """how often a type may come in a video of n shots: never more than it has animations, and never so often that it wears out."""
-    if t in ('quiz', 'toon'):                                       # the questions are the video; each gets a staging of its own as long as there are any
+    if t in ('quiz', 'toon', 'film'):                                       # the questions are the video; each gets a staging of its own as long as there are any
         return n
     if t == 'chat':                                       # an ordinary message has one staging only
         return 2 if wide else 1

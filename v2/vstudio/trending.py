@@ -249,20 +249,26 @@ def load(auto_refresh=False):
     return d
 
 
-def take(count, used=None, only=()):
-    """unused ideas for the daily batch, one per format where possible. Asks for new ones when today's list has too few left."""
+def take(count, used=None, only=(), drawn=0):
+    """unused ideas for the daily batch, one per format where possible. drawn: so many of them for the drawn 3D world, when the user chose no kinds. Asks for new ones when today's list has too few left."""
     from . import viewers
-    used = [*(used or []), *_used()]; only = tuple(only); asked = fresh([{**i, 'style': formats.FORMATS[i['format']]['style']} for i in viewers.ideas() if not only or i['format'] in only], used)[:1]      # one wish of a viewer a day
-    pick = lambda d: fresh(sorted((i for i in (d or {}).get('ideas', []) if (i['format'] in only if only else i['format'] in formats.TRUE)), key=lambda i: i.get('why') == 'evergreen'), used)
+    from .world import KINDS
+    used = [*(used or []), *_used()]; only = tuple(only); allow = only or tuple(k for k in formats.TRUE if k not in KINDS); asked = fresh([{**i, 'style': formats.FORMATS[i['format']]['style']} for i in viewers.ideas() if not only or i['format'] in only], used)[:1]      # one wish of a viewer a day
+    pick = lambda d: fresh(sorted((i for i in (d or {}).get('ideas', []) if i['format'] in allow), key=lambda i: i.get('why') == 'evergreen'), used)
     pool = pick(load(auto_refresh=True)); from . import market as m; asked += fresh(m.take(only, max(1, count - 1)), [*used, *(i['idea'] for i in asked)])      # then what people watch now
     if len(pool) < count and llm.provider_name() != 'offline':
-        pool = pick(refresh(count * 2 + 4, only or formats.TRUE))
+        pool = pick(refresh(count * 2 + 4, allow))
     if len(pool) < count:                                                          # the AI is not reachable: the idea bank, but never a repeat
-        bank = [{'idea': x, 'format': k, 'style': formats.FORMATS[k]['style'], 'why': 'evergreen'} for k in (only or formats.TRUE) for x in formats.FORMATS[k]['ideas']]; random.shuffle(bank)
+        bank = [{'idea': x, 'format': k, 'style': formats.FORMATS[k]['style'], 'why': 'evergreen'} for k in allow for x in formats.FORMATS[k]['ideas']]; random.shuffle(bank)
         pool = fresh([*pool, *bank], used)
     pool = asked + [i for i in pool if not any(similar(i['idea'], a['idea']) for a in asked)]; seen, picked = set(), []
     for i in pool:
         if i['format'] not in seen:
             picked.append(i); seen.add(i['format'])
     picked += [i for i in pool if i not in picked]
+    if not only:
+        first = fresh([i for i in [*asked, *((load() or {}).get('ideas') or [])] if i['format'] in KINDS], used)[:min(drawn, count)]; rest = [k for k in KINDS if k not in {i['format'] for i in first}]
+        for k in (rest + list(KINDS))[:max(0, min(drawn, count) - len(first))]:            # today's list has too few: from the bank of proven topics
+            first += [{'idea': x, 'format': k, 'style': formats.FORMATS[k]['style'], 'why': 'evergreen'} for x in fresh([{'idea': x} for x in random.sample(formats.FORMATS[k]['ideas'], len(formats.FORMATS[k]['ideas']))], [*used, *(i['idea'] for i in picked + first)])[:1] for x in [x['idea']]]
+        picked = first + [i for i in picked if i not in first and i['format'] not in KINDS]
     return picked[:count]

@@ -29,6 +29,7 @@ for _k, _v in SCENES.items():
     _v += [x for x in (['object'] if _k in ('body', 'history') else []) + (['photo', 'portrait', 'chart', 'bars', 'versus', 'document', 'year'] if _k == 'body' else []) + ANY if x not in _v]
 for _v in SCENES.values():
     _v[:] = [x for x in _v if x not in looks.GONE]
+SCENES['machine'] = SCENES['tale'] = ['film']                              # one drawn 3D world, staged by world.py
 SCENES['cartoon'] = ['toon']                                         # drawn by toon.js, written by toon.py; none of the scenes above
 WHAT_ELSE = {'town': 'city', 'street': 'city', 'skyline': 'city', 'castle': 'fort', 'palace': 'fort', 'harbour': 'port', 'harbor': 'port', 'bazaar': 'market', 'shop': 'market', 'field': 'farm', 'laboratory': 'lab', 'classroom': 'school', 'clinic': 'hospital', 'station': 'railway',
              'fence': 'border', 'wall': 'border', 'tunnel': 'mine', 'ocean': 'sea', 'wave': 'sea', 'waves': 'sea', 'flood': 'river', 'tsunami': 'sea', 'rain': 'storm', 'cyclone': 'storm', 'lightning': 'storm', 'ice': 'snow', 'winter': 'snow', 'mountains': 'mountain', 'stars': 'night', 'moon': 'night',
@@ -48,6 +49,8 @@ CRAFT = {        # what the story is made of
     'how': 'An honest explanation for a curious friend who knows nothing about it. Begin with what nearly everybody gets wrong. Then the true chain of causes, one small step at a time, every step with something the viewer has seen or touched (a kettle, a bicycle, a swing); every technical word is explained in the same breath. Exact and correct like a good physics teacher: name the parts and what moves through them. End with the moment it clicks.',
     'imagine': 'Exactly one thing changes, everything else obeys real science. Go forward in time: the first second, hour, day, month, year. Every consequence is caused by the one before and is what scientists really expect; say "probably" where nobody knows. The viewer is standing in it. End with what this says about the world as it is.',
     'life': 'One real person from childhood to the end or today. What they wanted, who laughed, what it cost, the decision that cannot be taken back, one small human detail (a letter, a habit, a last sentence that is documented). Only what is known; no invented dialogue. The listener feels it could have been them.',
+    'machine': 'One machine or structure and the one clever trick inside it. First line: what it does that sounds impossible or wrong, as a flat statement, never a question and never a year. Then the obvious idea and why it fails; then part after part, always one that can be SEEN moving (a wheel, a rope, a wedge, a valve), what pushes or pulls it and how hard, with a comparison from daily life. Somebody is always in it or next to it: the passenger, the pilot, the inventor who was laughed at. Correct physics, simple words: a new word is explained by what it does. Say what happens on the day it breaks. End with the trick in one short sentence that throws the first line back.',
+    'tale': 'One true, documented, almost unknown story that can be SEEN: a person does something strange with a real thing. First line: a sentence that contradicts itself, no name, no year, no place ("The government declared him dead. He was standing right there."). Everybody laughs; it gets worse in three steps; then it turns out why it was right, or what it cost. Small exact numbers (17 years, 3 metres, 8 dragons), one object that comes back at the end. Every sentence is something a camera can film; no opinions, no morals. The last line turns the first one around.',
     'cartoon': 'A made-up story with characters: a wish, a mess that grows, a twist, a last line that turns the beginning around.',
     'nature': 'One animal, plant or place and the thing it can do that sounds invented. Tell one dangerous moment of its life like a thriller, then how the trick really works inside its body, and what it has to pay for it. True behaviour only, never human feelings as facts.',
 }
@@ -114,6 +117,7 @@ SHAPES = {       # how it is told: the shape used longest ago is taken, so two v
         'one day in both': 'One morning to evening in both worlds at the same moment, hour by hour; every hour one number apart.',
         'the hidden round': 'Size, speed and price are quickly decided. Then the one question nobody asks, and it decides who really wins.'},
 }
+SHAPES['machine'] = {**SHAPES['how'], 'the day it breaks': 'Begin in the second in which it fails with people in it. Go through the machine backwards from there: what should catch them, and does it?', 'build it with me': 'The viewer builds it: the first, obvious version kills somebody or falls apart, the second almost works, the third is the real one with the clever part.'}
 TEXT = {'kicker': 26, 'title': 60, 'label': 44, 'sub': 60, 'value': 14, 'unit': 14, 'year': 6, 'from_year': 6, 'years': 24, 'highlight': 40, 'top_label': 24, 'bottom_label': 24, 'top_value': 18, 'bottom_value': 18, 'from_label': 14, 'to_label': 14, 'prefix': 3, 'of': 8}
 # drawings of the diagram scene (engine/kit/variants_flat.js), with the words that lead to each one
 ICONS = {'atom': 'uranium nuclear nucleus neutron electron fission fusion molecule particle quantum', 'flame': 'fire burn combustion fuel gas explosion', 'drop': 'oil blood liquid rain sweat', 'steam': 'vapour vapor boil boils evaporation smoke', 'turbine': 'fan propeller blades rotor spins compressor', 'gear': 'engine machine motor gears mechanism pump wheel', 'sun': 'sunlight solar light star photon', 'moon': 'lunar night tide', 'earth': 'planet world globe rotation gravity', 'bolt': 'electricity electric current power energy voltage lightning charge spark', 'magnet': 'magnetic generator coil field magnetism', 'house': 'home building room city houses', 'tower': 'grid pylon transmission wires cable line', 'battery': 'cell lithium stored storage', 'chip': 'computer processor server software data cpu code bank', 'signal': 'wifi radio waves wave antenna network sound satellite microwave', 'water': 'sea ocean river lake cooling coolant flood', 'phone': 'mobile app screen upi', 'leaf': 'plant photosynthesis leaves nature oxygen food', 'rock': 'mountain stone crust soil ground volcano', 'cloud': 'clouds sky atmosphere storm', 'wind': 'air breeze pressure lift flow', 'eye': 'see vision look camera', 'heart': 'pulse life love beat', 'factory': 'plant reactor industry', 'person': 'you human body people user man woman brain', 'clock': 'time second hours wait', 'heat': 'temperature hot warm cold thermometer', 'gauge': 'speed pressure measure meter', 'rocket': 'space launch thrust', 'tree': 'forest wood trees', 'fish': 'fishes marine animal prey shark', 'snow': 'ice frozen freeze winter', 'car': 'vehicle wheels road', 'plane': 'aircraft flight wing airplane', 'lens': 'search sensor detector mirror glass microscope', 'down': 'falls fall sinks pulls', 'up': 'rises rise climbs grows'}
@@ -381,6 +385,9 @@ def other_scene(sb, shot_id):
     if s['scene'].get('type') == 'toon':                # the same characters in another picture: no request needed
         from . import toon
         toon.again(s); return sb
+    if sb.get('film') and s['scene'].get('type') == 'film':
+        from . import world
+        world.again(sb, [shot_id], {shot_id: 'the creator wants to see something else here: another action, other people or parts, another camera'}); return sb
     i = sb['shots'].index(s); cat = catalogue()
     ban = {s['scene']['type']} | {x['scene']['type'] for x in sb['shots'][max(0, i - 1):i + 2] if x is not s}; own = bool(sb.get('own')); free = looks.room(sb, {shot_id}); ban |= {k for k, n in free.items() if not n}; lib = '\n'.join(card(k, cat, free.get(k)) for k in library(fmt, own) if k not in ban and k in cat)
 
@@ -406,6 +413,9 @@ def one_alphabet(sc, line):
 
 def redraw(sb, ids, why='There is no real photo for these sentences, so each one needs a drawn scene that shows exactly what the sentence says.'):
     """shots whose photo does not exist anywhere, or that would repeat an animation -> {id: another scene}. One small request for all of them, so a film without photos does not turn into a slide show of titles."""
+    if sb.get('film'):
+        from . import world
+        return {i: (next(s['scene'] for s in sb['shots'] if s['id'] == i), '') for i in world.again(sb, ids, {i: why[:900] for i in ids})}
     fmt, shots = sb['format'], sb['shots']; at = {s['id']: i for i, s in enumerate(shots)}; ids = [i for i in ids if i in at]; cat = catalogue(); free = looks.room(sb, set(ids)); kinds = [k for k in library(fmt, bool(sb.get('own'))) if k not in NEEDS_MEDIA and k in cat and free.get(k)]
     used = lambda i: shots[i]['scene']['type'] if 0 <= i < len(shots) and shots[i]['id'] not in ids else ''; early = lambda i: at[i] < 3 and len(shots) > 5 and not sb.get('own')
     rows = '\n'.join(f'{i}: "{shots[at[i]]["line"]}"' + (f' (the neighbours are already: {", ".join(x for x in (used(at[i] - 1), used(at[i] + 1)) if x)})' if used(at[i] - 1) or used(at[i] + 1) else '') for i in ids)
@@ -465,6 +475,9 @@ def complete(sb):
     if fmt == 'cartoon':
         from . import toon
         return toon.complete(sb, todo)
+    if sb.get('film'):
+        from . import world
+        return world.complete(sb, todo)
     log(f'{len(todo)} new or changed {"line" if len(todo) == 1 else "lines"}: writing the voice text and choosing the scene', 'plan', pct=10)
     for n in range(0, len(todo), 12):
         part = todo[n:n + 12]; ids = {s['id'] for s in part}; at = {s['id']: i for i, s in enumerate(shots)}; cat = catalogue(); free = looks.room(sb, ids); own = bool(sb.get('own')); kinds = [k for k in library(fmt, own) if k in cat and free.get(k)]
@@ -1171,8 +1184,11 @@ def write(req, avoid=(), ref=None, exclude=None):
     if req['format'] == 'cartoon' and not req.get('script'):
         from . import toon
         return finish(toon.write(req, rows, looks.memory('cartoon', rows)), req, rows)
+    from . import world
     if req.get('script'):
         fmt, meta, texts, notes = own_script(req); own = True
+        if fmt in world.KINDS:
+            return finish(world.speak(world.stage(texts, meta, req, fmt, rows, notes, own=True)), req, rows)
         if fmt == 'cartoon':
             from . import toon
             return finish(toon.stage(texts, meta, req, notes, rows), req, rows)
@@ -1185,6 +1201,8 @@ def write(req, avoid=(), ref=None, exclude=None):
             meta['chapters'] = [{'title': t, 'shot': i} for t, i in zip(meta.pop('titles'), starts)]
         else:
             meta, text = tell(req, fmt, avoid, ref, rows); texts = script.lines(text, 5, 14)
+    if fmt in world.KINDS:
+        return finish(world.speak(world.stage(texts, meta, req, fmt, rows)), req, rows)
     sb = dress(texts, meta, req, fmt, own, notes, looks.memory(fmt, rows)); sb['thumb'] = cover_words(sb.get('thumb'), texts)
     if meta.get('see'):
         sb['see'] = meta['see']

@@ -16,7 +16,7 @@ One sentence in, a finished video out: an upright short (1080x1920) or a wide 16
 The first launch needs nothing to install: it reuses the venv, voices, three.js and fonts in `..\_repos\claude-animation-skills\kit`.
 
 ## Make a video from a topic: three picks
-1. **Kind of video.** Body Diagnosis, History, Life Story, How It Works (machines, science, why things happen), What If, Scale & Space, Animals & Nature, Map Explainer, Money & Mindset, Case File, This vs That, Quiz. These use the built-in scene library, which is fast.
+1. **Kind of video.** How Machines Work and 3D Story (see below), Body Diagnosis, History, Life Story, How It Works (machines, science, why things happen), What If, Scale & Space, Animals & Nature, Map Explainer, Money & Mindset, Case File, This vs That, Quiz. These use the built-in scene library, which is fast.
 2. **Topics.** Tick as many as you like (each becomes its own video, made one after another), or type your own in any language. "Trending today" reads live Google Trends and Wikipedia. **Other ideas** always brings new ones: a topic you have passed over, or one you already made a video about (even a deleted one), never comes back.
 3. **Language, voice, length.** 30 s to 3 min gives an upright video for Shorts and Reels; 5, 8 or 10 min gives a wide film with chapters for YouTube. Press the play button to hear a voice. (3 minutes is the limit for Shorts and Reels, so "3 min" aims a little lower.)
 
@@ -40,6 +40,13 @@ The story is written as one whole text first: hook, who and where, what is at st
 An upright video always stays under three minutes, whichever voice reads it; a longer one would not be a Short.
 
 **Long films** are planned as 5 to 8 chapters first, each chapter is written from several Wikipedia articles, and then the whole text is checked once more. Chapter times and sources go into the YouTube description. Long films go to YouTube only.
+
+## Drawn 3D films: How Machines Work, and 3D Story
+The look of the big explainer channels: one drawn world, cut-open machines that really move, simple people with real feelings, and one camera that glides through it and arrives on the word that names what it shows.
+- **How Machines Work**: how a lift, a parachute, a lock, a fridge works. It starts with the impossible moment and then lets you build the thing.
+- **3D Story**: a true story that nobody believes, played by the same people from beginning to end.
+
+For every film the AI builds new machines and a new world, then looks at its own pictures, gives marks and repairs what is weak. A film that stays bad is not finished at all. This takes about 20 minutes for a Short and more of the Antigravity limit than the other kinds. Best up to 3 minutes. On My channel you choose how many of the daily videos are made this way (**Drawn 3D films among them**).
 
 ## Quiz, and This vs That
 Two kinds of their own next to the first six.
@@ -131,6 +138,9 @@ Open **Script and scenes** on the page of the video. There is one box per scene:
 - Only what changed is recorded, by the same narrator, and only changed shots are rendered again.
 - What you typed is not lost when the page refreshes itself.
 
+## Google Drive
+**Settings > Google Drive > Connect.** Every finished video then goes to the folder "AI videos" in your own Drive, with its title as name. It uses the same Google project as YouTube; switch the Drive API on there once (the page has the link). You choose how long the full video also stays on this PC: until it is posted (at most 2 days), only until Drive has it, or always. The PC then keeps a small preview, only after size and checksum of the copy in Drive were compared. For posting, the full film is fetched back by itself. Older videos are only moved when you tick it. The studio sees nothing in your Drive except its own files.
+
 ## On your phone, from anywhere
 **Settings > On your phone.** Install Tailscale on the PC and on the phone, sign in with the same account on both, press **On**, and scan the code with the camera. It is the same app: a video started on the phone is on the PC and the other way round. The PC has to be on with Video Studio open; the switch *Keep this PC awake* helps. **Go on working with the lid closed** lets you close the laptop (charger in, on a hard surface) and use everything from the phone. **Get up from sleep by itself** wakes a sleeping PC for the daily videos, for a voice that is back and at posting times. Both change one Windows setting and put it back when switched off. A PC that is shut down can do nothing; videos already sent to YouTube still go public at their time. Nobody else can open it: the app still listens on this PC only, and lets in only your own Tailscale account. (Tailscale's free plan is for personal, non-commercial use.) Signing in to YouTube, Instagram and Antigravity is done on the PC.
 
@@ -138,6 +148,8 @@ Open **Script and scenes** on the page of the video. There is one box per scene:
 **Change the app** (left side): write a wish or a mistake in your own words, in Gujarati too. Antigravity changes a copy of the program. Then the copy has to start and pass all tests. Only when it does, you get the button **Put it in**, and later **Take it back**. If the app does not open after a change, double-click **undo_last_change.bat**. Your videos, keys and sign-ins are never in the copy. It uses your Antigravity limit.
 
 ## Check and fix
+The last look at every finished film also gives marks (0 to 10) for how watchable the pictures are, and has the weakest scenes made again: only words in a box, a photo that does not fit, the same picture twice. A daily video below 4.5 stays in the Library and is not offered for posting; another topic takes its place.
+
 After every build the app watches and listens to the finished video from start to end and repairs what it finds. The same thing is behind the button **Check and fix** on the page of every video, also of older ones. It looks for
 - a subtitle where nobody speaks, a word the voice left out, a sentence said twice, voice and subtitle more than half a second apart, a long silence;
 - an empty picture, a picture that contradicts its sentence, cut-off text;

@@ -127,13 +127,31 @@ FORMATS.update({
 })
 
 
-PRO = ('body', 'history', 'life', 'how', 'imagine', 'scale', 'nature', 'map', 'money', 'case', 'versus', 'quiz', 'cartoon')          # made from the built-in scene library (story.py): fast and always polished
+FORMATS.update({
+    'machine': {
+        'label': 'How Machines Work', 'emoji': '🛗', 'style': 'graph',
+        'blurb': 'Cut-away machines in a drawn 3D world', 'topics': 'lifts, parachutes, brakes, locks, engines, bridges, trains, planes, ships, clocks, pumps, dams, cranes, helmets, escalators, submarines, ejection seats, everyday machines with one clever trick inside',
+        'hooks': ['Cut the rope of an empty lift, and it does not fall. It shoots up.', 'A parachute has a hole in the middle. Without it, you die.', 'A train has no differential, and that is exactly why it stays on the rails.'],
+        'beats': 'Open with what the machine does that sounds impossible. Show the obvious idea and why it fails. Then the one clever part, moving, and the force on it. Twist: what happens when it breaks. Payoff: the trick in one sentence.',
+        'ideas': ['Why an empty lift falls up when its rope is cut', 'How a parachute stops a falling human in two seconds', 'Why train wheels are not round like you think', 'How a lift catches itself when every rope snaps', 'How an ejection seat saves a pilot in four seconds', 'Why bridges are built with gaps in them',
+                  'How a pressure cooker whistle saves your kitchen', 'How a tiny key moves the pins of a lock', 'How a crane builds itself taller', 'How a submarine sinks and comes back up', 'Why aeroplane windows have a tiny hole', 'How a seat belt knows that you are crashing', 'How a ship weighing thousands of tonnes floats', 'How a hand pump pulls water from deep below', 'Why roller coaster loops are never perfect circles', 'How a jet engine swallows air and does not melt', 'How an escalator hides its own stairs', 'How a dam holds back a whole lake']},
+    'tale': {
+        'label': '3D Story', 'emoji': '🎬', 'style': 'graph',
+        'blurb': 'A true, strange story in a drawn 3D world', 'topics': 'forgotten inventions, strange jobs, clever tricks of history, people nobody believed, laws with absurd results, small mistakes with enormous results, Indian true stories, ancient engineering',
+        'hooks': ['The government declared him dead. He was standing right in front of them.', 'Sailors poured oil into the storm. The sea went flat.', 'Eight dragons sat on a jar. One dropped its ball, and an empire woke up.'],
+        'beats': 'A sentence that contradicts itself. Somebody does something strange, everybody laughs, it gets worse, and then he was right all along. Small exact numbers. The last line turns the first one around.',
+        'ideas': ['The man who had to prove that he was alive', 'The ancient jar that warned an empire of earthquakes', 'Why sailors poured oil into a storm', 'The job in which people push passengers into trains', 'The doctor who was laughed at for washing his hands', 'The clerk who sold the Eiffel Tower twice', 'The village that moved a mountain with hammers', 'The town where the shadow of one hill stole the sun, until they built a mirror',
+                  'The bird that delivered the message and won a medal', 'The war that was fought over a bucket', 'The man who counted the dead and found a poisoned pump', 'The step wells that hid a palace under the ground', 'The bank note that burned the thieves', 'The island where the post office is a barrel', 'The night one switch darkened half a country', 'The elephant that was put on trial', 'The bridge that sang before it fell', 'The boy who stopped the flood with a red cloth']},
+})
+
+
+PRO = ('machine', 'tale', 'body', 'history', 'life', 'how', 'imagine', 'scale', 'nature', 'map', 'money', 'case', 'versus', 'quiz', 'cartoon')          # made from the built-in scene library (story.py): fast and always polished
 
 
 TRUE = tuple(k for k in PRO if k != 'cartoon')                      # what the daily mode makes when no kind is chosen: a channel of true stories gets a cartoon only when its owner wants one
 
 
-NOW = {'engineering': 'how', 'whatif': 'imagine'}                   # kinds that are no longer offered (3D figures built by the AI) -> what is made instead; everything else becomes a history
+NOW = {'engineering': 'machine', 'whatif': 'imagine'}                   # kinds that are no longer offered (3D figures built by the AI) -> what is made instead; everything else becomes a history
 SHORT_ONLY = ('quiz',)                                              # never a 16:9 film
 
 

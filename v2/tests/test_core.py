@@ -671,7 +671,7 @@ class ProMode(unittest.TestCase):
         from vstudio import formats, story
         cat = story.catalogue()
         for fmt, scenes in story.SCENES.items():
-            self.assertIn(fmt, formats.FORMATS); self.assertEqual([x for x in scenes if x not in cat and x != 'toon'], [], fmt)
+            self.assertIn(fmt, formats.FORMATS); self.assertEqual([x for x in scenes if x not in cat and x not in ('toon', 'film')], [], fmt)
         self.assertEqual(set(formats.PRO), set(story.SCENES))
         self.assertTrue(all(use and params for use, params in cat.values()))
 
@@ -792,7 +792,7 @@ class Stories(unittest.TestCase):
                 t = next(t for t in sorted(left, key=lambda t: -(len(left[t]) if isinstance(left[t], list) else left[t])) if left[t] and t in story.SCENES[sb['format']] and t not in near and t not in story.NEEDS_MEDIA)
                 sc = scene(t, random.Random(1)); sc.update(what=left[t].pop(0)) if isinstance(left[t], list) else left.update({t: left[t] - 1}); out[i] = story.clean_scene(sc, sb['format'])[0]
             return out
-        for fmt in [k for k in story.SCENES if k != 'cartoon']:                    # a cartoon has its own rules: toon.film
+        for fmt in [k for k in story.SCENES if k not in ('cartoon', 'machine', 'tale')]:                    # a cartoon has its own rules: toon.film
             for n, wide in ((9, False), (24, False), (45, False), (108, True)):
                 r = random.Random(n); lazy = [*story.SCENES[fmt][:3], *['photo'] * 3]; sb = {'engine': 'scenes', 'format': fmt, 'language': 'en', 'title': 'T', 'music': 'tense', 'wide': wide, 'shots': [{'id': f's{i:03}', 'line': 'x', 'transition': 'cut', 'media_query': 'Red Fort', 'scene': story.clean_scene(scene(r.choice(lazy), r), fmt, 'Red Fort')[0]} for i in range(n)]}
                 for s in sb['shots']:                                             # as schema.normalize leaves a line without a wish of the creator
@@ -941,7 +941,7 @@ class OwnScript(unittest.TestCase):
         from vstudio import formats, llm, looks, pipeline, story, trending
         self.assertTrue(story.clean_scene({'type': 'custom'}, 'history', '', True)[1]); self.assertNotIn('custom', story.scene_prompt([(1, 'A line', 'a village at night')], [(1, 'A line', 'a village at night')], {'title': 'T'}, 'en', 'history', True, None))
         with tempfile.TemporaryDirectory() as d, mock.patch.object(paths, 'OUTPUT', Path(d)):
-            for fmt, now in (('roblox', 'history'), ('whatif', 'imagine'), ('engineering', 'how'), ('', 'history'), ('case', 'case')):
+            for fmt, now in (('roblox', 'history'), ('whatif', 'imagine'), ('engineering', 'machine'), ('', 'history'), ('case', 'case')):
                 r = read_json(pipeline.new({'idea': 'A strange town', 'format': fmt, 'language': 'en'}) / 'request.json'); self.assertEqual((r['engine'], r['format']), ('scenes', now))
             r = read_json(pipeline.new({'idea': 'A strange town', 'style': 'stickman-2d', 'language': 'en'}) / 'request.json'); self.assertEqual((r['engine'], r['format']), ('scenes', 'history'))
             p = Path(d) / 'old'; (p / 'scene').mkdir(parents=True); (p / 'media').mkdir(); (p / 'media' / 'clips.json').write_text('[]'); sb = schema.normalize({'title': 'T', 'format': 'case', 'engine': 'scenes', 'own': True, 'shots': [{'line': f'Sentence number {i} about the lake', 'visual': 'men at the lake', 'scene': {'type': 'custom'} if i in (2, 3) else {'type': 'photo', 'v': 'plain'}, 'media_query': 'Lake Nyos'} for i in range(8)]}, 'history-doc', 'en'); sb.update(format='case', engine='scenes', own=True)

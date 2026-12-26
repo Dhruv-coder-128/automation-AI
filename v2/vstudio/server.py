@@ -1,7 +1,7 @@
 """Local web server (127.0.0.1 only). Run: python -m vstudio.server"""
 import json, mimetypes, os, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import agy, backup, limits, chirp, home_voice, market, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox, front, paint
+from . import agy, backup, drive, limits, chirp, home_voice, market, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox, front, paint
 from .util import read_json, write_json
 
 IDEAS, PARTS = threading.Lock(), threading.Lock()
@@ -35,7 +35,7 @@ def project_info(p, full=False):
             'busy': jobs.busy(p.name), 'wait': {'job': w['id'], 'until': w['resume'], 'why': w['error'], 'spare': home_voice.ready() or vox.usable()} if (w := jobs.waiting(p.name)) else None, 'posted': {k: v.get('url', '') for k, v in publish.posted(p).items() if v.get('state') == 'live'}}
     if full:
         md = p / 'metadata.md'
-        info.update(series=series.place(p, (read_json(p / 'final.json', {}) or {}).get('sign')), post=auto.card(p) if info['state'] == 'done' else None, sound=voice.about(p), check=doctor.about(p), quiz=quiz.answer(sb or {}), cuts=None if shorts.possible(p) else len(shorts.made(p)), thumbs=thumbs.info(p), dub=dub.about(p), file=paths.final(p).name, insta=insta.FILE if insta.ready(p) else '', look=(looks.looks().get((sb or {}).get('look')) or {}).get('label', ''), request=req, storyboard=sb, qa=read_json(p / 'qa.json'), final=read_json(p / 'final.json'), media=read_json(p / 'media' / 'manifest.json', {}),
+        info.update(series=series.place(p, (read_json(p / 'final.json', {}) or {}).get('sign')), post=auto.card(p) if info['state'] == 'done' else None, sound=voice.about(p), check=doctor.about(p), quiz=quiz.answer(sb or {}), cuts=None if shorts.possible(p) else len(shorts.made(p)), thumbs=thumbs.info(p), dub=dub.about(p), file=paths.final(p).name, drive={'url': d.get('url', ''), 'small': drive.is_small(p)} if (d := drive.where(p)) else None, insta=insta.FILE if insta.ready(p) else '', look=(looks.looks().get((sb or {}).get('look')) or {}).get('label', ''), request=req, storyboard=sb, qa=read_json(p / 'qa.json'), final=read_json(p / 'final.json'), media=read_json(p / 'media' / 'manifest.json', {}),
                     metadata=md.read_text(encoding='utf-8') if md.exists() else '', custom=[f.stem[5:] for f in (p / 'scene').glob('shot_*.js')] if (p / 'scene').exists() else [], toys=len(story.toys(sb or {})))
     return info
 
@@ -96,7 +96,7 @@ def save_storyboard(p, data):
     if len(data['shots']) < 3:
         raise ValueError('a video needs at least three lines')
     sb = schema.normalize(data, style['id'], req['language'], style['captions']['mode'])
-    sb.update({k: old[k] for k in ('format', 'engine', 'shape', 'own', 'wide', 'varied', 'sources', 'ways', 'toon', *(k for k in ('art', 'thumb', 'hashtags', 'ask', 'also') if not sb.get(k))) + (() if sb.get('look') in looks.looks() else ('look',)) if old.get(k)})
+    sb.update({k: old[k] for k in ('format', 'engine', 'shape', 'own', 'wide', 'varied', 'sources', 'ways', 'toon', 'film', *(k for k in ('art', 'thumb', 'hashtags', 'ask', 'also') if not sb.get(k))) + (() if sb.get('look') in looks.looks() else ('look',)) if old.get(k)})
     if old.get('chapters'):                                             # lines were added or removed: a chapter still starts at its own first line
         where = {s['line']: i for i, s in reversed(list(enumerate(sb['shots'])))}; begins = [(c, old['shots'][c['shot']]['line']) for c in old['chapters'] if c['shot'] < len(old['shots'])]
         sb['chapters'] = [{**c, 'shot': where[line]} if c['shot'] >= len(sb['shots']) or sb['shots'][c['shot']]['line'] != line else c for c, line in begins if line in where]
@@ -225,6 +225,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, health.check(gpu='gpu=1' in self.path))
             if path == '/api/backup':
                 return self.send(200, backup.card())
+            if path == '/api/drive':
+                return self.send(200, drive.card())
             if path == '/api/limits':
                 return self.send(200, limits.card('now=1' in self.path))
             if path == '/api/ai':
@@ -289,7 +291,7 @@ class H(BaseHTTPRequestHandler):
 
     def signed_in(self, q):
         try:
-            name = publish.finish(q)[1]; auto._numbers = 0.0; head, text, ok = 'Connected', f'{name} is connected. You can close this tab.', True
+            name = drive.finish(q) if str(q.get('state')).startswith('gd-') else publish.finish(q)[1]; auto._numbers = 0.0; head, text, ok = 'Connected', f'{name} is connected. You can close this tab.', True
         except (ValueError, KeyError, publish.PostError) as e:
             head, text, ok = 'Not connected yet', str(e)[:400] or 'please try again', False
         safe = lambda t: t.replace('&', '&amp;').replace('<', '&lt;')
@@ -300,6 +302,16 @@ class H(BaseHTTPRequestHandler):
         """everything of the Channel page that changes something."""
         if path == '/api/channel/settings':
             return {'settings': auto.save(d)}
+        if path == '/api/channel/drive':                                    # finished films in the user's Google Drive
+            if d.get('do') == 'connect':
+                return {'url': drive.begin(PORT)}
+            if d.get('do') == 'drop':
+                drive.drop()
+            elif d.get('do') == 'now':
+                threading.Thread(target=drive.tick, daemon=True).start(); time.sleep(1.5)
+            else:
+                drive.save(d)
+            return drive.card()
         if path == '/api/channel/continue':
             auto.go_on(); return {'ok': True}
         if path == '/api/channel/windows':

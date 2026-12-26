@@ -1,0 +1,132 @@
+"""drawn 3D films (world.py) and Google Drive (drive.py), without AI and without the internet."""
+import hashlib, json, os, tempfile, time, unittest
+from pathlib import Path
+from unittest import mock
+from vstudio import doctor, drive, formats, looks, paths, publish, schema, story, trending, world
+
+RAW = {'places': {'Yard 1': {'kind': 'village', 'time': 'noon', 'props': [{'name': 'cart', 'at': [3, -1]}, {'name': 'ufo', 'at': [0, 0]}]}, 'room': {'kind': 'office', 'time': 'night'}},
+       'cast': {'ravi': {'who': 'man', 'wear': 'kurta', 'color': 'red', 'hat': 'turban'}, 'meena': {'who': 'woman', 'wear': 'saree', 'color': '#2f7d6b'}},
+       'models': {'lift': {'place': 'Yard 1', 'at': [0, -3], 'dims': '2 x 8 x 2', 'what': 'a cut-away lift', 'parts': {'cab': 'the box', 'weight': 'the counterweight'}, 'states': {'height': '0 down, 1 up'}}}}
+CODE = "KIT.model('lift', (m) => { const g = m.group([0, 0, 0]); m.box(1, 1, 1, '#aa5533', [0, .5, 0], { to: g }); m.name('cab', g); m.name('weight', m.ball(.3, '#333333', [1, 1, 0])); return (s, t) => { g.position.y = s.height * 3; }; });"
+
+
+class Director(unittest.TestCase):
+    def setUp(self):
+        self.F = world.bible(RAW, 'machine')
+
+    def test_unknown_things_are_replaced(self):
+        F = self.F; self.assertEqual(set(F['places']), {'yard_1', 'room'}); self.assertEqual(F['places']['yard_1']['time'], 'day'); self.assertEqual([p['name'] for p in F['places']['yard_1']['props']], ['cart'])
+        self.assertNotIn('color', F['cast']['ravi']); self.assertEqual(F['models']['lift']['place'], 'yard_1')
+        with self.assertRaises(ValueError):
+            world.bible({**RAW, 'models': {}}, 'machine')
+
+    def test_a_shot_points_only_at_what_is_there(self):
+        r = {'n': 1, 'place': 'yard_1', 'people': [{'id': 'ravi', 'at': [0, 0], 'do': 'dance', 'face': 'shock', 'on': 'lift.cab'}, {'id': 'meena', 'at': [.1, 0], 'do': 'panic', 'on': 'lift.cab'}], 'cam': [{'on': ['lift.cab'], 'size': 'close'}, {'on': ['ravi'], 'size': 'face', 'word': 'girti'}],
+             'set': [{'model': 'lift.height', 'to': 1, 'word': 'neeche', 'take': 99}], 'tag': [{'on': 'lift.weight', 'text': 'Aadha load', 'word': 'xyz'}], 'sfx': {'name': 'boom', 'word': 'girti'}}
+        s = world.shot(r, self.F, 'Khali lift neeche nahi girti'); a, b = s['people']
+        self.assertEqual(a['do'], 'stand'); self.assertGreaterEqual(abs(a['at'][0] - b['at'][0]), .55); self.assertEqual(s['cam'][1]['word'], 'girti'); self.assertEqual(s['set'][0], {'model': 'lift', 'state': 'height', 'to': 1.0, 'take': 12.0, 'word': 'neeche'}); self.assertNotIn('word', s['tag'][0]); self.assertEqual(s['sound'][0], 'boom')
+        for bad in ({'place': 'moon'}, {'place': 'yard_1', 'cam': [{'on': ['lift.engine_x', 'nobody']}]}, {'place': 'yard_1', 'set': [{'model': 'lift.speed'}]}):
+            if bad.get('cam'):
+                bad['cam'][0]['on'] = ['nobody']
+            with self.assertRaises(ValueError):
+                world.shot(bad, self.F, 'eins zwei')
+            self.assertEqual(world.shot(bad, self.F, 'eins zwei', strict=False)['type'], 'film')
+
+    def test_machine_code_is_checked_before_it_runs(self):
+        self.assertEqual(world.check_code(CODE, 'lift'), [])
+        for bad in (CODE.replace("'lift'", "'x'"), CODE.replace('return', 'fetch("http://a"); return'), CODE.replace('return', 'KIT.models = 1; return'), CODE.replace('return', 'VS.seek(1); return'), CODE[:-4]):
+            self.assertTrue(world.check_code(bad, 'lift'), bad[:60])
+
+    def test_whole_story_becomes_one_film(self):
+        texts = ['Khali lift neeche nahi girti.', 'Upar ek bhaari vajan latka hai.', 'Yahi hai sabse bada sach.']; shots = [{'n': i + 1, 'place': 'yard_1', 'people': [{'id': 'ravi', 'at': [1, 1]}], 'cam': [{'on': ['lift.cab'], 'size': 'full'}]} for i in range(3)]
+
+        def ai(prompt, check, **k):
+            if '"speech"' in prompt:
+                return check({'speech': ['खाली लिफ्ट नीचे नहीं गिरती।', 'ऊपर एक भारी वज़न लटका है।', 'यही है सबसे बड़ा सच।']})
+            return check({**RAW, 'shots': shots})
+        req = {'idea': 'lift', 'format': 'machine', 'language': 'hinglish', 'length': 30}
+        with mock.patch.object(world.llm, 'complete_json', ai):
+            sb = story.finish(world.speak(world.stage(texts, {'title': 'Lift', 'yt_title': 'Lift ka sach', 'music': 'tense'}, req, 'machine', [])), req, [])
+        film = [s for s in sb['shots'] if world.is_film(s)]; self.assertEqual([s['line'] for s in film], texts); self.assertTrue(all(s['transition'] == 'cut' and s['speech'] for s in film)); self.assertIn('hatch', sb['film']['ink']); self.assertEqual(looks.again(sb), [])
+        again = schema.normalize(json.loads(json.dumps(sb)), sb['style'], 'hinglish'); self.assertEqual(again['shots'][0]['scene'], film[0]['scene'])
+        self.assertEqual(world.guess(sb)['shots'][0]['id'], 's01'); self.assertEqual(looks.row(sb)['ink'], sb['film']['ink']['n'])
+
+    def test_kinds_are_known_everywhere(self):
+        from vstudio import cta, voice_gemini
+        for k in world.KINDS:
+            self.assertIn(k, formats.PRO); self.assertIn(k, story.CRAFT); self.assertIn(k, voice_gemini.AUTO); self.assertIn(k, looks.NARRATORS); self.assertTrue(all(k in w for w in cta.WORDS.values())); self.assertGreaterEqual(len(formats.FORMATS[k]['ideas']), 12)
+
+    def test_daily_mode_takes_drawn_topics(self):
+        pool = {'date': '', 'ideas': [{'idea': f'topic number {w}', 'format': f, 'style': 'graph'} for w, f in (('alpha', 'history'), ('beta', 'case'), ('gamma', 'money'))]}
+        with mock.patch.object(trending, 'load', lambda **k: pool), mock.patch.object(trending, '_used', list), mock.patch('vstudio.viewers.ideas', lambda *a: []), mock.patch('vstudio.market.take', lambda *a, **k: []):
+            self.assertEqual(sum(i['format'] in world.KINDS for i in trending.take(3, drawn=2)), 2); self.assertEqual(sum(i['format'] in world.KINDS for i in trending.take(3, drawn=0)), 0)
+
+
+class Drive(unittest.TestCase):
+    """a stand-in for Google: keeps the bytes and answers like the real one."""
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory(); root = Path(self.d.name); self.p = root / 'out' / '2026-12-26-lift-abc123'; self.p.mkdir(parents=True); (self.p / 'request.json').write_text('{}'); self.film = self.p / 'final_9x16.mp4'; self.film.write_bytes(os.urandom(300000)); self.files, self.lie = {}, False
+        P = [mock.patch.object(drive, 'FILE', root / 'drive.json'), mock.patch.object(paths, 'OUTPUT', root / 'out'), mock.patch.object(publish, 'texts', lambda p: {'title': 'Lift: ka/sach #shorts', 'description': 'Text'}), mock.patch.object(publish, 'call', self.google), mock.patch.object(publish, 'CHUNK', 1 << 18), mock.patch.object(drive, '_auth', lambda: {}), mock.patch.object(drive, '_done', lambda p: True)]
+        for x in P:
+            x.start(); self.addCleanup(x.stop)
+        self.addCleanup(self.d.cleanup); drive.write_json(drive.FILE, {'_': 'x', 'on': True})
+
+    def google(self, url, data=None, headers=None, method=None, timeout=60, full=False):
+        import re
+        if 'uploadType' in url:
+            self.meta = json.loads(data); self.buf = b''; r = (200, {'Location': 'https://www.googleapis.com/up/1'}, {})
+        elif '/up/1' in url:
+            self.buf += data.read(); n = int(headers['Content-Range'].split('/')[1])
+            if len(self.buf) < n:
+                r = (308, {'Range': f'bytes=0-{len(self.buf) - 1}'}, {})
+            else:
+                self.files['F1'] = self.buf; r = (200, {}, self.about('F1'))
+        elif '/files/F1' in url:
+            r = (200, {}, self.about('F1'))
+        else:
+            r = (200, {}, {'files': []} if data is None else {'id': 'FOLDER'})
+        return r if full else r[2]
+
+    def about(self, i):
+        return {'id': i, 'size': str(len(self.files[i])), 'md5Checksum': 'wrong' if self.lie else hashlib.md5(self.files[i]).hexdigest(), 'webViewLink': 'https://drive.google.com/x'}
+
+    def test_sent_whole_and_checked(self):
+        d = drive.send(self.p); self.assertEqual(self.files['F1'], self.film.read_bytes()); self.assertEqual(self.meta['parents'], ['FOLDER']); self.assertEqual(self.meta['name'], '2026-12-26 Lift  ka sach.mp4'); self.assertEqual(drive.where(self.p)['id'], d['id']); self.assertEqual(drive.due()[0], [])
+
+    def test_a_wrong_copy_never_costs_the_film(self):
+        self.lie = True; old = self.film.read_bytes()
+        with self.assertRaises(publish.PostError):
+            drive.send(self.p)
+        self.assertEqual(drive.where(self.p), {}); self.assertFalse(drive.shrink(self.p)); self.assertEqual(self.film.read_bytes(), old)
+
+    def test_small_here_whole_there_and_back(self):
+        whole = self.film.read_bytes(); drive.send(self.p); t = self.film.stat().st_mtime
+
+        def ffmpeg(cmd, **k):
+            Path(cmd[-1]).write_bytes(b'preview')
+        with mock.patch.object(drive.subprocess, 'run', ffmpeg):
+            self.assertTrue(drive.shrink(self.p))
+        self.assertEqual(self.film.read_bytes(), b'preview'); self.assertAlmostEqual(self.film.stat().st_mtime, t, 2); self.assertTrue(drive.is_small(self.p))
+        import io
+        with mock.patch('urllib.request.urlopen', lambda *a, **k: io.BytesIO(self.files['F1'])):
+            self.assertEqual(paths.film(self.p).read_bytes(), whole)
+        self.assertFalse(drive.is_small(self.p)); self.assertAlmostEqual(self.film.stat().st_mtime, t, 2)
+
+    def test_a_film_made_again_is_sent_again(self):
+        drive.send(self.p); time.sleep(.02); self.film.write_bytes(b'new version' * 9); self.assertEqual(drive.where(self.p), {}); self.assertEqual(drive.due()[0], [self.p])
+
+    def test_when_it_may_get_small(self):
+        drive.send(self.p); self.assertEqual(drive.due()[1], []); d = json.loads((self.p / 'drive.json').read_text()); d['at'] -= 3 * 86400; (self.p / 'drive.json').write_text(json.dumps(d)); self.assertEqual(drive.due()[1], [self.p]); drive.save({'keep': 'always'}); self.assertEqual(drive.due()[1], [])
+
+
+class Gate(unittest.TestCase):
+    def test_weak_scenes_and_the_score(self):
+        shots = [{'id': f's{i:02d}', 'line': 'x', 'scene': {'type': t}} for i, t in enumerate(('photo', 'words', 'film', 'photo'), 1)]; tl = {'shots': [{'id': s['id'], 'start': 0, 'dur': 2} for s in shots]}
+        with mock.patch.object(doctor, 'frames', lambda p, tl, d: {s['id']: 'x.jpg' for s in shots}), mock.patch.object(doctor, 'blank', lambda f: False), mock.patch.object(doctor.critic, 'labelled_sheet', lambda *a, **k: 'x.jpg'), mock.patch.object(doctor.llm, 'provider_name', lambda: 'antigravity'), \
+                mock.patch.object(doctor.llm, 'complete_json', lambda prompt, check, **k: check({'wrong': [], 'weak': [{'shot': 's02', 'why': 'only words'}, {'shot': 's01', 'why': 'more than allowed'}], 'score': 4})):
+            out = doctor.look(Path('proj'), {'shots': shots}, tl)
+        self.assertEqual(out, [('weak', 's02', 'only words')]); self.assertEqual(doctor.SCORE.pop('proj'), [4])
+
+
+if __name__ == '__main__':
+    unittest.main()

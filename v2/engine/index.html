@@ -14,7 +14,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 window.THREE = Object.assign({ RoundedBoxGeometry, RoomEnvironment }, T);
 const load = (src) => new Promise((ok) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { window.__errors.push('failed to load ' + src); ok(); }; document.head.appendChild(s); });
-for (const f of ['core', 'characters', 'world', 'props', 'body', 'fx', 'map', 'hud', 'draw2d', 'composer', 'anatomy', 'ui', 'medium', 'scenes_body', 'scenes_doc', 'scenes_money', 'studio', 'variants_photo', 'variants_doc', 'variants_body', 'variants_more', 'scenes_show', 'variants_show', 'variants_world', 'variants_brand', 'variants_quiz', 'toon', 'variants_clip', 'variants_flat']) await load(`/kit/${f}.js`);
+for (const f of ['core', 'characters', 'world', 'props', 'body', 'fx', 'map', 'hud', 'draw2d', 'composer', 'anatomy', 'ui', 'medium', 'scenes_body', 'scenes_doc', 'scenes_money', 'studio', 'variants_photo', 'variants_doc', 'variants_body', 'variants_more', 'scenes_show', 'variants_show', 'variants_world', 'variants_brand', 'variants_quiz', 'toon', 'variants_clip', 'variants_flat', 'film_people', 'film_sets', 'film']) await load(`/kit/${f}.js`);
 await load('/runtime.js');
 for (const f of window.__DATA.scripts) { window.__loading = f; await load(f); }
 await VS.ready();

@@ -121,11 +121,11 @@ def make(p):
 def video(p):
     """the file Instagram gets. A trouble here never stops a post: then it is the video as it is."""
     if not needs(p):
-        return paths.final(p)
+        return paths.film(p)
     try:
         return ready(p) or make(p)
     except Exception as e:
-        log(f'the Instagram version could not be made ({str(e)[:160]}); the video goes out as it is', 'instagram', 'warn'); return paths.final(p)
+        log(f'the Instagram version could not be made ({str(e)[:160]}); the video goes out as it is', 'instagram', 'warn'); return paths.film(p)
 
 
 def early(p):
