@@ -308,7 +308,7 @@ class H(BaseHTTPRequestHandler):
             if d.get('do') == 'drop':
                 drive.drop()
             elif d.get('do') == 'now':
-                threading.Thread(target=drive.tick, daemon=True).start(); time.sleep(1.5)
+                drive.again(); threading.Thread(target=drive.tick, daemon=True).start(); time.sleep(1.5)
             else:
                 drive.save(d)
             return drive.card()

@@ -132,6 +132,17 @@ class Drive(unittest.TestCase):
             drive.finish({'state': next(iter(drive._pending)), 'code': 'c'}); self.assertEqual((asked[-1]['client_id'], asked[-1]['client_secret']), K); self.assertTrue(drive.settings()['on'])
             drive.drop(); self.assertIn(K[0], drive.begin(8770, 'own')); self.assertIn('11-yt', drive.begin(8770, 'channel'))                   # the key stays for the next time
 
+    def test_a_deleted_google_project_is_not_called_connected(self):
+        def gone(*a, **k):
+            raise publish.PostError('Project #123 has been deleted.', code=403, reason='forbidden')
+        with mock.patch.object(drive, '_auth', lambda: {}), mock.patch.object(publish, 'call', gone):
+            with self.assertRaises(publish.PostError) as e:
+                drive._call('/about')
+            self.assertTrue(e.exception.auth); drive._note(str(e.exception), True); self.assertTrue(drive.card()['gone']); self.assertFalse(drive.connected())
+            drive.again(); self.assertTrue(drive.card()['gone'])
+        with mock.patch.object(drive, 'space', lambda: None):
+            drive.again(); self.assertTrue(drive.connected())
+
     def test_when_it_may_get_small(self):
         drive.send(self.p); self.assertEqual(drive.due()[1], []); d = json.loads((self.p / 'drive.json').read_text()); d['at'] -= 3 * 86400; (self.p / 'drive.json').write_text(json.dumps(d)); self.assertEqual(drive.due()[1], [self.p]); drive.save({'keep': 'always'}); self.assertEqual(drive.due()[1], [])
 

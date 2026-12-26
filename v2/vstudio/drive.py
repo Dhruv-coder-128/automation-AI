@@ -76,7 +76,9 @@ def finish(q):
     try:
         space()
     except publish.PostError as e:                                    # the switch in the Google project is still off: said on the card
-        _note(str(e))
+        _note(str(e), e.auth)
+        if e.auth:                                                    # never "connected" when it cannot work
+            raise ValueError(str(e)) from None
     m = read_json(FILE, {}).get('mail'); return 'Google Drive' + (f' of {m}' if m else '')
 
 
@@ -86,6 +88,19 @@ def drop():
         for k in ('_', 'problem', 'folder_id', 'space', 'mail', 'note'):
             d.pop(k, None)
         write_json(FILE, {**d, 'on': False}); _tok.clear()
+
+
+GONE = 'The Google project this key belongs to was deleted at Google, so nothing can be sent with it. Make a new key with the steps below, or bring the project back.'
+
+
+def again():
+    """the user has put something right at Google: forget the old complaint and try."""
+    with _lock:
+        d = read_json(FILE, {}); d.update(problem='', note=''); d.pop('space', None); write_json(FILE, d); _tok.clear()
+    try:
+        space()
+    except publish.PostError as e:
+        _note(str(e), e.auth)
 
 
 def _auth():
@@ -103,6 +118,8 @@ def _call(path, body=None, method=None, **q):
     except publish.PostError as e:
         if e.reason == 'accessNotConfigured':
             raise publish.PostError('the Google Drive API is not switched on yet in your Google project: open the link below, press Enable, wait a minute, then press Try again', reason=e.reason) from None
+        if re.search(r'project\b.{0,40}\bdeleted', str(e), re.I) or e.reason in ('deleted_client', 'invalid_client'):      # the sign-in itself still works then, but nothing can be stored
+            raise publish.PostError(GONE, auth=True, reason='gone') from None
         raise
 
 
@@ -298,5 +315,5 @@ def space():
 
 def card():
     d = read_json(FILE, {}); up, small = due() if connected() and settings()['on'] else ([], []); P = [x for x in paths.OUTPUT.glob('*/' + NAME)]; there = [read_json(x, {}) for x in P]
-    return {'settings': settings(), 'keeps': KEEP, 'connected': connected(), 'linked': bool(d.get('_')), 'problem': d.get('problem') or '', 'note': d.get('note') or '', 'space': d.get('space'), 'mail': d.get('mail') or '', 'own': bool(d.get('own')), 'youtube': bool(vault.info('youtube')), 'waiting': len(up), 'there': len(there), 'saved': sum(x['size'] - x['small'] for x in there if x.get('small')),
+    return {'settings': settings(), 'keeps': KEEP, 'connected': connected(), 'linked': bool(d.get('_')), 'problem': d.get('problem') or '', 'note': d.get('note') or '', 'space': d.get('space'), 'mail': d.get('mail') or '', 'own': bool(d.get('own')), 'gone': d.get('problem') == GONE, 'youtube': bool(vault.info('youtube')), 'waiting': len(up), 'there': len(there), 'saved': sum(x['size'] - x['small'] for x in there if x.get('small')),
             'busy': dict(_busy) if _busy['project'] else None, 'folder': f'https://drive.google.com/drive/folders/{d["folder_id"]}' if d.get('folder_id') else ''}
