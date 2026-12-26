@@ -416,7 +416,14 @@ def redraw(sb, ids, why='There is no real photo for these sentences, so each one
     if sb.get('film'):
         from . import world
         return {i: (next(s['scene'] for s in sb['shots'] if s['id'] == i), '') for i in world.again(sb, ids, {i: why[:900] for i in ids})}
-    fmt, shots = sb['format'], sb['shots']; at = {s['id']: i for i, s in enumerate(shots)}; ids = [i for i in ids if i in at]; cat = catalogue(); free = looks.room(sb, set(ids)); kinds = [k for k in library(fmt, bool(sb.get('own'))) if k not in NEEDS_MEDIA and k in cat and free.get(k)]
+    fmt, shots = sb['format'], sb['shots']; at = {s['id']: i for i, s in enumerate(shots)}; ids = [i for i in ids if i in at]; cat = catalogue(); count = lambda v: len(v) if isinstance(v, list) else v
+    while ids:                                                                    # asking for more scenes than the film has room for only brings answers that are thrown away
+        free = looks.room(sb, set(ids)); kinds = [k for k in library(fmt, bool(sb.get('own'))) if k not in NEEDS_MEDIA and k in cat and free.get(k)]; cap = sum(count(free[k]) for k in kinds)
+        if len(ids) <= cap:
+            break
+        ids = [ids[n * len(ids) // cap] for n in range(cap)]
+    if not ids:
+        return {}
     used = lambda i: shots[i]['scene']['type'] if 0 <= i < len(shots) and shots[i]['id'] not in ids else ''; early = lambda i: at[i] < 3 and len(shots) > 5 and not sb.get('own')
     rows = '\n'.join(f'{i}: "{shots[at[i]]["line"]}"' + (f' (the neighbours are already: {", ".join(x for x in (used(at[i] - 1), used(at[i] + 1)) if x)})' if used(at[i] - 1) or used(at[i] + 1) else '') for i in ids)
     ask = f'''Short video "{sb.get('title')}" ({LANGS[sb['language']][0]}). {why}
@@ -428,14 +435,17 @@ SCENES (pick one per sentence, fill its params):
 Rules: never the type of a neighbour, and use many different types.{f' {", ".join(i for i in ids if early(i))} are in the first eight seconds: something happens there, never {", ".join(sorted(slow(fmt) & set(kinds)))}.' if any(map(early, ids)) else ''} On-screen text in the language and letters of the sentences, 1 to 4 words. Only numbers, dates and places that are in the sentence or are certainly true; never invent data.
 Return JSON {{"scenes": {{"{ids[0]}": {{"type": "...", "...": "params"}}}}}}'''
 
+    got, tries = {}, []; left = {k: list(free[k]) if isinstance(free[k], list) else free[k] for k in kinds}
+
     def check(r):
-        got = {}; left = {k: list(v) if isinstance(v, list) else v for k, v in free.items()}
+        """good scenes are kept; only the others are asked for once more."""
+        near = lambda i: {x for j in (at[i] - 1, at[i] + 1) if 0 <= j < len(shots) for x in (used(j), (got.get(shots[j]['id']) or {}).get('type')) if x}
         for i in ids:
             raw = (r.get('scenes') or {}).get(i)
-            if not isinstance(raw, dict):
+            if i in got or not isinstance(raw, dict):
                 continue
             sc, bad = clean_scene(raw.get('scene') if isinstance(raw.get('scene'), dict) else raw, fmt, '', bool(sb.get('own')))
-            if not bad and not (early(i) and sc['type'] in slow(fmt)) and not one_alphabet(sc, shots[at[i]]['line']) and sc['type'] not in NEEDS_MEDIA and sc['type'] not in (used(at[i] - 1), used(at[i] + 1)) and left.get(sc['type']):
+            if not bad and not (early(i) and sc['type'] in slow(fmt)) and not one_alphabet(sc, shots[at[i]]['line']) and sc['type'] not in NEEDS_MEDIA and sc['type'] not in near(i) and left.get(sc['type']):
                 if sc['type'] not in looks.WORLDS:
                     left[sc['type']] -= 1
                 elif sc['what'] in left[sc['type']]:
@@ -443,10 +453,16 @@ Return JSON {{"scenes": {{"{ids[0]}": {{"type": "...", "...": "params"}}}}}}'''
                 else:
                     continue
                 got[i] = sc
-        if len(got) < len(ids) * .6:
-            raise ValueError(f'only {len(got)} of {len(ids)} scenes can be used: every id needs a type from the list with its needed params, different from its neighbours')
+        tries.append(1)
+        if len(got) < len(ids) * .6 and len(tries) < 2 or not got:
+            raise ValueError(f'{len(got)} of {len(ids)} scenes are good and kept. Send ONLY these again: {", ".join(i for i in ids if i not in got)}. Types still free: {", ".join(f"{k} {count(v)}x" for k, v in left.items() if v)}. Needed params filled, never the type of a neighbour')
         return got
-    return llm.complete_json(ask, check, fast=True, stage='assets', repairs=1)
+    try:
+        return llm.complete_json(ask, check, fast=True, stage='assets', repairs=1)
+    except llm.LLMError:
+        if got:
+            return got
+        raise
 
 
 def toys(sb):
@@ -550,9 +566,11 @@ def vary(sb):
             new = redraw(sb, ids, 'The film already shows the usual pictures more often than it has different animations, so each of these sentences needs another scene that shows exactly what it says.')
         except Exception as e:
             log(f'no other scenes for repeated ones ({str(e)[:90]})', 'plan', 'warn'); return False
+        kind = lambda j: (new.get(shots[j]['id']) or shots[j]['scene'])['type'] if 0 <= j < len(shots) else None      # the neighbours as they will be, not as they were
+        while bad := next((i for i in new if new[i]['type'] in (kind(at[i] - 1), kind(at[i] + 1))), None):
+            new.pop(bad)
         for i, sc in new.items():
-            if sc['type'] not in beside(at[i]):
-                shots[at[i]]['scene'] = sc; shots[at[i]]['media_query'] = ''
+            shots[at[i]]['scene'] = sc; shots[at[i]]['media_query'] = ''
         return True
 
     def simple():

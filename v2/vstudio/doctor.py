@@ -4,9 +4,9 @@ import re, subprocess, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from . import critic, ends, llm, looks, paths, quiz, render, story, voice, voice_gemini, voice_sync
-from .util import log, read_json, run, write_json
+from .util import log, read_json, run, sha as util_sha, write_json
 
-NAME = 'check.json'
+NAME = 'check.json'; LOOKED = 'looked.json'
 SCORE = {}                           # project -> what the viewer thought of its pictures, while check() runs
 SAY = {'weak': 'the picture was too weak and got a better one', 'silent': 'a subtitle without voice', 'missing': 'words the voice left out', 'extra': 'the voice says something twice or adds words', 'late': 'voice and subtitle are apart', 'hole': 'a long silence in the voice',
        'blank': 'an empty picture', 'picture': 'a picture that does not fit its sentence', 'repeat': 'an animation that comes twice', 'loud': 'the loudness is off', 'length': 'picture and sound have different lengths'}
@@ -87,56 +87,82 @@ def _listed(r):
     return r
 
 
-def certain(p, s, t, why, d):
-    """a second look at one suspicious scene, in large pictures: small ones on a sheet are easily misread."""
-    two = []
-    for n, k in enumerate((.5, .86)):
-        f = Path(d) / f'{s["id"]}_{n}.jpg'; run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{t["start"] + t["dur"] * k:.2f}', '-i', paths.film(p), '-frames:v', '1', '-vf', 'scale=900:-2', '-q:v', '3', f]); two.append(f)
-    r = llm.complete_json(f'''Two frames of one scene of a finished video. The narrator says: "{s["line"]}"
-A colleague who only saw a small picture claims: "{why}"
-Look closely. The subtitle word at the bottom does not matter; drawn symbols and a modern drawing of an old thing are fine as long as they show what the sentence is about. Is the claim right AND would an ordinary viewer call this scene wrong?
-Return JSON {{"right": true or false}}''', lambda r: r if isinstance(r.get('right'), bool) else (_ for _ in ()).throw(ValueError('"right" must be true or false')), images=two, fast=True, stage='critic', repairs=0)
-    return r['right']
+def certain(p, rows, d):
+    """a second look at suspicious scenes, in large pictures: small ones on a sheet are easily misread. rows: [(shot, its time, claim)] -> [is the claim right]"""
+    pics, text = [], []
+    for s, t, why in rows:
+        for n, k in enumerate((.5, .86)):
+            f = Path(d) / f'{s["id"]}_{n}.jpg'; run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{t["start"] + t["dur"] * k:.2f}', '-i', paths.film(p), '-frames:v', '1', '-vf', 'scale=900:-2', '-q:v', '3', f]); pics.append(f)
+        text.append(f'{s["id"]} (pictures {len(pics) - 1} and {len(pics)}). The narrator says: "{s["line"]}" Claim: "{why}"')
+    def ok(r):
+        if not all(isinstance((r.get('right') or {}).get(s['id']), bool) for s, _, _ in rows):
+            raise ValueError('"right" needs true or false for every scene')
+        return [r['right'][s['id']] for s, _, _ in rows]
+    return llm.complete_json(f'''Two frames each of {len(rows)} scene{"s" if len(rows) > 1 else ""} of a finished video. A colleague who only saw small pictures claims a mistake in each:
+{chr(10).join(text)}
+Look closely, at every scene for itself. The subtitle word at the bottom does not matter; drawn symbols and a modern drawing of an old thing are fine as long as they show what the sentence is about. Is the claim right AND would an ordinary viewer call this scene wrong?
+Return JSON {{"right": {{"{rows[0][0]["id"]}": true or false}}}} with every scene''', ok, images=pics, fast=True, stage='critic', repairs=0)
 
 
-def look(p, sb, tl):
-    """[(kind, shot, text)] for the pictures: empty ones, and those that plainly do not belong to their sentence."""
+def prints(p, sb):
+    """shot -> a fingerprint of everything its picture is made of. The same fingerprint is the same picture."""
+    eh = render.engine_hash(); m = p / 'media'; get = lambda f: f.read_bytes() if f.exists() else b''; all_ = [(f.name, f.stat().st_size) for f in sorted(m.glob('*.jpg'))] if m.is_dir() else []; out = {}
+    for s in sb['shots']:
+        sc = s.get('scene') or {}; k = sc.get('type'); v = m / f'{s["id"]}.mp4'
+        out[s['id']] = util_sha(eh, s['line'], sc, sb.get('look'), sb.get('art'), sb.get('style'), get(m / f'{s["id"]}.jpg'), v.stat().st_size if v.exists() else 0, get(p / 'scene' / f'shot_{s["id"]}.js'), all_ if k in ('board', 'versus') else 0, *([sb.get('film'), get(p / 'scene' / 'film.js')] if k == 'film' else []))[:20]
+    return out
+
+
+def look(p, sb, tl, fresh=False):
+    """[(kind, shot, text)] for the pictures: empty ones, and those that plainly do not belong to their sentence. What was judged before and is
+    still the same picture is not looked at again (looked.json); fresh: everything anew, asked for with the button."""
     out = []; shots = {s['id']: s for s in sb['shots']}
     with tempfile.TemporaryDirectory(prefix='vs_doctor_') as d:
         got = frames(p, tl, d); out += [('blank', i, '') for i, f in got.items() if blank(f)]
         if llm.provider_name() == 'offline':
             return out
-        ids = [i for i in got if i not in {x[1] for x in out} and not quiz.is_quiz(shots[i]) and (shots[i].get('scene') or {}).get('type') != 'toon']; size = 12
-        def ask(n):
-            part = ids[n:n + size]; sheet = critic.labelled_sheet([(got[i], i) for i in part], Path(d) / f'sheet{n}.jpg'); rows = '\n'.join(f'{i}: "{shots[i]["line"]}"' for i in part)
-            r = llm.complete_json(f'''Last look at a finished video, one frame per scene, each labelled with its id (the thin red rectangle and the label are ours, not part of the video). This is what the narrator says in each scene:
+        ids = [i for i in got if i not in {x[1] for x in out} and not quiz.is_quiz(shots[i]) and (shots[i].get('scene') or {}).get('type') != 'toon']; size, own = 12, bool(sb.get('own'))
+        now = prints(p, sb); old = {} if fresh else read_json(p / LOOKED, {}); mem = {i: old[i] for i in ids if (old.get(i) or {}).get('key') == now[i]}; todo = [i for i in ids if i not in mem]
+        if mem:
+            log(f'{len(todo)} new pictures to look at, {len(mem)} were judged before', 'check')
+        def ask(part):
+            sheets = [critic.labelled_sheet([(got[i], i) for i in part[n:n + size]], Path(d) / f'sheet_{part[n]}.jpg') for n in range(0, len(part), size)]; rows = '\n'.join(f'{i}: "{shots[i]["line"]}"' for i in part)
+            r = llm.complete_json(f'''Last look at a finished video, one frame per scene, each labelled with its id (the thin red rectangle and the label are ours, not part of the video){f", on {len(sheets)} sheets: go through every sheet scene by scene" if len(sheets) > 1 else ""}. This is what the narrator says in each scene:
 {rows}
 The scenes are drawn, symbolic animations and archive photos; a symbol, a map, a chart or big words are fine. The word at the bottom is the subtitle and changes all the time, ignore it. Text on paper, screens and signs is being written letter by letter while the picture was taken, so an unfinished last word is no mistake.
 Name ONLY scenes in which every viewer would see a plain mistake: a number, name, date or place on the screen that contradicts the sentence; a picture of something clearly different or of the wrong century; text cut off or unreadable; nothing to see. When in doubt leave it out; most videos have none.
-Then name in "weak" the scenes that make a viewer swipe away, the worst first, at most {max(1, len(part) // 4)}: only words or a number in a box on an empty ground, a photo that has nothing to do with the sentence or shows only a pretty place, abstract blocks that explain nothing, nearly the same picture as the scene before. And give the whole sheet a "score" from 0 to 10 (2: slides with words, 5: an ordinary video that is fine, 7: one watches to the end, 9: nobody can stop watching).
-Return JSON {{"wrong": [{{"shot": "s01", "why": "at most 15 words"}}], "weak": [{{"shot": "s02", "why": "at most 15 words"}}], "score": 7}}''', _listed, images=[sheet], fast=True, stage='critic', repairs=0)
-            if isinstance(r.get('score'), (int, float)) and not isinstance(r['score'], bool):
-                SCORE.setdefault(p.name, []).append(min(10, max(0, r['score'])))
-            wrong = [('picture', w['shot'], str(w.get('why') or '')[:160]) for w in r['wrong'] if isinstance(w, dict) and w.get('shot') in part]; own = bool(sb.get('own'))
-            weak = [('weak', w['shot'], str(w.get('why') or '')[:160]) for w in (r.get('weak') or [])[:max(1, len(part) // 4)] if isinstance(w, dict) and w.get('shot') in part and not own and not ends.is_card(shots[w['shot']]) and shots[w['shot']]['scene'].get('type') != 'film' and w['shot'] not in {x[1] for x in wrong}] if isinstance(r.get('weak') or [], list) else []
-            return wrong + weak
+Then name in "weak" the scenes that make a viewer swipe away, the worst first, at most {max(1, len(part) // 4)}: only words or a number in a box on an empty ground, a photo that has nothing to do with the sentence or shows only a pretty place, abstract blocks that explain nothing, nearly the same picture as the scene before. And give all of it together a "score" from 0 to 10 (2: slides with words, 5: an ordinary video that is fine, 7: one watches to the end, 9: nobody can stop watching).
+Return JSON {{"wrong": [{{"shot": "s01", "why": "at most 15 words"}}], "weak": [{{"shot": "s02", "why": "at most 15 words"}}], "score": 7}}''', _listed, images=sheets, fast=True, stage='critic', repairs=0)
+            mark = min(10, max(0, r['score'])) if isinstance(r.get('score'), (int, float)) and not isinstance(r['score'], bool) else None; say = {}
+            for w in (r.get('weak') if isinstance(r.get('weak'), list) else [])[:max(1, len(part) // 4)]:
+                if isinstance(w, dict) and w.get('shot') in part and not own and not ends.is_card(shots[w['shot']]) and shots[w['shot']]['scene'].get('type') != 'film':
+                    say[w['shot']] = ['weak', str(w.get('why') or '')[:160]]
+            say.update({w['shot']: ['picture', str(w.get('why') or '')[:160]] for w in r['wrong'] if isinstance(w, dict) and w.get('shot') in part})
+            return {i: {'key': now[i], 'score': mark, 'say': say.get(i)} for i in part}
         with ThreadPoolExecutor(3) as ex:
-            for job in [ex.submit(ask, n) for n in range(0, len(ids), size)]:
+            for job in [ex.submit(ask, todo[n:n + 2 * size]) for n in range(0, len(todo), 2 * size)]:
                 try:
-                    out += job.result()
+                    mem.update(job.result())
                 except Exception as e:
                     log(f'nobody could look at some of the pictures ({str(e)[:90]})', 'check', 'warn')
-            when = {t['id']: t for t in tl['shots']}; doubt = [x for x in out if x[0] == 'picture']; sure = [ex.submit(certain, p, shots[i], when[i], why, d) for _, i, why in doubt]
-            for x, job in zip(doubt, sure):
+            when = {t['id']: t for t in tl['shots']}; doubt = [i for i in todo if ((mem.get(i) or {}).get('say') or [''])[0] == 'picture']; packs = [doubt[n:n + 4] for n in range(0, len(doubt), 4)]
+            for pack, job in [(x, ex.submit(certain, p, [(shots[i], when[i], mem[i]['say'][1]) for i in x], d)) for x in packs]:
                 try:
-                    if not job.result():
-                        out.remove(x)
+                    right = job.result()
                 except Exception:
-                    out.remove(x)                                          # nobody confirmed it
+                    right = [False] * len(pack)                                # nobody confirmed it
+                for i, yes in zip(pack, right):
+                    if not yes:
+                        mem[i]['say'] = None
+        if p.is_dir():
+            write_json(p / LOOKED, mem)
+        if marks := [m['score'] for m in mem.values() if m['score'] is not None]:
+            SCORE[p.name] = [sum(marks) / len(marks)]
+        out += sorted(((m['say'][0], i, m['say'][1]) for i, m in mem.items() if m['say']), key=lambda x: (x[0] != 'picture', x[1]))
     return out
 
 
-def find(p, eyes=True, ears=True):
+def find(p, eyes=True, ears=True, fresh=False):
     """every mistake of the finished film: [(kind, shot or '', text)], and how much of the voice was understood."""
     from . import config
     sb, tl = read_json(p / 'storyboard.json'), read_json(p / 'timeline.json'); out = subtitles(p, sb, tl); sure = None; key = config.load().get('GEMINI_API_KEY')
@@ -146,7 +172,7 @@ def find(p, eyes=True, ears=True):
         except Exception as e:
             log(f'nobody could listen to the film ({str(e)[:90]})', 'check', 'warn')
     if eyes:
-        out += look(p, sb, tl)
+        out += look(p, sb, tl, fresh)
     if sb.get('engine') == 'scenes':
         out += [('repeat', sb['shots'][i]['id'], '') for i in looks.again(sb)]
     info = render.measure(paths.film(p))
@@ -200,7 +226,7 @@ def check(p, rounds=2, eyes=True, full=False):
     SCORE.pop(p.name, None); old = read_json(p / NAME, {}); first = old.get('found') if old.get('open') else None; stop = False; sure = None
     for n in range(rounds + 1):
         log('watching and listening to the finished video' if not n else 'looking at the repaired video once more', 'check', pct=94 if not full else 12 + 60 * min(n, 1))
-        found, sure2 = find(p, eyes and not stop, not stop); sure = sure2 or sure; first = texts(found) if first is None else first
+        found, sure2 = find(p, eyes and not stop, not stop, full and not n); sure = sure2 or sure; first = texts(found) if first is None else first
         if not found or n == rounds:
             break
         say = texts(found); log('found: ' + '; '.join(say[:6]) + (f' and {len(say) - 6} more' if len(say) > 6 else ''), 'check', 'warn')

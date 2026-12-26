@@ -1,5 +1,5 @@
 """drawn 3D films (world.py) and Google Drive (drive.py), without AI and without the internet."""
-import hashlib, json, os, tempfile, time, unittest
+import hashlib, json, os, re, tempfile, time, unittest
 from pathlib import Path
 from unittest import mock
 from vstudio import doctor, drive, formats, looks, paths, publish, schema, story, trending, world
@@ -143,6 +143,58 @@ class Gate(unittest.TestCase):
                 mock.patch.object(doctor.llm, 'complete_json', lambda prompt, check, **k: check({'wrong': [], 'weak': [{'shot': 's02', 'why': 'only words'}, {'shot': 's01', 'why': 'more than allowed'}], 'score': 4})):
             out = doctor.look(Path('proj'), {'shots': shots}, tl)
         self.assertEqual(out, [('weak', 's02', 'only words')]); self.assertEqual(doctor.SCORE.pop('proj'), [4])
+
+    def test_a_picture_is_judged_only_once(self):
+        shots = [{'id': f's{i:02d}', 'line': f'line {i}', 'scene': {'type': 'photo', 'title': str(i)}} for i in range(1, 31)]; tl = {'shots': [{'id': s['id'], 'start': 0, 'dur': 2} for s in shots]}; asked = []
+        def llm_(prompt, check, images=(), **k):
+            ids = re.findall(r'^(s\d\d)[: ]', prompt, re.M); asked.append((len(images), ids))
+            return check({'right': {i: i == 's03' for i in ids}} if 'claims a mistake' in prompt else {'wrong': [{'shot': i, 'why': 'wrong'} for i in ids if i in ('s03', 's04')], 'weak': [], 'score': 6})
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(doctor, 'frames', lambda p, tl, d: {s['id']: 'x.jpg' for s in shots}), mock.patch.object(doctor, 'blank', lambda f: False), mock.patch.object(doctor, 'run'), mock.patch.object(doctor.paths, 'film', lambda p: 'f.mp4'), \
+                mock.patch.object(doctor.critic, 'labelled_sheet', lambda *a, **k: 'x.jpg'), mock.patch.object(doctor.llm, 'provider_name', lambda: 'antigravity'), mock.patch.object(doctor.llm, 'complete_json', llm_):
+            p = Path(d); sb = {'shots': shots}
+            self.assertEqual(doctor.look(p, sb, tl), [('picture', 's03', 'wrong')]); self.assertEqual(sorted((n, len(i)) for n, i in asked), [(1, 6), (2, 24), (4, 2)])             # 30 scenes: two sheets in one question, both doubts in one
+            asked.clear(); self.assertEqual(doctor.look(p, sb, tl), [('picture', 's03', 'wrong')]); self.assertEqual(asked, [])                                              # nothing changed: nothing is asked, and nothing is forgotten
+            shots[2]['scene'] = {'type': 'words', 'title': 'new'}; doctor.look(p, sb, tl); self.assertEqual(asked[0], (1, ['s03'])); self.assertEqual(doctor.SCORE.pop(p.name), [6])
+            asked.clear(); doctor.look(p, sb, tl, True); self.assertEqual(sum(len(i) for n, i in asked if n < 3), 30)                                                         # the button looks at everything
+
+    def test_a_drawn_scene_is_judged_again_only_when_it_changed(self):
+        F = {'models': {'lift': {'what': 'a lift', 'parts': {}}, 'car': {'what': 'a car', 'parts': {}}}}; asked = []
+        def llm_(prompt, check, images=(), **k):
+            ids = re.findall(r'^(s\d\d): "', prompt, re.M); asked.append(ids); return check({'score': 6 if len(asked) == 1 else 9, 'shots': [{'id': 's01', 'why': 'too dark'}] if 's01' in ids else [], 'models': [{'id': 'car', 'why': 'no wheels'}] if len(asked) == 1 else []})
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(world.llm, 'complete_json', llm_), mock.patch('vstudio.critic.labelled_sheet', lambda *a, **k: 'x.jpg'):
+            sb = {'shots': [{'id': f's{i:02d}', 'line': 'x', 'scene': {'type': 'film', 'on': 'lift' if i < 3 else 'car'}} for i in range(1, 5)]}; pics = []
+            for s in sb['shots']:
+                for k in 'ab':
+                    f = Path(d) / f'{s["id"]}{k}.jpg'; f.write_bytes((s['id'] + k).encode()); pics.append((str(f), s['id']))
+            mem = {}; r = world.watch(sb, ['x.jpg'], pics, F, mem); self.assertEqual((r['score'], r['shots'], r['models']), (6, {'s01': 'too dark'}, {'car': ['no wheels']}))
+            for i in (4, 5, 6, 7):
+                Path(pics[i][0]).write_bytes(b'new car %d' % i)
+            r = world.watch(sb, ['x.jpg'], pics, F, mem); self.assertEqual(asked[1:], [['s03', 's04']]); self.assertEqual((r['score'], r['shots'], r['models']), (7.5, {'s01': 'too dark'}, {}))
+
+
+class Redraw(unittest.TestCase):
+    def film(self, n, kind):
+        return {'title': 'T', 'format': 'history', 'language': 'en', 'engine': 'scenes', 'wide': True, 'shots': [{'id': f's{i:02d}', 'line': f'sentence number {i} is here', 'scene': {'type': kind(i), 'title': 'x'}} for i in range(1, n + 1)]}
+
+    def test_never_more_scenes_are_wanted_than_there_is_room_for(self):
+        sb = self.film(20, lambda i: 'words'); asked = []; ids = [s['id'] for s in sb['shots']][5::2]
+        def llm_(prompt, check, **k):
+            got = re.findall(r'^(s\d\d): "', prompt, re.M); asked.append(got); return check({'scenes': {i: {'type': 'year', 'year': '1950', 'title': 'x'} for i in got}})
+        with mock.patch.object(story.llm, 'complete_json', llm_), mock.patch.object(story.looks, 'room', lambda sb, skip=(): {'year': 3}), mock.patch.object(story, 'clean_scene', lambda raw, *a: (raw, None)):
+            got = story.redraw(sb, ids); self.assertEqual(len(asked[0]), 3); self.assertEqual(sorted(got), sorted(asked[0]))
+            with mock.patch.object(story.looks, 'room', lambda sb, skip=(): {'year': 0}):
+                asked.clear(); self.assertEqual(story.redraw(sb, ids), {}); self.assertEqual(asked, [])                            # no room: no question
+
+    def test_good_scenes_are_kept_and_only_the_rest_is_asked_again(self):
+        sb = self.film(20, lambda i: 'words'); ids = ['s06', 's09', 's12', 's15']; said = []
+        def llm_(prompt, check, repairs=1, **k):
+            try:
+                return check({'scenes': {'s06': {'type': 'year', 'n': 1}}})
+            except ValueError as e:
+                said.append(str(e)); return check({'scenes': {'s06': {'type': 'year', 'n': 2}, 's09': {'type': 'year', 'n': 2}}})
+        with mock.patch.object(story.llm, 'complete_json', llm_), mock.patch.object(story.looks, 'room', lambda sb, skip=(): {'year': 9}), mock.patch.object(story, 'clean_scene', lambda raw, *a: (raw, None)):
+            got = story.redraw(sb, ids)
+        self.assertEqual({k: v['n'] for k, v in got.items()}, {'s06': 1, 's09': 2}); self.assertIn('Send ONLY these again: s09, s12, s15', said[0])
 
 
 if __name__ == '__main__':

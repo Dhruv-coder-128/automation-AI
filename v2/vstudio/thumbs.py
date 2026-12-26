@@ -306,11 +306,11 @@ def make(p: Path, own=None, again=False, judge=True):
                 order.sort(key=lambda q: q['type'] == 'portrait'); k = {'question': 'face', 'poster': 'frame'}.get(k, k) if order[0]['type'] == 'portrait' else k
             name = f'thumbs/{sha(key, k, i, rng.random())[:8]}.jpg'; pages.append({'html': design(k, w, h, order, W[i], num, hot[i % len(hot)], rng.randrange(10 ** 6)) + sticker(p, sb, w, h), 'w': w, 'h': h, 'out': str((p / name).resolve())}); items.append({'file': name, 'design': k, 'words': W[i]})
         draw(pages)
-    best = choose(p, sb, items) if judge else 0
+    same = sha(sb.get('yt_title'), *[(p / i['file']).read_bytes() for i in items])[:16]; best = old['judged'][1] if (old.get('judged') or [''])[0] == same else choose(p, sb, items) if judge else 0
     for f in out.glob('*.jpg'):
         if f'thumbs/{f.name}' not in [i['file'] for i in items]:
             f.unlink(missing_ok=True)
-    write_json(p / 'thumbs.json', {'key': key, 'pick': best, 'by': 'ai', 'own': own, 'texts': sb.get('thumb'), 'items': items}); use(p, best, 'ai'); log(f'3 thumbnails ready ({", ".join(i["design"] for i in items)})', 'thumbs'); return info(p)
+    write_json(p / 'thumbs.json', {'key': key, 'pick': best, 'by': 'ai', 'own': own, 'texts': sb.get('thumb'), 'items': items, **({'judged': [same, best]} if judge else {})}); use(p, best, 'ai'); log(f'3 thumbnails ready ({", ".join(i["design"] for i in items)})', 'thumbs'); return info(p)
 
 
 def choose(p, sb, items):

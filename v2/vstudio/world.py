@@ -4,7 +4,7 @@ import json, random, re, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from . import llm, paths, sandbox, schema, script
-from .util import log, read_json, write_json
+from .util import log, read_json, sha, write_json
 
 KINDS = ('machine', 'tale')
 PLACES = 'street village field forest city road railway sea coast port desert mountain sky space battlefield office home shop bank court hospital lab factory kitchen classroom jail stage museum mine bench'.split()
@@ -359,9 +359,16 @@ def preview(p, sb, ids=None, name='world'):
     return {k: v for k, v in bad.items() if v}, sheets, pics
 
 
-def watch(sb, sheets, pics, F):
+def watch(sb, sheets, pics, F, mem=None):
     """the strictest viewer: what is wrong with the pictures -> {'shots': {id: why}, 'models': {id: [why]}, 'score': 0..10}"""
-    line = {s['id']: s['line'] for s in sb['shots']}; out = {'shots': {}, 'models': {}, 'score': []}
+    from . import critic
+    line = {s['id']: s['line'] for s in sb['shots']}; mem = {} if mem is None else mem; key = {}; uses = {s['id']: [k for k in F['models'] if k in _j(s.get('scene') or {})] for s in sb['shots']}
+    for i in dict.fromkeys(i for _, i in pics):
+        key[i] = sha(line[i], *[Path(f).read_bytes() if Path(f).exists() else str(f) for f, j in pics if j == i])
+    todo = [x for x in pics if (mem.get(x[1]) or {}).get('key') != key[x[1]]]                  # the very same pictures were judged in the round before
+    if len(todo) < len(pics):
+        log(f'{len({i for _, i in todo})} of {len(key)} scenes changed and are looked at again', 'critic'); wide = bool(sb.get('wide')); pics = todo
+        sheets = [critic.labelled_sheet(pics[i:i + 16], Path(pics[i][0]).parent / f'changed{i // 16}.jpg', wide=wide) for i in range(0, len(pics), 16)]
 
     def ask(n):
         part = list(dict.fromkeys(i for _, i in pics[n * 16:n * 16 + 16]))
@@ -380,16 +387,20 @@ Return JSON {{"score": 0 to 10 for how clear and lively it looks (3: one cannot 
                 part, r = job.result()
             except Exception as e:
                 log(f'nobody could look at some of the pictures ({str(e)[:90]})', 'critic', 'warn'); continue
-            out['score'].append(_num(r.get('score'), 0, 10, 5)); out['shots'].update({x['id']: schema.clean(x.get('why'), 240) for x in r['shots'] if isinstance(x, dict) and x.get('id') in part})
-            for x in r.get('models') or []:
-                if isinstance(x, dict) and _id(x.get('id')) in F['models']:
-                    out['models'].setdefault(_id(x['id']), []).append(schema.clean(x.get('why'), 300))
-    out['score'] = round(sum(out['score']) / len(out['score']), 1) if out['score'] else None; return out
+            why = {x['id']: schema.clean(x.get('why'), 240) for x in r['shots'] if isinstance(x, dict) and x.get('id') in part}; bad = [(_id(x.get('id')), schema.clean(x.get('why'), 300)) for x in r.get('models') or [] if isinstance(x, dict) and _id(x.get('id')) in F['models']]
+            for i in part:
+                mem[i] = {'key': key[i], 'why': why.get(i), 'score': _num(r.get('score'), 0, 10, 5), 'models': [b for b in bad if b[0] in uses[i]] or ([b for b in bad if not any(b[0] in uses[j] for j in part)] if i == part[0] else [])}
+    seen = [(i, mem[i]) for i in key if (mem.get(i) or {}).get('key') == key[i]]; out = {'shots': {i: m['why'] for i, m in seen if m['why'] is not None}, 'models': {}}
+    for _, m in seen:
+        for k, t in m['models']:
+            if t not in out['models'].setdefault(k, []):
+                out['models'][k].append(t)
+    out['score'] = round(sum(m['score'] for _, m in seen) / len(seen), 1) if seen else None; return out
 
 
 def make(p, sb, rounds=2):
     """machines, a look at the whole film, repairs. Leaves the storyboard and scene/film.js ready for rendering."""
-    log('building the machines and the world of the film', 'code', pct=28); build_models(p, sb); texts = [s['line'] for s in sb['shots']]; best = None
+    log('building the machines and the world of the film', 'code', pct=28); mem = {}; build_models(p, sb); texts = [s['line'] for s in sb['shots']]; best = None
     for n in range(rounds + 1):
         bad, sheets, pics = preview(p, sb); broken = {k: [] for k in sb['film']['models']}; hard = [m for v in bad.values() for m in v if m.startswith('ERROR')]
         if hard:                                                    # code that does not run: nothing can be seen yet
@@ -401,7 +412,7 @@ def make(p, sb, rounds=2):
             log(f'a machine does not run yet, it is repaired: {hard[0][:120]}', 'code', 'warn', pct=32); build_models(p, sb, {k: sorted(set(hard))[:3] for k in named}); continue
         if llm.provider_name() == 'offline':
             break
-        seen = watch(sb, sheets, pics, sb['film']); why = {i: ', '.join(filter(None, [seen['shots'].get(i), '; '.join(bad.get(i, []))])) for i in {*seen['shots'], *bad}}; score = (seen['score'] or 5) - .25 * len(why) - .7 * len(seen['models'])
+        seen = watch(sb, sheets, pics, sb['film'], mem); why = {i: ', '.join(filter(None, [seen['shots'].get(i), '; '.join(bad.get(i, []))])) for i in {*seen['shots'], *bad}}; score = (seen['score'] or 5) - .25 * len(why) - .7 * len(seen['models'])
         files = {f.name: f.read_text(encoding='utf-8') for f in (p / 'scene').glob('*.js')}; state = (score, json.loads(_j(sb['shots'])), files, seen['score']); log(f'looked at the film: {seen["score"]}/10, {len(why)} scenes and {len(seen["models"])} machines to improve', 'critic', pct=36 + n * 5)
         if best is None or score > best[0]:
             best = state
