@@ -2,6 +2,7 @@
 every word (Gemini Transcribe, free tier, about 5 s for a 3 minute video), and the caption words are matched to what was HEARD.
 So a scene always gets the sound of its own line, in any language, even where the narrator pauses, slows down or adds a breath."""
 import base64, difflib, functools, json, re, subprocess, time, unicodedata, urllib.error, urllib.request
+from . import limits
 
 MODELS = ['gemini-transcribe-1', 'gemini-3.5-transcribe']
 LATE = .07                                          # the recogniser reports word starts this much late (measured against the sound itself)
@@ -18,12 +19,12 @@ def listen(wav, key, timeout=90, waits=(3, 8, 15)):
             req = urllib.request.Request(f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent', body, {'x-goog-api-key': key, 'Content-Type': 'application/json'})
             try:
                 with urllib.request.urlopen(req, timeout=timeout) as r:
-                    got = parse(json.loads(r.read()))
+                    got = parse(json.loads(r.read())); limits.used(model)
                 if got:
                     return got
                 errors.append(f'{model}: no words'); dead.add(model); continue
             except urllib.error.HTTPError as e:
-                msg = e.read().decode('utf-8', 'replace'); errors.append(f'{model} {e.code}'); wait = re.search(r'"retryDelay":\s*"(\d+)', msg)
+                msg = e.read().decode('utf-8', 'replace'); errors.append(f'{model} {e.code}'); limits.refused(model, e.code, msg); wait = re.search(r'"retryDelay":\s*"(\d+)', msg)
                 if e.code < 500 and (e.code != 429 or 'PerDay' in msg):
                     dead.add(model); continue
                 time.sleep(min(30, int(wait[1]) + 1) if wait else pause)

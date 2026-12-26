@@ -2,8 +2,8 @@
 Runs inside the studio (tick every 15 s). Everything is on disk, so a closed window or a restart continues where it stopped."""
 import datetime, os, shutil, threading, time, webbrowser
 from pathlib import Path
-from . import config, director, formats, hits, insta, jobs, learn, paths, pipeline, publish, series, titles, vault, viewers, voice, voice_gemini, thumbs
-from .util import read_json, write_json
+from . import backup, config, director, formats, hits, insta, jobs, learn, paths, pipeline, publish, series, titles, vault, viewers, voice, voice_gemini, thumbs
+from .util import log, read_json, write_json
 
 SETTINGS, DAYS = paths.DATA / 'auto.json', paths.DATA / 'auto_days.json'
 DEFAULT = {'ahead': True, 'opts': {}, 'mode': 'off', 'count': 3, 'language': 'hinglish', 'length': 45, 'long': 1, 'long_length': 480, 'formats': [], 'start': '08:00', 'times': ['12:30', '17:30', '20:30'], 'youtube': True, 'instagram': True, 'privacy': 'public', 'keep': 0, 'open': True, 'logo': True, 'ask': True, 'ends': True, 'clips': False, 'cuts': 1, 'learn': True, 'comments': True, 'sequels': True, 'subtitles': True, 'titles': True, 'ig_follow': True, 'narrator': 'google'}
@@ -292,12 +292,21 @@ def tell(s, day):
 _numbers = 0.0
 
 
+_copy = 0.0
+
+
 def tick(now=None):
-    global _numbers
+    global _numbers, _copy
     now = now or datetime.datetime.now(); day = now.date().isoformat(); s = settings()
     with _lock:
         make(s, now, day); collect(s, day); post(s, now, day); tell(s, day); tidy(s)
-    if vault.connected() and time.time() - _numbers > 4 * 3600 and not jobs.posting():
+    if time.time() - _copy > 3600:
+        _copy = time.time()
+        try:
+            backup.daily()
+        except Exception as e:
+            log(f'no safety copy: {e}', 'backup', 'warn')
+    if vault.info() and time.time() - _numbers > (4 * 3600 if not any(a.get('problem') for a in vault.info().values()) else 1800) and not jobs.posting():
         _numbers = time.time(); threading.Thread(target=numbers, daemon=True).start()
 
 

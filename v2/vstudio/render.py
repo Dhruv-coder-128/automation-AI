@@ -267,7 +267,7 @@ def assemble(project: Path, files, wav: Path, tl, sb=None, out=None):
         s = (read_json(project / 'request.json', {}) or {}).get('series'); more, graph = cta.layers({**sb, **({'series': s} if s else {})}, tl, files, Path(d)) if sb else ([], ''); picture = ['-filter_complex', f'[0:v]{tone}[base];{graph}', '-map', '[v]', '-map', '1:a'] if graph else ['-map', '0:v', '-map', '1:a', '-vf', tone]
         run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-i', wav, *more, *picture,
              '-c:v', 'libx264', '-preset', 'veryfast', *quality, '-g', '60', '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-af', _loudnorm(wav),
-             '-c:a', 'aac', '-b:a', '192k', '-t', f'{tl["duration"]:.3f}', '-movflags', '+faststart', tmp], timeout=1800)
+             '-c:a', 'aac', '-b:a', '192k', '-t', f'{tl["duration"]:.3f}', '-movflags', '+faststart', tmp], timeout=max(1800, int(secs * 8)))
         tmp.replace(out)
     return out
 

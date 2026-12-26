@@ -62,7 +62,7 @@ def _explain(code, raw):
         return PostError('Instagram does not accept more posts right now; it is tried again later', retry=True, code=code, reason=reason, wait=6 * 3600)
     if meta and e.get('code') in (10, 200) or reason == 'insufficientPermissions':
         return PostError('a permission is missing: connect the account again and leave every box ticked', auth=True, code=code, reason=reason)
-    return PostError(msg, retry=code >= 500 or code in (408, 429) or bool(e.get('is_transient')), code=code, reason=reason)
+    return PostError(msg, retry=code >= 500 or code in (408, 429) or code == 400 and not e or bool(e.get('is_transient')), code=code, reason=reason)
 
 
 def call(url, data=None, headers=None, method=None, timeout=60, full=False):
@@ -207,10 +207,10 @@ def refresh_numbers():
     """followers and views for the page (a few free calls, a few times a day)."""
     if vault.ready('youtube'):
         late_covers()
-    for pf in vault.connected():
+    for pf in [k for k in NAMES if vault.info(k)]:                               # also an account with a problem: only so the app notices that it works again
         try:
             if pf == 'youtube':
-                vault.put('youtube', {**_yt_me(token('youtube')), 'seen': time.time()}); ids = [e for e in history() if e['platform'] == 'youtube'][-50:]
+                vault.put('youtube', {**_yt_me(token('youtube')), 'seen': time.time(), **({'problem': ''} if 'permission' not in str((vault.info('youtube') or {}).get('problem')) else {})}); ids = [e for e in history() if e['platform'] == 'youtube'][-50:]
                 if ids:
                     r = call(NET['yt'] + '/videos?part=statistics&id=' + ','.join(e['id'] for e in ids), headers={'Authorization': 'Bearer ' + token('youtube')}).get('items', [])
                     views = {v['id']: int(v.get('statistics', {}).get('viewCount') or 0) for v in r}
@@ -226,7 +226,14 @@ def refresh_numbers():
                     except PostError as x:
                         if x.reason == '100':
                             mark_gone('instagram', [e['id']])
-                vault.put('instagram', {'followers': int(r.get('followers_count') or 0), 'posts': int(r.get('media_count') or 0), 'seen': time.time(), **({'problem': ''} if a.get('problem') == BLOCKED else {})})
+                q = {}
+                try:                                                              # answers only when the app may post: then nothing is wrong any more
+                    x = (call(f'{NET["fb"]}/{a["id"]}/content_publishing_limit?fields=quota_usage,config', headers={'Authorization': 'Bearer ' + token('instagram')}).get('data') or [{}])[0]
+                    q = {'problem': '', 'quota': {'used': int(x.get('quota_usage') or 0), 'limit': int((x.get('config') or {}).get('quota_total') or 0), 'at': time.time()}}
+                except PostError as x:
+                    if x.auth:
+                        raise
+                vault.put('instagram', {'followers': int(r.get('followers_count') or 0), 'posts': int(r.get('media_count') or 0), 'seen': time.time(), **q})
         except (PostError, ValueError, KeyError) as e:
             if getattr(e, 'auth', False):
                 vault.put(pf, {'problem': str(e)})

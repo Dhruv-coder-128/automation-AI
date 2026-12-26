@@ -115,6 +115,72 @@ class Voices(unittest.TestCase):
         L = self.order(True, True); self.assertLess(L.index(g.DRAMA), L.index(g.HOME)); self.assertNotIn(L[0], g.AT_HOME)
 
 
+
+class Limits(unittest.TestCase):
+    """what is left of the free limits, the user's own models, the safety copy, and an Instagram app that works again."""
+    def setUp(self):
+        import shutil, tempfile
+        from unittest import mock
+        from vstudio import backup, limits, voice_gemini
+        self.d = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, self.d, True); (self.d / 'data').mkdir()
+        for o, k, v in ((limits, 'FILE', self.d / 'l.json'), (limits, 'MINE', self.d / 'data' / 'my_models.json'), (backup, 'WHERE', self.d / 'b'), (backup, 'SW', self.d / 'data' / 'backup.json'), (voice_gemini, 'LIMIT', self.d / 'v.json')):
+            p = mock.patch.object(o, k, v); p.start(); self.addCleanup(p.stop)
+
+    def test_google_names_the_limit(self):
+        from unittest import mock
+        from vstudio import limits
+        body = lambda n, id_='GenerateRequestsPerDayPerProjectPerModel-FreeTier': json.dumps({'error': {'details': [{'violations': [{'quotaId': id_, 'quotaValue': str(n)}]}, {'retryDelay': '9s'}]}})
+        m = limits.model_of('https://generativelanguage.googleapis.com/v1beta/models/gemini-9-flash:generateContent'); self.assertEqual(m, 'gemini-9-flash'); self.assertIsNone(limits.row(m)['limit'])
+        for _ in range(3):
+            limits.used(m)
+        limits.refused(m, 429, body(15, 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier')); self.assertEqual((limits.row(m)['used'], limits.row(m)['minute'], limits.row(m)['out']), (3, 15, False))
+        limits.refused(m, 429, body(20)); r = limits.row(m); self.assertEqual((r['limit'], r['left'], r['out'], r['free']), (20, 0, True, True))
+        with mock.patch.object(limits, '_day', lambda: '2099-01-01'):
+            r = limits.row(m); self.assertEqual((r['used'], r['left'], r['out']), (0, 20, False))                  # a new day: full again, the number stays known
+        limits.refused('gemini-paid', 429, body(0)); self.assertFalse(limits.row('gemini-paid')['free']); limits.refused(m, 429, 'not json')
+
+    def test_an_own_model_helps_and_a_wrong_one_is_not_kept(self):
+        from unittest import mock
+        from vstudio import limits, llm
+        with mock.patch.object(limits, 'ask', lambda *a, **k: 'OK'), mock.patch.object(limits, 'look', lambda *a: None):
+            self.assertRaises(ValueError, limits.add, {'service': 'openrouter', 'model': 'a/b', 'key': 'k'}); self.assertRaises(ValueError, limits.add, {'service': 'groq', 'model': 'a/b'}); self.assertRaises(ValueError, limits.add, {'service': 'other', 'model': 'x', 'url': 'http://far.example', 'key': 'k'})
+            L = limits.add({'service': 'groq', 'model': 'a/b', 'key': 'geheim-123', 'use': 'after'}); self.assertTrue(L[0]['key']); self.assertNotIn('geheim', json.dumps(L) + (self.d / 'data' / 'my_models.json').read_text('utf-8'))
+        with mock.patch.object(llm.config, 'load', lambda: {**llm.config.DEFAULTS, 'LLM_PROVIDER': 'antigravity'}):
+            self.assertEqual(llm.chain()[-1], 'own:' + L[0]['id']); limits.change(L[0]['id'], use='first'); self.assertEqual(llm.chain()[1], 'own:' + L[0]['id'])
+            limits._heads(L[0], {'x-ratelimit-limit-requests': '100', 'x-ratelimit-remaining-requests': '0', 'x-ratelimit-reset-requests': '2m59.5s'}); self.assertTrue(limits.public()[0]['left']['out']); self.assertNotIn('own:' + L[0]['id'], llm.chain())
+        with mock.patch.object(limits, 'ask', side_effect=llm.LLMError('HTTP 404: no such model')):
+            self.assertRaises(ValueError, limits.add, {'service': 'groq', 'model': 'nope', 'key': 'other'})
+        self.assertEqual(len(limits.mine()), 1); self.assertEqual(limits._keys(), {'groq': 'geheim-123'}); limits.change(L[0]['id'], drop=True); self.assertEqual((limits.mine(), limits._keys()), ([], {}))
+
+    def test_the_safety_copy_has_no_secrets_and_comes_back(self):
+        import zipfile
+        from unittest import mock
+        from vstudio import backup, paths
+        D = self.d / 'data'; put = lambda n, d: (D / n).write_text(json.dumps(d), 'utf-8')
+        put('presets.json', {'a': 1}); put('accounts.json', {'x': 'SECRET'}); put('my_models.json', {'models': [], '_': 'SECRET'})
+        with mock.patch.object(paths, 'DATA', D), mock.patch.object(backup.config, 'load', lambda: {'GEMINI_API_KEY': 'SECRET', 'AI_IMAGES': 'off'}), mock.patch.object(backup.config, 'save') as saved:
+            n = backup.make()
+            with zipfile.ZipFile(backup.WHERE / n) as z:
+                self.assertNotIn(b'SECRET', b''.join(z.read(i) for i in z.namelist())); self.assertNotIn('accounts.json', z.namelist())
+            put('presets.json', {'a': 2})
+            with zipfile.ZipFile(backup.WHERE / n, 'a') as z:
+                z.writestr('../evil.json', '{}'); z.writestr('accounts.json', '{}')
+            with mock.patch.object(backup.time, 'strftime', lambda *a: 'studio-20990101-000000.zip'):
+                backup.back(n)
+            self.assertEqual(json.loads((D / 'presets.json').read_text('utf-8')), {'a': 1}); self.assertFalse((self.d / 'evil.json').exists()); self.assertIn('SECRET', (D / 'accounts.json').read_text('utf-8')); self.assertEqual(json.loads((D / 'my_models.json').read_text('utf-8'))['_'], 'SECRET')
+            self.assertEqual(len(backup.card()['list']), 2); self.assertRaises(ValueError, backup.back, '../x.zip'); saved.assert_called_once_with({'AI_IMAGES': 'off'})
+
+    def test_the_red_goes_away_when_instagram_works_again(self):
+        from unittest import mock
+        from vstudio import publish
+        A = {'instagram': {'id': '1', 'problem': publish.BLOCKED}}; info = lambda p=None: A if p is None else A.get(p); put = lambda p, d, s=None: A[p].update(d); no = publish.PostError(publish.BLOCKED, auth=True)
+        with mock.patch.object(publish.vault, 'info', info), mock.patch.object(publish.vault, 'put', put), mock.patch.object(publish, 'token', lambda p: 't'), mock.patch.object(publish, 'history', lambda: []):
+            with mock.patch.object(publish, 'call', side_effect=no):
+                publish.refresh_numbers(); self.assertEqual(A['instagram']['problem'], publish.BLOCKED)
+            with mock.patch.object(publish, 'call', lambda u, **k: {'data': [{'quota_usage': 2, 'config': {'quota_total': 100}}]} if 'publishing' in u else {'followers_count': 2, 'media_count': 7}):
+                publish.refresh_numbers()
+        self.assertEqual((A['instagram']['problem'], A['instagram']['posts'], A['instagram']['quota']['used']), ('', 7, 2))
+
 class Whole(unittest.TestCase):
     """a cartoon is one complete story, and a blocked Instagram app is called by its name."""
     def test_the_editor_repairs_and_never_breaks(self):

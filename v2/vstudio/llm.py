@@ -2,7 +2,7 @@
 Every provider does text and (where it can) vision. Retries with backoff+jitter on 429/5xx. Never invents output."""
 import base64, json, mimetypes, re, shutil, subprocess, tempfile, time, urllib.error, urllib.request
 from pathlib import Path
-from . import agy, config
+from . import agy, config, limits
 from .util import backoff, log, run_tree
 
 
@@ -16,9 +16,10 @@ def _http(url, body=None, headers=None, timeout=300):
                                  {'Content-Type': 'application/json', 'User-Agent': 'video-studio/2.0', **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(r.read())
+            d = json.loads(r.read()); limits.used(limits.model_of(url)); return d
     except urllib.error.HTTPError as e:
-        raise LLMError(f'HTTP {e.code}: {e.read().decode(errors="replace")[:300]}', retry=e.code == 429 or e.code >= 500)
+        msg = e.read().decode(errors='replace'); limits.refused(limits.model_of(url), e.code, msg)
+        raise LLMError(f'HTTP {e.code}: {msg[:300]}', retry=e.code == 429 or e.code >= 500)
     except (urllib.error.URLError, TimeoutError) as e:
         raise LLMError(f'network: {e}', retry=True)
 
@@ -172,7 +173,14 @@ _dead = {}                                                        # provider -> 
 def chain():
     cfg = config.load(); first = cfg['LLM_PROVIDER']; av = available()
     order = [first] + ([p for p in FREE_CHAIN if p != first and av.get(p)] if cfg['LLM_FALLBACK'] != 'off' and first != 'offline' else [])
-    return [p for p in order if p in PROVIDERS]
+    order = [p for p in order if p in PROVIDERS]
+    if cfg['LLM_FALLBACK'] != 'off' and first != 'offline':                       # the user's own free models (Settings > Free limits)
+        order = order[:1] + ['own:' + m['id'] for m in limits.helpers('first')] + order[1:] + ['own:' + m['id'] for m in limits.helpers('after')]
+    return order
+
+
+def _own(id_):
+    m = next(x for x in limits.mine() if x['id'] == id_); return lambda prompt, images, model, cfg, timeout: limits.ask(m, prompt, images, min(timeout, 400))
 
 
 def complete(prompt, images=(), fast=False, timeout=900, stage='llm', prefer=None):
@@ -184,7 +192,7 @@ def complete(prompt, images=(), fast=False, timeout=900, stage='llm', prefer=Non
         raise LLMError(f'no LLM in provider "{cfg["LLM_PROVIDER"]}"')
     errors = []
     for name in [n for n in names if n not in _dead] or names[-1:]:
-        fn, big, small = PROVIDERS[name]
+        fn, big, small = PROVIDERS[name] if name in PROVIDERS else (_own(name[4:]), 'LLM_PROVIDER', 'LLM_PROVIDER')
         model = cfg['ANTIGRAVITY_WRITER_MODEL' if fast == 'writer' and name == 'antigravity' else small if fast is True else big]
         try:
             return backoff(lambda: fn(prompt, list(images), model, cfg, timeout, **({'stage': stage} if name == 'antigravity' else {})), tries=2 if len(names) > 1 else 4, base=5,
@@ -216,7 +224,7 @@ def complete_json(prompt, validate=lambda d: d, images=(), fast=False, stage='ll
         reply = complete(ask, images, fast, stage=stage, prefer=prefer)
         try:
             return validate(extract_json(reply))
-        except (ValueError, KeyError, TypeError) as e:
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
             if i == repairs:
                 raise LLMError(f'model reply failed validation: {e}')
             log(f'invalid reply ({str(e)[:160]}), asking again', stage, 'warn')

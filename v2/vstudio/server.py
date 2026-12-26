@@ -1,7 +1,7 @@
 """Local web server (127.0.0.1 only). Run: python -m vstudio.server"""
 import json, mimetypes, os, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import agy, chirp, home_voice, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox, front, paint
+from . import agy, backup, limits, chirp, home_voice, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox, front, paint
 from .util import read_json, write_json
 
 IDEAS, PARTS = threading.Lock(), threading.Lock()
@@ -221,6 +221,10 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, trending.load() or {'date': None, 'ideas': [], 'signals': {}})
             if path == '/api/health':
                 return self.send(200, health.check(gpu='gpu=1' in self.path))
+            if path == '/api/backup':
+                return self.send(200, backup.card())
+            if path == '/api/limits':
+                return self.send(200, limits.card('now=1' in self.path))
             if path == '/api/ai':
                 return self.send(200, agy.status(0 if 'now=1' in self.path else 60))
             if path == '/api/home_voice':
@@ -260,7 +264,7 @@ class H(BaseHTTPRequestHandler):
             if m := re.fullmatch(r'/channel-kit/((?:logo|banner)\.png|banner2\.jpg)', path):
                 return self.file(brand.DIR / m[1])
             if path == '/api/disk':
-                return self.send(200, {'output_mb': round(size_of(paths.OUTPUT) / 1e6), 'cache_mb': round(size_of(paths.CACHE) / 1e6), 'free_gb': round(shutil.disk_usage(paths.V2).free / 1e9)})
+                return self.send(200, {'output_mb': round(size_of(paths.OUTPUT) / 1e6), 'cache_mb': round(size_of(paths.CACHE) / 1e6), 'free_gb': round(shutil.disk_usage(paths.V2).free / 1e9), **limits.short()})
             if m := re.fullmatch(r'/files/([^/]+)/(.+)', path):
                 f = paths.safe_path(pipeline.project_dir(m[1]), *m[2].split('/'))
                 return self.file(f) if f.suffix in SERVE else self.send(404, {'error': 'not found'})
@@ -410,6 +414,22 @@ class H(BaseHTTPRequestHandler):
                     raise ValueError('this part is in work right now: wait until it is finished')
                 req = read_json(paths.OUTPUT / old / 'request.json', {}) if old else {}; p = series.again(m[1], k, bool(d.get('over')), mode='auto', clips=bool(req.get('clips')), voice=req.get('voice'), opts=req.get('opts') or {})
                 return self.send(200, {'project': p.name, 'job': jobs.add('build', ['build', p.name], p.name)})
+            if path == '/api/backup':
+                if d.get('do') == 'back':
+                    if jobs.making():
+                        raise ValueError('a video is in work: put the copy back when it is finished')
+                    backup.back(d.get('name'))
+                elif d.get('do') == 'make':
+                    backup.make()
+                else:
+                    backup.switch(d.get('on'))
+                return self.send(200, backup.card())
+            if path == '/api/limits/add':
+                return self.send(200, {'mine': limits.add(d)})
+            if path == '/api/limits/check':
+                limits.check_free(); return self.send(200, {'ok': True})
+            if m := re.fullmatch(r'/api/limits/([0-9a-f]{8})', path):
+                return self.send(200, {'mine': limits.change(m[1], use=d.get('use'), drop=bool(d.get('drop')))})
             if path == '/api/channel/refresh':                                # look now instead of a few times a day
                 publish.refresh_numbers(); learn.refresh(True); viewers.refresh(True); hits.refresh(True); titles.refresh(True); return self.send(200, {'learn': learn.card(), 'viewers': viewers.card(), 'hits': hits.card()})
             if m := re.fullmatch(r'/api/titles/([\w-]{6,20})', path):                     # another title for a film few people click

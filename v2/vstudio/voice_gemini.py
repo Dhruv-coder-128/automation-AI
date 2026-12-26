@@ -3,7 +3,7 @@ whole script, directed by a style note per format. Every model has its own small
 The "live" models have the same voices too, but they are made for conversations: flat, and they skip or repeat words. They never read a video."""
 import base64, json, re, time, urllib.error, urllib.request, wave
 from pathlib import Path
-from . import chirp, home_voice, paths, vox
+from . import limits, chirp, home_voice, paths, vox
 from .util import log, read_json, sha, write_json
 
 MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts']
@@ -109,6 +109,7 @@ def _request(model, text, voice, style, key, timeout):
     req = urllib.request.Request(f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent', json.dumps(body).encode(), {'x-goog-api-key': key, 'Content-Type': 'application/json'})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         data = json.loads(r.read())
+    limits.used(model)
     blob = next(p['inlineData'] for p in data['candidates'][0]['content']['parts'] if 'inlineData' in p)
     return base64.b64decode(blob['data'])
 
@@ -154,7 +155,7 @@ def speak(text, wav, voice, style, key, timeout=None, models=None, patient=False
             except chirp.Trouble as e:
                 errors.append(f'{model} 429'); log(f'Chirp: {e}', 'voice', 'warn'); break
             except urllib.error.HTTPError as e:
-                msg = e.read().decode('utf-8', 'replace'); errors.append(f'{model} {e.code}')
+                msg = e.read().decode('utf-8', 'replace'); errors.append(f'{model} {e.code}'); limits.refused(model, e.code, msg)
                 wait = re.search(r'"retryDelay":\s*"(\d+)', msg)
                 if e.code == 429 and 'PerDay' not in msg and attempt < waits and wait and int(wait[1]) <= 65:
                     log(f'free voice is busy, waiting {wait[1]}s', 'voice'); time.sleep(int(wait[1]) + 1); continue
