@@ -4,7 +4,7 @@ A script pasted by the user skips the first half and is used word for word."""
 import json, random, re
 from collections import Counter
 from functools import lru_cache
-from . import ends, options, llm, paths, quiz, schema, formats, styles, looks, script, voice
+from . import decide, ends, mascot, options, talk, llm, paths, quiz, schema, formats, styles, looks, script, voice
 from .director import LANGS
 from .schema import MOODS
 from .util import log, read_json
@@ -29,6 +29,7 @@ for _k, _v in SCENES.items():
     _v += [x for x in (['object'] if _k in ('body', 'history') else []) + (['photo', 'portrait', 'chart', 'bars', 'versus', 'document', 'year'] if _k == 'body' else []) + ANY if x not in _v]
 for _v in SCENES.values():
     _v[:] = [x for x in _v if x not in looks.GONE]
+SCENES['decide'] = list(SCENES['case'])
 SCENES['machine'] = SCENES['tale'] = ['film']                              # one drawn 3D world, staged by world.py
 SCENES['cartoon'] = ['toon']                                         # drawn by toon.js, written by toon.py; none of the scenes above
 WHAT_ELSE = {'town': 'city', 'street': 'city', 'skyline': 'city', 'castle': 'fort', 'palace': 'fort', 'harbour': 'port', 'harbor': 'port', 'bazaar': 'market', 'shop': 'market', 'field': 'farm', 'laboratory': 'lab', 'classroom': 'school', 'clinic': 'hospital', 'station': 'railway',
@@ -52,6 +53,7 @@ CRAFT = {        # what the story is made of
     'machine': 'One machine or structure and the one clever trick inside it. First line: what it does that sounds impossible or wrong, as a flat statement, never a question and never a year. Then the obvious idea and why it fails; then part after part, always one that can be SEEN moving (a wheel, a rope, a wedge, a valve), what pushes or pulls it and how hard, with a comparison from daily life. Somebody is always in it or next to it: the passenger, the pilot, the inventor who was laughed at. Correct physics, simple words: a new word is explained by what it does. Say what happens on the day it breaks. End with the trick in one short sentence that throws the first line back.',
     'tale': 'One true, documented, almost unknown story that can be SEEN: a person does something strange with a real thing. First line: a sentence that contradicts itself, no name, no year, no place ("The government declared him dead. He was standing right there."). Everybody laughs; it gets worse in three steps; then it turns out why it was right, or what it cost. Small exact numbers (17 years, 3 metres, 8 dragons), one object that comes back at the end. Every sentence is something a camera can film; no opinions, no morals. The last line turns the first one around.',
     'cartoon': 'A made-up story with characters: a wish, a mess that grows, a twist, a last line that turns the beginning around.',
+    'decide': 'The listener IS the real person in one true, documented moment of decision, spoken to directly ("aap"). The hook puts them into the second itself: what they see, how much time is left. Setup and stakes stay inside their skin: what they know, what they do not know, who dies if they are wrong. Rise builds the case for the one way and then, just as strong, for the other, until nobody can be sure. The part "turn" begins with what the real person did, and here the name, the place and the year are told for the first time. Climax and after: what happened then, minute by minute, what it cost this person, and what would have happened on the other way. Until "turn" not one word gives away which way was taken. Never ask the listener to choose in the narration itself: the film does that with a card of its own just before "turn".',
     'nature': 'One animal, plant or place and the thing it can do that sounds invented. Tell one dangerous moment of its life like a thriller, then how the trick really works inside its body, and what it has to pay for it. True behaviour only, never human feelings as facts.',
 }
 TRUE = ('Use what is real: "photo" for every place, thing, animal, machine, group of people or event (a village, a night, scientists at work, the sleeping valley), "portrait" for a named person, a map scene for where it is or where something moves, '
@@ -71,6 +73,7 @@ PICTURES = {     # what it is shown with
     'scale': 'For depth or height, "depth" (submarine, rocket or drill with a live counter) carries the film: use it 2 times, each time going further.',
     'versus': '"duel" is the scene for every round in which two numbers are spoken; between the rounds real photos of both sides, and the people and reasons behind them.',
     'cartoon': 'Drawn characters on a stage.',
+    'decide': 'Seen through the eyes of the person: "photo" of the real place, machine, control panel, weather and people of that very moment on more than half of the shots, close and tense; the map for where it is, "depth" or one strong number for what is running out. The "portrait" of the real person only after his name was spoken.',
     'quiz': 'These lines are the dare at the start and the answers of a quiz; show the answer itself: a real photo of the thing, person or place, the country on the map, or one strong number.',
     'how': '"diagram" is the heart: use it 2 or 3 times (long film: once in every part), each time for another stretch of the explanation, its items in the order they are spoken. Between them real photos of the real machine, place or thing, and a number as "bars", "duel" or "ratio".',
     'imagine': 'Real photos of the places and things that would change carry it; "diagram" for a chain of consequences or a process, the map for where, "depth", "bars" or "meter" for the number that runs away.',
@@ -117,6 +120,12 @@ SHAPES = {       # how it is told: the shape used longest ago is taken, so two v
         'one day in both': 'One morning to evening in both worlds at the same moment, hour by hour; every hour one number apart.',
         'the hidden round': 'Size, speed and price are quickly decided. Then the one question nobody asks, and it decides who really wins.'},
 }
+SHAPES['decide'] = {
+    'the clock': 'A clock runs through it: how many minutes, then seconds are left. Time runs out sentence by sentence, but only times that are documented are named, the rest is felt.',
+    'eyes only': 'Only what this person sees, hears and feels at that moment, one sense after the other. The world outside is told only after the decision.',
+    'two voices': 'Two voices argue in the head of the person, one for each way; each has an experience or a rule on its side. Then it is silent.',
+    'everybody says': 'Everybody around, the rules and the machines say one thing; one small detail does not fit. The whole decision hangs on that detail.',
+    'the price': 'Go through who pays for which mistake, one by one, from strangers to the own family, until both ways seem impossible.'}
 SHAPES['machine'] = {**SHAPES['how'], 'the day it breaks': 'Begin in the second in which it fails with people in it. Go through the machine backwards from there: what should catch them, and does it?', 'build it with me': 'The viewer builds it: the first, obvious version kills somebody or falls apart, the second almost works, the third is the real one with the clever part.'}
 TEXT = {'kicker': 26, 'title': 60, 'label': 44, 'sub': 60, 'value': 14, 'unit': 14, 'year': 6, 'from_year': 6, 'years': 24, 'highlight': 40, 'top_label': 24, 'bottom_label': 24, 'top_value': 18, 'bottom_value': 18, 'from_label': 14, 'to_label': 14, 'prefix': 3, 'of': 8}
 # drawings of the diagram scene (engine/kit/variants_flat.js), with the words that lead to each one
@@ -144,7 +153,7 @@ def is_pro(fmt):
 def catalogue():
     """scene name -> (use, params), read from the engine so the prompt can never drift from the code."""
     out = {}
-    for f in ('scenes_body.js', 'scenes_doc.js', 'scenes_money.js', 'scenes_show.js', 'variants_quiz.js', 'variants_flat.js'):
+    for f in ('scenes_body.js', 'scenes_doc.js', 'scenes_money.js', 'scenes_show.js', 'variants_quiz.js', 'variants_decide.js', 'variants_flat.js'):
         for m in re.finditer(r"KIT\.scene\('(\w+)', \{[^\n]*?use: (['\"])(.*?)\2, params: (['\"])(.*?)\4", (paths.ENGINE / 'kit' / f).read_text(encoding='utf-8')):
             out[m[1]] = (m[3], m[5])
     return out
@@ -260,6 +269,8 @@ def clean_scene(sc, fmt, media_query='', own=False):
         return {'type': t, **{k: schema.clean(sc[k], 90) for k in ('title', 'next', 'over') if sc.get(k)}, **{k: min(9, max(1, int(sc[k]))) for k in ('part', 'of') if str(sc.get(k) or '').isdigit()}, **({'v': sc['v']} if sc.get('v') in looks.variants()[t] else {})}, []
     if t == 'quiz':
         return quiz.scene(sc, looks.variants()[t])
+    if t == decide.KIND:
+        return decide.scene(sc, looks.variants()[t])
     if t == 'clip':                                      # real film, chosen by clips.py
         return {'type': t, **{k: schema.clean(sc[k], 40) for k in ('title', 'tag') if sc.get(k)}, **({'v': sc['v']} if sc.get('v') in looks.variants()[t] else {})}, []
     if t not in allowed:
@@ -485,7 +496,7 @@ def complete(sb):
     fmt, lang, shots = sb['format'], sb['language'], sb['shots']; todo = [s for s in shots if s.get('fresh')]; nat = native(lang)
     for s in todo:
         if quiz.is_quiz(s):
-            quiz.reread(s)
+            (decide if decide.is_card(s) else quiz).reread(s)
     if not todo:
         return sb
     if fmt == 'cartoon':
@@ -642,8 +653,8 @@ def pace(lang, fmt=None, opts=None):
 def target(req, fmt):
     """(fewest, most) words for the wanted length. Three minutes is the limit for Shorts, so 180 s aims a little lower."""
     if req.get('wide'):
-        n = (voice.goal(req) - ends.seconds(req)) * pace(req['language'], fmt, req.get('opts')); return round(n * 1.0), round(n * 1.1)          # rather a little too much: a voice can be hurried, but never stretched
-    secs = min(req['length'], 171); n = (secs - ends.seconds(req)) * pace(req['language'], fmt, req.get('opts')); return round(n * .97), round(n * (1.08 if secs < 171 else 1.05))
+        n = (voice.goal(req) - ends.seconds(req) - decide.seconds(req)) * talk.part(req) * pace(req['language'], fmt, req.get('opts')); return round(n * 1.0), round(n * 1.1)          # rather a little too much: a voice can be hurried, but never stretched
+    secs = min(req['length'], 171); n = (secs - ends.seconds(req) - decide.seconds(req)) * talk.part(req) * pace(req['language'], fmt, req.get('opts')); return round(n * .97), round(n * (1.08 if secs < 171 else 1.05))
 
 
 # ---------------------------------------------------------------- 1. the story
@@ -1219,9 +1230,14 @@ def write(req, avoid=(), ref=None, exclude=None):
             meta['chapters'] = [{'title': t, 'shot': i} for t, i in zip(meta.pop('titles'), starts)]
         else:
             meta, text = tell(req, fmt, avoid, ref, rows); texts = script.lines(text, 5, 14)
+    told, stops, theirs = texts, [], {}
+    if not own:
+        starts = [c['shot'] for c in meta.get('chapters') or []]; stops = decide.places(texts, req); texts, theirs = talk.add(texts, req, starts, stops)
+        for c, i in zip(meta.get('chapters') or [], starts):
+            c['shot'] = i
     if fmt in world.KINDS:
-        return finish(world.speak(world.stage(texts, meta, req, fmt, rows)), req, rows)
-    sb = dress(texts, meta, req, fmt, own, notes, looks.memory(fmt, rows)); sb['thumb'] = cover_words(sb.get('thumb'), texts)
+        return finish(world.speak(talk.mark(world.stage(texts, meta, req, fmt, rows), theirs, req)), req, rows)
+    sb = decide.insert(talk.mark(dress(texts, meta, req, fmt, own, notes, looks.memory(fmt, rows)), theirs, req), stops); sb['thumb'] = cover_words(sb.get('thumb'), told)
     if meta.get('see'):
         sb['see'] = meta['see']
     return finish(sb, req, rows)
@@ -1232,7 +1248,7 @@ def finish(sb, req, rows):
         sb['opts'] = dict(req['opts'])
     if sb.get('opts', {}).get('question') is False:
         sb['ask'] = ''
-    return looks.assign(polite(ends.add(numbered(sb, req), req=req)), rows)
+    return mascot.attach(looks.assign(polite(ends.add(numbered(sb, req), req=req)), rows), req)
 
 
 def numbered(sb, req):
@@ -1273,7 +1289,7 @@ TEXT
 >>>
 {shown(req['language'])}
 Return ONLY JSON:
-{{"format": "{'|'.join(k for k in SCENES if k not in ('quiz', 'cartoon'))}", "subject": "English Wikipedia article title it is about, or empty", "title": "short title in the language of the text", {TITLE}, "description": "2 sentences", {FOUND}, "music": "{'|'.join(MOODS)}", {THUMB}{', "shots": [{"line": "spoken words", "note": "wanted picture"}]' if need else ''}}}
+{{"format": "{'|'.join(k for k in SCENES if k not in ('quiz', 'cartoon', 'decide'))}", "subject": "English Wikipedia article title it is about, or empty", "title": "short title in the language of the text", {TITLE}, "description": "2 sentences", {FOUND}, "music": "{'|'.join(MOODS)}", {THUMB}{', "shots": [{"line": "spoken words", "note": "wanted picture"}]' if need else ''}}}
 - format: body = health and organs; history = past events and people; map = countries and places; money = business and finance; case = crime and mysteries; versus = two things compared all the way through; scale = sizes, space, nature and everything else.{"""
 - shots: go through the text from top to bottom, one entry per scene. "line" = the words the narrator speaks, COPIED CHARACTER BY CHARACTER from the text: never correct, translate, shorten or complete them; leave out labels, scene numbers and time codes; "" when that scene has no narration. "note" = everything the creator says about the picture, camera, mood and text on screen of that scene, in his words; "" when nothing. Orders about the whole video (style, length, "make a video") belong to no scene.""" if need else ''}'''
 

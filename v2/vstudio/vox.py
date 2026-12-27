@@ -24,6 +24,7 @@ ROLES = {          # only for the characters of cartoons
     'boy': 'a cheeky child, playful', 'girl': 'a clever little girl, lively', 'dada': 'an old grandfather, warm, very expressive', 'dadi': 'an old grandmother, strict but loving', 'beast': 'a huge proud beast, growling', 'squeak': 'a tiny nervous cartoon animal, panicking', 'sly': 'a sly trickster, smug', 'lady': 'a confident funny woman', 'uncle': 'a loud funny uncle, exaggerated',
 }
 LIKE = {'Algenib': 'gravel', 'Charon': 'saga', 'Orus': 'epic', 'Algieba': 'story', 'Fenrir': 'fresh', 'Puck': 'fresh', 'Sulafat': 'amma', 'Kore': 'bright', 'Aoede': 'bright', 'Leda': 'bright'}
+talk = False                                                                        # a story told by two (talk.py), not a cartoon
 roles, moods, lang, take = {}, {}, 'hinglish', 0                                   # for the film that is being read: sentence -> person (a cartoon whose characters speak); which take, so that a second try sounds different
 PAUSE, IDLE = .2, 40                                  # silence between two pieces; the memory is given back after so many quiet seconds
 _lock, _srv, _get = threading.RLock(), {'p': None, 'port': 0, 'used': 0.0, 'broken': '', 'when': 0.0}, {'share': 0, 'on': False, 'error': ''}

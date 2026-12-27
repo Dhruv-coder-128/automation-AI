@@ -2,7 +2,7 @@
 import json, re, subprocess, tempfile, time
 from collections import Counter
 from pathlib import Path
-from . import cta, looks, paths, quiz, styles
+from . import cta, looks, mascot, paths, quiz, styles
 from .health import chrome_path
 from .util import clock, log, run, sha, read_json, write_json, media_duration
 
@@ -57,6 +57,7 @@ def page_data(project: Path, sb, tl, style, geo=None, media=None):
             out['chapter'] = {'n': part[i][0], 'title': part[i][1]}
         if (out.get('dir') or art).get('layout') == 'page':
             out['start'] = times[s['id']]['start']
+        out.update(mascot.drawn(sb, s))
         if i == 0 and sb.get('engine') == 'scenes':                       # the first seconds: the thumbnail's words in large letters, and one of four ways to move
             w = [x for x in ((sb.get('thumb') or {}).get('words') or []) if x]; out['hook'] = {'text': w[0] if w else sb['title'], 'v': seed % 12}
             sc = s.get('scene') or {}
@@ -140,7 +141,7 @@ def engine_hash():
 def shot_key(project: Path, data, shot, eh):
     scene = project / 'scene' / f'shot_{shot["id"]}.js'
     img = project / 'media' / f'{shot["id"]}.jpg'; film = project / 'media' / f'{shot["id"]}.mp4'
-    board = sorted((project / 'media').glob('*.jpg')) if (shot.get('scene') or {}).get('type') in ('board', 'versus', 'photo') else []      # these show other shots' photos too
+    board = sorted((project / 'media').glob('*.jpg')) if (shot.get('scene') or {}).get('type') in ('board', 'versus', 'photo', 'decide') else []      # these show other shots' photos too
     index = [s['id'] for s in data['shots']].index(shot['id']); logo = project / 'logo.png'; card = [data.get('brand'), logo.read_bytes() if logo.exists() else b''] if (shot.get('scene') or {}).get('type') in ('intro', 'outro') else []
     world = [data.get('film'), [[s['id'], s['dur'], s['words'], s.get('scene')] for s in data['shots']], (project / 'scene' / 'film.js').read_bytes() if (project / 'scene' / 'film.js').exists() else b''] if (shot.get('scene') or {}).get('type') == 'film' else []          # one world: every scene depends on the whole description
     return sha(*card, *world, shot, index, data.get('era'), data['style'], data['wide'], data['title'] if 'rail' in str((data['style'].get('dir') or {}).get('layout')) else '', data['cast'], data['seed'], data['geo'] is not None, eh,

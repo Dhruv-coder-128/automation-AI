@@ -499,7 +499,7 @@ def _synth_whole(project, storyboard, voice, result):
     adir = project / 'audio'; name = voice.split(':', 1)[1]; shots = storyboard['shots']
     texts, lines = [spoken(s) for s in shots], [s['line'] for s in shots]
     fmt, lang = storyboard.get('format') or 'body', storyboard.get('language', 'en')
-    art = storyboard.get('art') or {}; own = [art.get('narrator') if name == 'auto' else '', art.get('tone')] if art.get('narrator') or art.get('tone') else []; opts = storyboard.get('opts') or {}; own += [opts['pace']] if opts.get('pace') else []
+    art = storyboard.get('art') or {}; own = [art.get('narrator') if name == 'auto' else '', art.get('tone')] if art.get('narrator') or art.get('tone') else []; opts = storyboard.get('opts') or {}; own += [opts['pace']] if opts.get('pace') else []; own += [storyboard['talk']['who']] if storyboard.get('talk') else []
     key = sha('whole', *texts, voice, SPEED.get(lang, 1.0), fmt, *own)[:20]; there = all(s['id'] in result and (adir / result[s['id']]['wav']).exists() for s in shots); bad = any(isinstance(v, dict) and v.get('bad') for v in result.values())
     weak = bool(read_json(project / 'request.json', {}).get('best_voice')) and result.get('_model') in (voice_gemini.SPARE, *voice_gemini.AT_HOME) and not vox.roles or bool(vox.roles and there and result.get('_take') and not result.get('_cast') and read_json(project / 'request.json', {}).get('recast'))         # the user wants this film read by a better model, or its characters by actors
     same = result.get('_take') == key and there and not plain(result) and not bad and not weak
@@ -563,8 +563,8 @@ def synth(project: Path, storyboard: dict, voice: str = BEST):
     if not key and not here:
         raise RuntimeError('the voice needs the free Google key: open Settings and paste it there')
     try:
-        vox.take = 0; vox.lang = storyboard.get('language', 'en'); vox.roles, vox.moods = roles(project, storyboard, voice), feelings(storyboard)
-        voice_gemini.allow_spare('play' if vox.roles and not voice.startswith('home:') and not r.get('best_voice') or vox.roles and r.get('spare_voice') else 'plain' if plainly else 'only' if voice.startswith('home:') or not key else True if r.get('spare_voice') else False if r.get('best_voice') else None); return _synth_whole(project, storyboard, voice, read_json(project / 'words.json', {}))
+        vox.take = 0; vox.lang = storyboard.get('language', 'en'); vox.talk, vox.roles, vox.moods = bool(storyboard.get('talk')), roles(project, storyboard, voice), feelings(storyboard)
+        voice_gemini.allow_spare('play' if vox.roles and not vox.talk and not voice.startswith('home:') and not r.get('best_voice') or vox.roles and r.get('spare_voice') else 'plain' if plainly else 'only' if voice.startswith('home:') or not key else True if r.get('spare_voice') else False if r.get('best_voice') else None); return _synth_whole(project, storyboard, voice, read_json(project / 'words.json', {}))
     except voice_gemini.DailyLimit as e:
         raise voice_gemini.Later("Google's free voice is used up for today", voice_gemini.resets() or time.time() + 3600) from e
     except voice_gemini.WrongKey:
@@ -576,12 +576,14 @@ def synth(project: Path, storyboard: dict, voice: str = BEST):
             raise
         raise voice_gemini.Later(f"Google's voice did not answer properly ({str(e)[:140]})") from e
     finally:
-        voice_gemini.allow_spare(None); vox.roles = {}; vox.moods = {}; vox.take = 0; vox.stop()
+        voice_gemini.allow_spare(None); vox.roles = {}; vox.moods = {}; vox.take = 0; vox.talk = False; vox.stop()
 
 
 def roles(project, sb, voice):
     """cartoon: sentence -> person of vox.py. The voice the user picked is the storyteller; the characters always have their own. Empty when one storyteller tells it all."""
-    from . import toon
+    from . import talk, toon
+    if sb.get('talk'):
+        return {} if voice.startswith('home:') and (not vox.usable() or voice[5:] in home_voice.PEOPLE) else talk.roles(sb, spoken)
     if not sb.get('toon') or sb['toon'].get('told') == 'narrator' or voice.startswith('home:') and (not vox.usable() or voice[5:] in home_voice.PEOPLE):
         return {}
     art = (sb.get('art') or {}).get('narrator') or voice_gemini.AUTO['cartoon']; who = toon.voices(sb); P = vox.cast(sb['toon']['cast'], art if voice in ('gemini:auto', 'home:auto') else voice.split(':', 1)[1]); return {spoken(s): P[c['id']] for s, c in zip(sb['shots'], who) if c}

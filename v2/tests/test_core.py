@@ -894,7 +894,7 @@ class Stories(unittest.TestCase):
     def test_looks_use_what_the_engine_has(self):
         from vstudio import formats, looks, story
         cat = story.catalogue()
-        self.assertEqual([t for t in looks.variants() if t not in cat], ['intro', 'outro', 'clip', 'quiz'])  # quiz questions come from quiz.py, clips are chosen by clips.py; the channel's own cards are not offered to the writer
+        self.assertEqual([t for t in looks.variants() if t not in cat], ['intro', 'outro', 'clip', 'decide', 'quiz'])  # quiz questions come from quiz.py, the decision from decide.py, clips are chosen by clips.py; the channel's own cards are not offered to the writer
         for k, L in looks.looks().items():
             self.assertEqual([t for t in L['trans'] if t not in schema.TRANSITIONS], [], k); self.assertEqual([m for m in L['music'] if m not in schema.MOODS], [], k); self.assertEqual([f for f in L['formats'] if f not in formats.PRO], [], k)
         for f in formats.PRO:

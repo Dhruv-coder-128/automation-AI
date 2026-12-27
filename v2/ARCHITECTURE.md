@@ -225,3 +225,9 @@ One at a time; the old ones stay. After it `python -m unittest tests.test_studio
 - **A cartoon place, pose, face, thing or effect:** one entry in `PL`, `ACT`, `MOOD`, `PROP`, `SET` or `FX` of `engine/kit/toon.js`, and the same word in the matching list of `vstudio/toon.py`.
 - **A change between scenes:** the transition list in `engine/runtime.js` and `TRANSITIONS` in `vstudio/schema.py`.
 - Rules: no rings, no toy models, no pink, blue or purple themes; readable on a phone; upright and wide; nothing over the subtitles; the same frame must look the same every time (no `Math.random`, use `K.seed`).
+
+## The decision, the talk of two, the mascot
+- `decide.py` (format `decide`): the story is written by `story.tell` like any other; `places` asks once where it has to stop, `insert` puts the card (scene type `decide`, `engine/kit/variants_decide.js`) into the finished storyboard. It is a card with a clock, so `quiz.is_quiz`, `hold`, `holds` and `sounds` cover it.
+- `talk.py` (`opts.talk`, `opts.friend`): `add` puts short lines of a friend between the finished lines (one line = one shot), `mark` sets `shot.by = 'friend'` and `sb.talk`. `voice.roles` gives these lines to another person; `actors.play` records what one of them says without a break as one piece (`blocks`). `vox.talk` tells the voice code that it is not a cartoon.
+- `mascot.py` (`data/mascot.json`): `attach` runs last in `story.finish` and sets `shot.guest`; the character is copied into `sb.mascot`, so old films stay as they are. Drawn by `KIT.toon.guest` on the top layer of `runtime.js`. `BUSY` lists the scenes where he would stand in front of writing.
+- `market.py`: `questions` turns the searches with the day and with every press, `_show` keeps what was seen in `past`.

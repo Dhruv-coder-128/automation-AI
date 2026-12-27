@@ -1,7 +1,7 @@
 """Local web server (127.0.0.1 only). Run: python -m vstudio.server"""
 import json, mimetypes, os, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import agy, alerts, backup, desk, drive, limits, chirp, home_voice, market, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox, front, paint, live, pool
+from . import agy, alerts, backup, desk, drive, limits, chirp, home_voice, market, mascot, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox, front, paint, live, pool
 from .util import read_json, write_json
 
 IDEAS, PARTS = threading.Lock(), threading.Lock()
@@ -96,7 +96,7 @@ def save_storyboard(p, data):
     if len(data['shots']) < 3:
         raise ValueError('a video needs at least three lines')
     sb = schema.normalize(data, style['id'], req['language'], style['captions']['mode'])
-    sb.update({k: old[k] for k in ('format', 'engine', 'shape', 'own', 'wide', 'varied', 'sources', 'ways', 'toon', 'film', *(k for k in ('art', 'thumb', 'hashtags', 'ask', 'also') if not sb.get(k))) + (() if sb.get('look') in looks.looks() else ('look',)) if old.get(k)})
+    sb.update({k: old[k] for k in ('format', 'engine', 'shape', 'own', 'wide', 'varied', 'sources', 'ways', 'toon', 'film', 'talk', 'mascot', *(k for k in ('art', 'thumb', 'hashtags', 'ask', 'also') if not sb.get(k))) + (() if sb.get('look') in looks.looks() else ('look',)) if old.get(k)})
     if old.get('chapters'):                                             # lines were added or removed: a chapter still starts at its own first line
         where = {s['line']: i for i, s in reversed(list(enumerate(sb['shots'])))}; begins = [(c, old['shots'][c['shot']]['line']) for c in old['chapters'] if c['shot'] < len(old['shots'])]
         sb['chapters'] = [{**c, 'shot': where[line]} if c['shot'] >= len(sb['shots']) or sb['shots'][c['shot']]['line'] != line else c for c, line in begins if line in where]
@@ -220,7 +220,7 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/series':
                 return self.send(200, series.listing())
             if path == '/api/presets':                                      # everything the page "My styles" works with
-                return self.send(200, {'presets': presets.all_(), 'toon': toon.options(), 'themes': themes.options()})
+                return self.send(200, {'presets': presets.all_(), 'toon': toon.options(), 'themes': themes.options(), 'mascot': mascot.card()})
             if path == '/api/presets/export':
                 return self.send(200, presets.export())
             if path == '/api/trending':
@@ -395,6 +395,8 @@ class H(BaseHTTPRequestHandler):
                 paint.start(); return self.send(200, paint.card())
             if path == '/api/home_voice':                                   # get the narrator that lives on this PC
                 (vox if d.get('what') == 'drama' else home_voice).start(); return self.send(200, {**home_voice.card(), 'drama': vox.card()})
+            if path == '/api/mascot':
+                return self.send(200, mascot.save(d))
             if path == '/api/presets':
                 return self.send(200, presets.keep(d['save']) if isinstance(d.get('save'), dict) else presets.dream(d['dream']) if d.get('dream') else {'n': presets.bring(d['bring'])} if d.get('bring') else presets.forget(str(d.get('delete'))) or {'ok': True})
             if path == '/api/characters':
@@ -509,7 +511,7 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/market':                                    # look again at what people watch, or one video by its link
                 if d.get('link') or d.get('note'):
                     item = market.add(d.get('link'), d.get('note')); return self.send(200, {**market.card(bool(d.get('long'))), 'added': item['vid']})
-                market.refresh(bool(d.get('long')), force=True); return self.send(200, market.card(bool(d.get('long'))))
+                market.refresh(bool(d.get('long')), force=True, stay=bool(d.get('day'))); return self.send(200, market.card(bool(d.get('long'))))
             if path == '/api/trending/refresh':
                 return self.send(200, {'job': jobs.add('trending', ['trending', '--refresh'])})
             if path == '/api/delete':

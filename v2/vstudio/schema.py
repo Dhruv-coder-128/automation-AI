@@ -74,6 +74,11 @@ def normalize(raw: dict, style: str = '', language: str = 'en', caption_default:
             shot['caption_y'] = int(min(1440, max(300, s.get('caption_y') or s.get('caption_y_hint'))))
         if s.get('fresh') in ('new', 'edited'):                    # added or changed by hand: the next build writes what is missing (story.complete)
             shot['fresh'] = s['fresh']
+        if s.get('by') == 'friend':                                # told by two (talk.py): this is the friend's line
+            shot['by'] = 'friend'
+        g = s.get('guest')
+        if isinstance(g, dict):                                    # the mascot comes in here (mascot.py)
+            shot['guest'] = {**{k: clean(g[k], 24) for k in ('mood', 'act', 'in', 'say') if g.get(k)}, 'side': -1 if g.get('side') == -1 else 1, **{k: True for k in ('speaks', 'end') if g.get(k) is True}}
         if isinstance(s.get('scene'), dict) and s['scene'].get('type'):
             shot['scene'] = s['scene']                         # scene library choice (pro mode); checked by story.clean_scene
         shots.append(shot)

@@ -40,7 +40,7 @@ ASKS = re.compile(r'subscrib|सब्सक्राइब|સબ્સ્ક�
 
 def is_card(s):
     """scenes that are drawn over the whole frame and never exchanged for another: the channel's cards and the questions of a quiz."""
-    return (s.get('scene') or {}).get('type') in (*TYPES, 'quiz')
+    return (s.get('scene') or {}).get('type') in (*TYPES, 'quiz', 'decide')
 
 
 def wanted():

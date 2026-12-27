@@ -425,6 +425,7 @@ window.VS = (() => {
     if (L.letterbox) { out.fillStyle = '#000'; out.fillRect(0, 0, W, L.letterbox); out.fillRect(0, H - L.letterbox, W, L.letterbox); }
     u.setTransform(1, 0, 0, 1, 0, 0); if (WIDE) { subtitles(s, now); chapterTag(s, now); } else captions(s, now);
     if (first || s.lib?.film && s.shot.hook && D.film?.ink?.hook) hookText(s, now);
+    if (s.shot.guest && KIT.toon?.guest) { u.setTransform(1, 0, 0, 1, 0, 0); KIT.toon.guest(u, s.shot.guest, { t: now, dur: s.shot.dur, words: s.shot.words, W, H }); }
     if (D.names && s.index === D.shots.length - 1) {           // whose photos were seen: the free licences ask for the names. Small, in the last picture of the film
       out.save(); out.font = `500 ${WIDE ? 15 : 17}px Inter, 'Nirmala UI', sans-serif`; out.textAlign = 'center'; out.textBaseline = 'alphabetic'; const L = []; let cur = '';
       for (const w of String(D.names).split(' ')) { const t = cur ? cur + ' ' + w : w; if (out.measureText(t).width > W - (WIDE ? 320 : 130) && cur) { L.push(cur); cur = w; } else cur = t; }

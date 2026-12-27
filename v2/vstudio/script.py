@@ -147,8 +147,8 @@ def edited(old, new, language='en'):
         if not words(text):
             continue
         if o and text == o['line']:
-            at[o['id']] = len(out); out.append({**s, 'speech': s.get('speech') or o.get('speech')} if s.get('speech') or o.get('speech') else {**s}); continue
-        parts = lines(text) if len(words(text)) > 16 or len(sentences(text)) > 1 and len(words(text)) > 9 else [text]
+            s = {**{k: o[k] for k in ('by', 'guest') if k in o}, **s}; at[o['id']] = len(out); out.append({**s, 'speech': s.get('speech') or o.get('speech')} if s.get('speech') or o.get('speech') else {**s}); continue
+        parts = [text] if o and (o.get('scene') or {}).get('type') in ('quiz', 'decide') else lines(text) if len(words(text)) > 16 or len(sentences(text)) > 1 and len(words(text)) > 9 else [text]
         own = s.get('speech') if o and s.get('speech') and s['speech'] != o.get('speech') and len(parts) == 1 else None        # the AI rewrote both together
         for k, part in enumerate(parts):
             keep = {a: b for a, b in (o or {}).items() if a not in ('speech', 'highlight', 'fresh', 'media_query' if k else '')} if o and not k else {}

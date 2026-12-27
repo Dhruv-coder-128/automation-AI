@@ -61,6 +61,15 @@ Pick **Cartoon Story** or one of the cartoon presets. The first six follow what 
 - In parts: open **Series**, choose Cartoon Story or a preset. The characters stay the same through all parts.
 - Your own script works too: write the names in front of the lines or simply tell the story.
 
+## Aap Hote To? (the viewer decides)
+Choose **Aap Hote To?** as the kind of video. The viewer is the person in a true story. Just before the decision the film stops, A and B are on the screen, three seconds run, and then the story tells what really happened. The question also goes into the first comment, so people write A or B. A Short stops once, a film of 90 seconds or more twice, a long one up to three times. Your own pasted script never gets such a card.
+
+## Told by two
+**Customize > Told by two**: a friend sits beside the narrator, asks what every listener wants to know, and the narrator answers. The story itself does not change, only short lines are added. The friend's voice can be chosen; with a mascot it is the mascot who asks. It takes one more Google recording per video. Not for cartoons, quizzes and your own scripts.
+
+## The mascot of the channel
+**My styles > Mascot**: one character that jumps into every new video for a few seconds. Choose a ready one, one of your characters, or draw a new one, and decide how often, which side, how big, with or without a speech bubble, and which words. Off until you switch it on; under **Customize** it can be left out of a single video. Videos that exist never change.
+
 ## My styles: new kinds of video without a programmer
 Open **My styles**. Everything here belongs to you, needs no Claude, and stays through every update.
 - **Presets:** write one sentence ("Gujarati gaam na be kaka ni comedy") and press **Make preset**. The studio writes the recipe: how it is told, sixteen topics, style, music. Change what you like and save. It appears on the start page, in Series, and under **Kinds of video** in My channel, so the daily mode can use it. New topics are found when the list runs low.
@@ -83,6 +92,7 @@ After the upload, open the Short in YouTube Studio and choose the film under **R
 - A new list comes once a day, **Look again** asks up to three times a day (about 1,700 of YouTube's 10,000 free units each time).
 - **I saw a good reel or video** takes a link. YouTube tells the title; Instagram tells apps nothing about other people's reels, so add a few words.
 - The daily mode takes most of its topics from this list. Switch: **My channel** > Where ideas come from.
+Every day the page shows other videos, and **Show new ones** brings the next ones at once. What was shown before stays away for 150 days. New searches at YouTube are limited to three a day, because the free quota is also needed for uploads.
 
 ## Make a video from your own script
 Open the **My own script** tab and paste:

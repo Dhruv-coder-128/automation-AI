@@ -145,7 +145,17 @@ FORMATS.update({
 })
 
 
-PRO = ('machine', 'tale', 'body', 'history', 'life', 'how', 'imagine', 'scale', 'nature', 'map', 'money', 'case', 'versus', 'quiz', 'cartoon')          # made from the built-in scene library (story.py): fast and always polished
+FORMATS['decide'] = {
+    'label': 'Aap Hote To?', 'emoji': '⏱️', 'style': 'history-doc',
+    'blurb': 'A true moment: the viewer must choose A or B in 3 seconds', 'topics': 'disasters survived, pilots, ship captains, soldiers, doctors in an emergency, mountaineers, rescue missions, engineers before a launch, spies, train drivers, ordinary people in danger',
+    'hooks': ['Five missiles are coming towards you. You have a few minutes.', 'Both engines are dead, and below you is a city.', 'Cut your own arm, or die here. Nobody will come.'],
+    'beats': 'The viewer is the person: what you see, what you know, how much time is left. Both ways have a good reason. The film stops, the viewer chooses. Then what the real person did, what it cost, and what would have happened on the other way.',
+    'ideas': ['1983: your screen shows five American missiles, do you report them', 'Both engines are dead over New York, back to the airport or into the river', 'Your arm is trapped under a rock in a canyon and nobody knows where you are', 'The submarine is out of contact and the captain wants to fire the nuclear torpedo', 'A gas is leaking at the station in Bhopal and a full train is about to arrive',
+              'The plane crashed in the Andes, wait for help or walk over the mountains', 'Oxygen is running out on the way to the Moon, turn round or fly on', 'The roof of your plane has torn off at 7000 metres', 'You are a doctor in Antarctica and it is your own appendix', 'The mine is flooded and the rescue capsule has never been tested',
+              'Your ship is on fire next to a harbour full of people', 'The engineer says the rocket must not fly, everybody else wants to launch', 'Your climbing partner hangs on the rope and pulls you down', 'The cave is filling with water and twelve boys cannot dive']}
+
+
+PRO = ('machine', 'tale', 'decide', 'body', 'history', 'life', 'how', 'imagine', 'scale', 'nature', 'map', 'money', 'case', 'versus', 'quiz', 'cartoon')          # made from the built-in scene library (story.py): fast and always polished
 
 
 TRUE = tuple(k for k in PRO if k != 'cartoon')                      # what the daily mode makes when no kind is chosen: a channel of true stories gets a cartoon only when its owner wants one

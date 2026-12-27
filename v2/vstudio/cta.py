@@ -27,7 +27,7 @@ WORDS = {       # what the channel offers, never a promise it cannot keep and ne
            'versus': ['આગળનો મુકાબલો કોનો?', 'આવા વધુ મુકાબલા', 'તમે કોની તરફ?'], 'quiz': ['આગળની ક્વિઝ જલ્દી', 'આગળની ક્વિઝ જીતશો?', 'બહુ સહેલું હતું?'],
            'how': ['વધુ વાતો, સરળ ભાષામાં', 'હવે તમને ખબર છે કેવી રીતે', 'વધુ જાણવું છે?'], 'imagine': ['વધુ અનોખા સવાલ', 'આગળનો સવાલ શું હોય?', 'વિચારતા રહો'], 'life': ['વધુ સાચાં જીવન', 'આવા લોકોને જાણો', 'આગળની વાત કોની?'], 'nature': ['જંગલનાં વધુ રહસ્યો', 'કુદરત સૌથી અનોખી છે', 'આગળના પ્રાણીને મળો']}}
 for _w in WORDS.values():
-    _w.update({'machine': _w['how'], 'tale': _w['history']})
+    _w.update({'machine': _w['how'], 'tale': _w['history'], 'decide': _w['case']})
 
 
 def wanted():
@@ -42,7 +42,7 @@ def channel():
 def moments(sb, tl):
     """when to ask: never in the first seconds and never in the last ones, always at the start of a scene. A Short is asked once
     (twice from two minutes on), when the story is well under way; a long film three times."""
-    d = tl['duration']; art = sb.get('art') or {}; full = {t['start'] + .3 for s, t in zip(sb['shots'], tl['shots']) if (s.get('scene') or {}).get('type') in ('diagram', 'list', 'cause', 'bars', 'chart', 'ratio', 'duel', 'versus', 'split', 'document')}
+    d = tl['duration']; art = sb.get('art') or {}; full = {t['start'] + .3 for s, t in zip(sb['shots'], tl['shots']) if s.get('guest') or (s.get('scene') or {}).get('type') in ('diagram', 'list', 'cause', 'bars', 'chart', 'ratio', 'duel', 'versus', 'split', 'document')}
     if d < 20 or sb.get('engine') != 'scenes' or not options.of(sb)['cta']:
         return []
     from . import ends

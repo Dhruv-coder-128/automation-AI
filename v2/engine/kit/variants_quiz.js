@@ -71,6 +71,7 @@
     pie(c, x, y, r, u) { const { g } = c; g.save(); g.fillStyle = c.ink + '22'; g.beginPath(); g.arc(x, y, r, 0, 2 * PI); g.fill(); g.fillStyle = c.acc; g.beginPath(); g.moveTo(x, y); g.arc(x, y, r * .88, -PI / 2, -PI / 2 + 2 * PI * Math.max(.0001, 1 - u)); g.closePath(); g.fill(); for (let i = 0; i < 12; i++) { const a = i * PI / 6; g.fillStyle = c.ink; g.beginPath(); g.arc(x + Math.cos(a) * r * 1.16, y + Math.sin(a) * r * 1.16, i % 3 ? 4 : 8, 0, 2 * PI); g.fill(); } g.restore(); },
     blocks(c, x, y, r, u) { const { g } = c, n = 12, w = 62; g.save(); for (let i = 0; i < n; i++) { const k = clamp((1 - u) * n - i); g.fillStyle = k > 0 ? c.acc : c.ink + '1f'; const h = 30 + 44 * k; g.beginPath(); g.roundRect(x + (i - (n - 1) / 2) * (w + 10) - w / 2, y - h / 2, w, h, 12); g.fill(); } g.restore(); },
   };
+  KIT.quizKit = { TIME, clock };          // for the decision, which runs on the same clock
   // the ways the three answers stand there: place of answer i -> [x, y, w, h, how it is shaped, how it comes in]
   const LAY = {
     bars: (i) => [540, 900 + i * 196, 860, 162, 'round', 'left'], kbc: (i) => [540, 910 + i * 190, 880, 152, 'hexa', 'flip'], steps: (i) => [470 + i * 70, 900 + i * 194, 720, 160, 'tag', 'right'],

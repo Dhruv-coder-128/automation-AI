@@ -1,13 +1,15 @@
 """What people watch right now. YouTube's own search says which videos of the last three weeks were watched most, kind by kind; a video that got far more
 views than its channel has subscribers was carried by its topic, not by its fans. The AI turns the best ones into topics for this app (the same subject, and
 one that feeds the same appetite) and says why strangers stopped. Only titles and numbers are read: the story is always written new, from its own facts.
+The page shows one handful at a time: what was shown on another day, or before the button was pressed, does not come back (turn()).
 Costs nothing: about 1,700 of the 10,000 free YouTube units a day. Instagram offers no such search to apps; a reel can be handed in by link and a few words."""
-import datetime, re, threading, time, urllib.parse
+import datetime, random, re, threading, time, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from . import formats, llm, paths, schema, vault
 from .util import log, read_json, sha, write_json
 
 FILE = paths.DATA / 'market.json'; _lock = threading.Lock()
+SHOW, AWAY = 24, 150                      # how many the page shows at a time; how many days a video that was shown stays away
 FRESH, KEEP, SPAN, ASKS, LEAST = 20 * 3600, 21, 21, 3, 50_000           # how old a list may be; days a video stays in it; days back; searches a day; fewest views
 HINDI = {'machine': ('machine kaise kaam karti hai 3d', 'engineering facts hindi 3d animation'), 'tale': ('ajeeb sachi kahani 3d animation',), 'how': ('kaise kaam karta hai engineering', 'कैसे बनता है'), 'imagine': ('kya hoga agar', 'क्यों नहीं facts'), 'body': ('sharir ke andar kya hota hai',), 'history': ('sachi kahani itihas',), 'life': ('success story hindi',),
          'scale': ('space facts hindi',), 'nature': ('janwar facts hindi',), 'map': ('desh geography facts hindi',), 'money': ('business story hindi',), 'case': ('rahasya mystery sach hindi',), 'versus': ('comparison facts hindi',), 'cartoon': ('3d animation kahani hindi',)}
@@ -49,16 +51,28 @@ def heat(r):
     return (r['views'] / max(r['days'], 1)) ** .5 * min(200, max(.2, r['times'])) ** .3
 
 
-def search(wide=False):
+def questions(en, wide, turn, day=None):
+    """what YouTube is asked. Half of it is the fixed list, the other half another subject of every kind each time: the same questions only bring the same videos."""
+    fixed = [(f, q, 'IN', 'hi') for f, Q in ({} if en else HINDI).items() for q in Q] + [(f, q, 'US', 'en') for f, Q in WORLD.items() for q in Q][:None if en or wide else 4]
+    rng = random.Random(f'{day or datetime.date.today().isoformat()} {turn} {wide}'); most = 12 if wide else 17; new = []
+    for k in formats.PRO:
+        if k in ('quiz', 'cartoon') or wide and k in ('versus', 'nature', 'map', 'scale'):
+            continue
+        for t in rng.sample(L := [x.strip() for x in formats.FORMATS[k]['topics'].split(',') if 2 < len(x.strip()) < 34], min(2, len(L))):
+            new.append((k, f'{t} explained' if en else f'{t} {"kahani" if k in ("history", "life", "case", "tale", "decide") else "facts"} hindi', 'US' if en else 'IN', 'en' if en else 'hi'))
+    if wide:
+        fixed = [j for j in fixed if j[0] in ('machine', 'tale', 'how', 'history', 'case', 'money', 'life', 'body', 'imagine')]
+    rng.shuffle(new); rng.shuffle(fixed); n = most if turn == 0 and day is None and not read_json(FILE, {}).get('items') else most // 2; return [*fixed[:n], *new[:most - min(n, len(fixed))]]
+
+
+def search(wide=False, turn=0):
     """the most watched videos of the last weeks, the strongest first; one channel only twice."""
     from . import auto
-    en = auto.settings()['language'] == 'en'; since = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=SPAN * (3 if wide else 1))).strftime('%Y-%m-%dT00:00:00Z'); jobs = [(f, q, 'IN', 'hi') for f, Q in ({} if en else HINDI).items() for q in Q] + [(f, q, 'US', 'en') for f, Q in WORLD.items() for q in Q][:None if en or wide else 4]
+    en = auto.settings()['language'] == 'en'; since = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=SPAN * (3 if wide else 1) * (1 + turn))).strftime('%Y-%m-%dT00:00:00Z'); jobs = questions(en, wide, turn)
 
     def one(j):
         f, q, region, lang = j
         r = _yt('search', part='id', type='video', q=q, order='viewCount', videoDuration='medium' if wide else 'short', regionCode=region, relevanceLanguage=lang, publishedAfter=since, safeSearch='strict', maxResults=25); return [(i['id']['videoId'], f) for i in r.get('items', []) if i.get('id', {}).get('videoId')]
-    if wide:
-        jobs = [j for j in jobs if j[0] in ('machine', 'tale', 'how', 'history', 'case', 'money', 'life', 'body', 'imagine')][:12]
     with ThreadPoolExecutor(4) as ex:
         found = dict(x for L in ex.map(one, jobs) for x in L)
     rows = [{**r, 'near': found.get(r['vid'], '')} for r in details(list(found)) if r['views'] >= (LEAST // 5 if wide else LEAST) and not JUNK.search(r['title']) and (wide or r['seconds'] <= 185)]; rows.sort(key=lambda r: -heat(r)); many, out = {}, []
@@ -101,31 +115,52 @@ def choose(rows, most=30, least=6):
     return llm.complete_json(prompt(rows, most), ok, fast='writer', stage='market', repairs=2)
 
 
-def refresh(wide=False, force=False):
-    """looks once a day, or when the button is pressed. Raises ValueError with a sentence for the page."""
+def _show(d, wide, more=(), stay=False):
+    """puts the next handful on the page: the finds of today first, then the strongest that nobody has seen yet. What was there before is over (stay: it only moves down)."""
+    k, today = 'long' if wide else 'short', datetime.date.today().isoformat(); past = {v: t for v, t in d.get('past', {}).items() if (datetime.date.today() - datetime.date.fromisoformat(t)).days < AWAY}
+    old = [v for v in (d.get('page', {}).get(k) or {}).get('vids', []) if v not in more and not stay]; past.update({v: today for v in old}); d['past'] = past
+    L = [i for i in items(wide, d) if not i.get('mine') and i['vid'] not in past]; L.sort(key=lambda i: i['vid'] not in more and i['seen'] != today)          # stable: inside both halves the strongest stay first
+    if not L and old:                                                             # nothing unseen is left: better the last ones than an empty page
+        for v in old:
+            past.pop(v, None)
+        return 0
+    kinds, first, rest = {}, [], []
+    for i in L:                                                                   # not one kind after the other
+        kinds[i['format']] = kinds.get(i['format'], 0) + 1; (first if kinds[i['format']] <= 5 else rest).append(i['vid'])
+    d.setdefault('page', {})[k] = {'day': today, 'vids': [*first, *rest][:SHOW]}; return len(L)
+
+
+def refresh(wide=False, force=False, stay=False):
+    """the button (force): the next handful at once while there are enough unseen ones, otherwise YouTube is asked again. Without force: once a day.
+    Raises ValueError with a sentence for the page."""
     with _lock:
-        d = read_json(FILE, {}); k = 'long' if wide else 'short'; today = datetime.date.today().isoformat(); asks = d['asks'][1] if (d.get('asks') or [''])[0] == today else 0
-        if not force and time.time() - d.get('at', {}).get(k, 0) < FRESH:
+        d = read_json(FILE, {}); k = 'long' if wide else 'short'; today = datetime.date.today().isoformat(); asks = d['asks'][1] if (d.get('asks') or [''])[0] == today else 0; old = time.time() - d.get('at', {}).get(k, 0) > FRESH
+        if not force and not old:
             return
+        shown = set((d.get('page', {}).get(k) or {}).get('vids', [])); left = sum(1 for i in items(wide, d) if not i.get('mine') and i['vid'] not in d.get('past', {}) and i['vid'] not in shown)
+        if force and not old and left >= SHOW // 2 or asks >= ASKS and left:
+            _show(d, wide); write_json(FILE, d); return
         if not vault.ready('youtube'):
             raise ValueError('Connect YouTube on the page "My channel" first: the numbers come from there.')
         if asks >= ASKS:
-            raise ValueError('That is enough searching for today, so that uploads still have room in the free YouTube limit. A new list comes tomorrow.')
+            raise ValueError('You have seen everything found today, and YouTube may not be asked again today: uploads need the rest of its free limit. New ones come tomorrow.')
         d['asks'] = [today, asks + 1]; write_json(FILE, d); from . import publish
         try:
-            rows = search(wide)
+            rows = search(wide, asks)
         except publish.PostError as e:
             raise ValueError(f'YouTube did not answer: {e}') from e
-        old = {i['vid'] for i in d.get('items', [])}; new = [r for r in rows if r['vid'] not in old][:70]
+        known = {i['vid'] for i in d.get('items', [])} | set(d.get('past', {})); new = [r for r in rows if r['vid'] not in known][:70]
         try:
-            got = choose(new) if new and llm.provider_name() != 'offline' else []
+            got = choose(new, least=min(6, max(1, len(new) // 4))) if new and llm.provider_name() != 'offline' else []
         except llm.LLMError as e:
+            if left and force:                                                    # the numbers are there, the sorting is not: show unseen ones from the store
+                d = read_json(FILE, {}); _show(d, wide); write_json(FILE, d); return
             raise ValueError('YouTube answered, but the AI did not sort the list this time. Try again in a few minutes.') from e
         d = read_json(FILE, {})
         for i in got:
             i.update(wide=wide, seen=today)
         now = {r['vid']: r for r in rows}; keep = [{**i, **{x: now[i['vid']][x] for x in ('views', 'days', 'subs', 'times') if i['vid'] in now}} for i in d.get('items', []) if (datetime.date.today() - datetime.date.fromisoformat(i['seen'])).days < KEEP]
-        d.update(items=[*got, *keep][:160], at={**d.get('at', {}), k: time.time()}); write_json(FILE, d); log(f'{len(got)} topics that people watch now ({len(rows)} videos looked at)', 'market')
+        d.update(items=[*got, *keep][:220], at={**d.get('at', {}), k: time.time()}); _show(d, wide, {i['vid'] for i in got}, stay); write_json(FILE, d); log(f'{len(got)} new topics that people watch now ({len(rows)} videos looked at)', 'market')
 
 
 def add(link, note=''):
@@ -148,11 +183,11 @@ def add(link, note=''):
         d = read_json(FILE, {}); item = {**got[0], 'wide': r['seconds'] > 185, 'seen': datetime.date.today().isoformat(), 'mine': True}; d['items'] = [item, *(i for i in d.get('items', []) if i['vid'] != item['vid'])][:160]; write_json(FILE, d); return item
 
 
-def items(wide=None):
+def items(wide=None, d=None):
     """what is left to make, the strongest first."""
     from . import trending
     used, T = trending._used(), trending.subjects(); out = []
-    for i in read_json(FILE, {}).get('items', []):
+    for i in (read_json(FILE, {}) if d is None else d).get('items', []):
         if wide is not None and bool(i.get('wide')) != wide and not i.get('mine') or (datetime.date.today() - datetime.date.fromisoformat(i['seen'])).days >= KEEP:
             continue
         a, b = trending.taken({'idea': i['idea'], 'subject': i.get('subject')}, used, T), not i.get('twin') or trending.taken({'idea': i['twin'], 'subject': i.get('twin_subject')}, used, T)
@@ -162,7 +197,14 @@ def items(wide=None):
 
 
 def card(wide=False):
-    d = read_json(FILE, {}); at = d.get('at', {}).get('long' if wide else 'short', 0); return {'items': items(wide)[:48], 'at': at, 'old': time.time() - at > FRESH, 'ready': vault.ready('youtube')}
+    """the handful of this day. On a new day another one is there at once, before YouTube is asked for more."""
+    k = 'long' if wide else 'short'
+    with _lock:
+        d = read_json(FILE, {}); at = d.get('at', {}).get(k, 0); old = time.time() - at > FRESH; p = d.get('page', {}).get(k) or {}
+        if d.get('items') and p.get('day') != datetime.date.today().isoformat():
+            _show(d, wide); write_json(FILE, d); p = d['page'].get(k) or {}
+    L = items(wide, d); by = {i['vid']: i for i in L}; page = [by[v] for v in p.get('vids', []) if v in by]
+    return {'items': [*(i for i in L if i.get('mine')), *(i for i in page if not i.get('mine'))], 'at': at, 'old': old, 'ready': vault.ready('youtube')}
 
 
 def signals(n=22):

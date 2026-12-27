@@ -35,9 +35,38 @@ def casting(texts, narrator):
     return {k: v for k, v in out.items() if v[3]}
 
 
+def blocks(texts):
+    """a story told by two: what one of them says without a break is one piece, so that he really tells it. -> (pieces, who says which)"""
+    out, roles, last = [], {}, 0
+    for t in texts:
+        k = vox.roles.get(t)
+        if out and k == last:
+            out[-1] += ' ' + t
+        else:
+            out.append(t)
+        last = k
+        if k is not None:
+            roles[out[-1]] = k
+    return out, {t: k for t, k in roles.items() if t in out}
+
+
+def bundles(ids, texts, most=260):
+    """pieces that are recorded in one take, about two minutes each."""
+    out, n = [[]], 0
+    for i in ids:
+        k = len(texts[i].split())
+        if out[-1] and n + k > most:
+            out.append([]); n = 0
+        out[-1].append(i); n += k
+    return out
+
+
 def direction(lines, how, lang, story):
     """the style note of one person: who he is and what he feels in which sentence."""
     from .voice_gemini import LANG
+    if vox.talk:
+        who = f'You are {how}, sitting beside a storyteller who tells a true story. React like a real friend: curious, surprised, a little impatient, never acting or announcing.' if how else story + ' You tell it to a friend who sits beside you and speaks in the pauses.'
+        return f'{who} {LANG.get(lang, LANG["en"])} The paragraphs belong to one conversation; you only hear your own part. Leave a clear silence of one and a half seconds after every paragraph. Never say a number, a name of a speaker or a stage direction that is not in the text.'
     feel = [f'{i + 1} {MOOD.get(vox.moods.get(t), "")}' for i, t in enumerate(lines) if MOOD.get(vox.moods.get(t))]; feel = f' Feelings by line: {", ".join(feel[:30])}.' if feel else ''
     return (f'You are the voice actor of one cartoon character: {how}. Act, do not read: big, funny, honest feelings like in a good animated film.' if how else story) + f' {LANG.get(lang, LANG["en"])} The lines come from different moments of the film. Leave a clear silence of one and a half seconds after every line. Never say a number, a name of a speaker or anything that is not written.{feel}'
 
@@ -97,12 +126,26 @@ def higher(f, tones):
 
 def play(texts, wav, narrator, story, key, models, lang):
     """the whole cartoon, every sentence by the one who says it -> the model that read most of it. models: Google's, and vox.NAME when this PC may help."""
+    if not vox.talk:
+        return _play(texts, wav, narrator, story, key, models, lang)
+    had = vox.roles; pieces, vox.roles = blocks(texts)
+    try:
+        return _play(pieces, wav, narrator, story, key, models, lang)
+    finally:
+        vox.roles = had                              # another model may be asked next, sentence by sentence
+
+
+def _play(texts, wav, narrator, story, key, models, lang):
     import numpy as np
     from . import voice_gemini as g
     wav = Path(wav); google = [m for m in models if m in g.MODELS]; home = vox.NAME in models and vox.usable(); C = casting(texts, narrator); used, problems = {}, []; name = lambda k, i: wav.parent / f'part_{sha("actor", k or narrator, C[k][0], texts[i], vox.take)[:16]}.wav'
 
     def one(k):
-        who, tones, how, ids = C[k]; ids = [i for i in ids if not name(k, i).exists()]
+        for ids in bundles(C[k][3], texts) if vox.talk else [C[k][3]]:
+            take(k, ids)
+
+    def take(k, ids):
+        who, tones, how, _ = C[k]; ids = [i for i in ids if not name(k, i).exists()]
         if not ids:
             return
         tmp = wav.parent / f'cast_{k or "story"}.new.wav'; T = [texts[i] for i in ids]

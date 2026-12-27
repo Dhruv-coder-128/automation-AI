@@ -16,7 +16,8 @@ WORDS = {'en': ('Question {i} / {n}', 'Last question', 'or', 'Answer in the comm
 
 
 def is_quiz(s):
-    return (s.get('scene') or {}).get('type') == 'quiz'
+    """a card with a clock: the question of a quiz, or the decision of a story (decide.py), which keeps the same time."""
+    return (s.get('scene') or {}).get('type') in ('quiz', 'decide')
 
 
 def hold(s):
@@ -34,7 +35,7 @@ def sounds(sb, tl):
     for s, t in zip(sb['shots'], tl['shots']):
         if is_quiz(s):
             z = t['start'] + t['dur'] - (OPEN if s['scene'].get('open') else SHOW)
-            out += [{'name': 'click', 'at': z - WAIT + i, 'gain': .55} for i in range(3)] + [{'name': 'pop' if s['scene'].get('open') else 'ding', 'at': z, 'gain': .5}]
+            out += [{'name': 'click', 'at': z - WAIT + i, 'gain': .55} for i in range(3)] + [{'name': 'pop' if s['scene'].get('open') else 'boom' if s['scene']['type'] == 'decide' else 'ding', 'at': z, 'gain': .5}]
     return out
 
 

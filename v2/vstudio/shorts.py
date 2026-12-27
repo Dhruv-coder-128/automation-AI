@@ -99,7 +99,7 @@ def _project(p, sb, words, x, n, auto):
         w = words.get(s['id'])
         if w and (p / 'audio' / w['wav']).exists():
             shutil.copy(p / 'audio' / w['wav'], q / 'audio' / w['wav']); W[sid] = w
-        shots.append({**s, 'id': sid, 'scene': sc, 'transition': 'cut', 'caption_mode': '2-3-word'}); shots[-1].pop('caption_y', None)
+        shots.append({**s, 'id': sid, 'scene': sc, 'transition': 'cut', 'caption_mode': 'none' if sc.get('type') == 'decide' else '2-3-word'}); shots[-1].pop('caption_y', None)
     big = [m for k, m in sorted(man.items()) if k.startswith('front') and (p / m['file']).exists()] or [m for m in made_.values() if m.get('source') != 'film']; first = ends._shot('intro', (x['hook'], x['say'] or x['hook']), name, lang, {}, rng); first['id'] = 's01'
     if big:                                                                  # the opening shows the film's clearest picture; every Short another one
         m = big[(n - 1) % len(big)]; src = (p if (p / m['file']).exists() and m not in made_.values() else q) / m['file']; made_['s01'] = {k: v for k, v in m.items() if k != 'clip'} | {'file': 'media/s01' + src.suffix, 'query': m.get('query') or 'film'}; shutil.copy(src, q / made_['s01']['file'])
@@ -108,6 +108,7 @@ def _project(p, sb, words, x, n, auto):
         first['scene'] = story.fallback({'line': x['hook'], 'scene': {}}, sb['format'])
     out = schema.normalize({'title': x.get('title'), 'yt_title': x.get('yt_title') or x.get('title'), 'description': x.get('description'), 'tags': x.get('tags') or sb.get('tags'), 'hashtags': x.get('hashtags') or sb.get('hashtags'), 'ask': x.get('ask'), 'sources': sb.get('sources'), 'music': sb.get('music'),
                             'shots': [first, *shots], 'format': sb['format'], 'engine': 'scenes', 'shape': 'from a film'}, sb['style'], lang, '2-3-word')
+    out.update({k: sb[k] for k in ('talk', 'mascot') if sb.get(k)})
     if sb.get('toon'):
         out['toon'] = sb['toon']; first['scene'] = out['shots'][0]['scene'] = {**next(s['scene'] for s in shots if s['scene'].get('type') == 'toon'), 'camera': 'close'}
     wish = (sb.get('thumb') or {}).get('pictures') or []; out['thumb'] = story.cover_words({'words': x.get('thumb_words'), 'pictures': wish}, [s['line'] for s in out['shots']]); story.vary(out)

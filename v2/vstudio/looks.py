@@ -31,9 +31,9 @@ NARRATORS = {   # Gemini voices that suit each kind of video
     'body': ('Charon', 'Sulafat', 'Puck', 'Kore', 'Algieba'), 'history': ('Algenib', 'Charon', 'Sulafat', 'Orus', 'Algieba'), 'map': ('Orus', 'Kore', 'Puck', 'Charon', 'Fenrir'),
     'case': ('Algenib', 'Kore', 'Charon', 'Algieba', 'Sulafat'), 'money': ('Algieba', 'Puck', 'Kore', 'Orus', 'Sulafat'), 'scale': ('Charon', 'Aoede', 'Fenrir', 'Sulafat', 'Puck'),
     'versus': ('Fenrir', 'Puck', 'Orus', 'Kore', 'Charon'), 'quiz': ('Puck', 'Kore', 'Fenrir', 'Sulafat', 'Leda'),
-    'how': ('Orus', 'Charon', 'Kore', 'Puck', 'Algieba'), 'imagine': ('Fenrir', 'Charon', 'Aoede', 'Algenib', 'Puck'), 'life': ('Algenib', 'Sulafat', 'Charon', 'Algieba', 'Orus'), 'nature': ('Charon', 'Aoede', 'Algieba', 'Sulafat', 'Fenrir'), 'cartoon': ('Algieba', 'Puck', 'Sulafat', 'Algenib', 'Aoede'), 'machine': ('Charon', 'Algenib', 'Orus', 'Fenrir', 'Algieba'), 'tale': ('Algenib', 'Charon', 'Algieba', 'Sulafat', 'Orus')}
-FIRST = {'medium': 'film', 'layout': 'full', 'caption': 'pop', 'motion': 'glide', 'narrator': {'body': 'Charon', 'history': 'Algenib', 'map': 'Orus', 'case': 'Algenib', 'money': 'Algieba', 'scale': 'Charon', 'versus': 'Fenrir', 'quiz': 'Puck', 'how': 'Orus', 'imagine': 'Fenrir', 'life': 'Algenib', 'nature': 'Charon', 'cartoon': 'Algieba', 'machine': 'Charon', 'tale': 'Algenib'}}      # what every video had before directors existed
-OWN = {'photo': ('table', 'archive'), 'intro': (), 'outro': (), 'clip': (), 'quiz': ()}                   # stagings built into the plain scene; every other scene has one plain staging
+    'decide': ('Algenib', 'Charon', 'Orus', 'Fenrir'), 'how': ('Orus', 'Charon', 'Kore', 'Puck', 'Algieba'), 'imagine': ('Fenrir', 'Charon', 'Aoede', 'Algenib', 'Puck'), 'life': ('Algenib', 'Sulafat', 'Charon', 'Algieba', 'Orus'), 'nature': ('Charon', 'Aoede', 'Algieba', 'Sulafat', 'Fenrir'), 'cartoon': ('Algieba', 'Puck', 'Sulafat', 'Algenib', 'Aoede'), 'machine': ('Charon', 'Algenib', 'Orus', 'Fenrir', 'Algieba'), 'tale': ('Algenib', 'Charon', 'Algieba', 'Sulafat', 'Orus')}
+FIRST = {'medium': 'film', 'layout': 'full', 'caption': 'pop', 'motion': 'glide', 'narrator': {'body': 'Charon', 'history': 'Algenib', 'map': 'Orus', 'case': 'Algenib', 'money': 'Algieba', 'scale': 'Charon', 'versus': 'Fenrir', 'quiz': 'Puck', 'decide': 'Algenib', 'how': 'Orus', 'imagine': 'Fenrir', 'life': 'Algenib', 'nature': 'Charon', 'cartoon': 'Algieba', 'machine': 'Charon', 'tale': 'Algenib'}}      # what every video had before directors existed
+OWN = {'photo': ('table', 'archive'), 'intro': (), 'outro': (), 'clip': (), 'quiz': (), 'decide': ()}                   # stagings built into the plain scene; every other scene has one plain staging
 RETIRED = {              # never chosen again: toy models and stock pictures that looked the same in every film (peg people, coins, domino, iceberg, speedometer, orbit rings). Old films keep them.
     'object': '*', 'split': '*', 'crowd': '*', 'nature': '*', 'place': '*', 'move': '*', 'hidden': 'plain torn roots', 'meter': 'plain thermo leds', 'cause': 'plain gears fuse', 'flow': 'plain belt carousel ring stairs', 'choice': 'plain signpost coinflip', 'money': 'plain storm ingots',
     'ratio': 'plain person ring', 'list': 'plain pillars tower', 'scale': 'rings', 'map_zone': 'marker', 'year': 'leader', 'body_scan': 'ring', 'organ': 'hologram dive jar pedestal', 'habit': 'hero', 'depth': 'plain tunnel', 'outro': 'rings', 'quiz': 'ring', 'versus': 'plain tug balance towers', 'duel': 'tug balance lanes', 'bars': 'dials', 'diagram': 'plain'}
@@ -71,7 +71,7 @@ def alive(t):
 
 
 def for_format(fmt):
-    return [k for k, v in looks().items() if fmt in v['formats']] or [k for k, v in looks().items() if not v.get('mine')]
+    return [k for k, v in looks().items() if ('case' if fmt == 'decide' else fmt) in v['formats']] or [k for k, v in looks().items() if not v.get('mine')]
 
 
 def options(sc):
@@ -212,7 +212,7 @@ def real(sb):
 
 def quota(t, n, wide=False, real=.6):
     """how often a type may come in a video of n shots: never more than it has animations, and never so often that it wears out."""
-    if t in ('quiz', 'toon', 'film'):                                       # the questions are the video; each gets a staging of its own as long as there are any
+    if t in ('quiz', 'decide', 'toon', 'film'):                                       # the questions are the video; each gets a staging of its own as long as there are any
         return n
     if t == 'chat':                                       # an ordinary message has one staging only
         return 2 if wide else 1
