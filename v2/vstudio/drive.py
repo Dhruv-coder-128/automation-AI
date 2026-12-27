@@ -1,9 +1,12 @@
 """Finished videos go to the user's own Google Drive, into the folder "AI videos". The studio may only see files it put there itself (scope drive.file).
 The upload is checked byte for byte (size and MD5) before anything on this PC gets smaller; then a small preview stays here under the old name,
-so every page still works, and the full film is fetched back by itself whenever something needs it (posting, a new cover, Shorts out of a film)."""
-import base64, hashlib, io, json, os, re, secrets, subprocess, threading, time, urllib.parse
+so every page still works, and the full film is fetched back by itself whenever something needs it (posting, a new cover, Shorts out of a film).
+
+Two ways: 'app' puts the films into the folder of Google's own program "Google Drive for desktop" (desk.py: no key, only its normal sign-in, any account),
+'key' sends them with a key of the user's own Google project."""
+import base64, hashlib, io, json, os, re, secrets, shutil, subprocess, threading, time, urllib.parse
 from pathlib import Path
-from . import jobs, paths, publish, vault
+from . import desk, jobs, paths, power, publish, vault
 from .util import log, read_json, write_json
 
 FILE = paths.DATA / 'drive.json'; NAME = 'drive.json'                       # the account and the switches; in a project: where its film is
@@ -31,8 +34,27 @@ def save(d):
     return settings()
 
 
+def app():
+    return read_json(FILE, {}).get('how') == 'app'
+
+
 def connected():
-    d = read_json(FILE, {}); return bool(d.get('_')) and not d.get('problem')
+    d = read_json(FILE, {})
+    if d.get('how') == 'app':
+        return desk.there(d.get('base'))
+    return bool(d.get('_')) and not d.get('problem')
+
+
+def use(base):
+    """from now on the films go into this Drive of Google's own program."""
+    if base not in desk.find():
+        raise ValueError('Google Drive is not open on this PC, or nobody is signed in to it yet')
+    with _lock:
+        d = read_json(FILE, {}); d.update(how='app', base=base, on=True, problem='', note=''); [d.pop(k, None) for k in ('folder_id', 'space', 'mail')]; write_json(FILE, d); _tok.clear()
+    for x in paths.OUTPUT.glob('*/' + NAME):                        # films that are not in this Drive go there again
+        r = read_json(x, {})
+        if r.get('path') and not r.get('small') and not (Path(base) / r['path']).exists():
+            x.unlink(missing_ok=True)
 
 
 # ---------------------------------------------------------------- the account
@@ -72,7 +94,7 @@ def finish(q):
     if SCOPE not in t.get('scope', '').split() or not t.get('refresh_token'):
         raise ValueError('the box for Google Drive was not ticked: press Connect again and tick it')
     with _lock:
-        d = read_json(FILE, {}); d.update({'_': vault.lock({**key, 'refresh': t['refresh_token']}), **({'own': vault.lock(key)} if s['own'] else {}), 'problem': '', 'on': True}); [d.pop(k, None) for k in ('folder_id', 'space', 'mail', 'note')]; write_json(FILE, d); _tok.clear()
+        d = read_json(FILE, {}); d.update({'_': vault.lock({**key, 'refresh': t['refresh_token']}), **({'own': vault.lock(key)} if s['own'] else {}), 'problem': '', 'on': True, 'how': 'key'}); [d.pop(k, None) for k in ('folder_id', 'space', 'mail', 'note', 'base')]; write_json(FILE, d); _tok.clear()
     try:
         space()
     except publish.PostError as e:                                    # the switch in the Google project is still off: said on the card
@@ -85,7 +107,7 @@ def finish(q):
 def drop():
     with _lock:
         d = read_json(FILE, {})
-        for k in ('_', 'problem', 'folder_id', 'space', 'mail', 'note'):
+        for k in (('how', 'base', 'problem', 'space', 'note') if d.get('how') == 'app' else ('_', 'how', 'problem', 'folder_id', 'space', 'mail', 'note')):
             d.pop(k, None)
         write_json(FILE, {**d, 'on': False}); _tok.clear()
 
@@ -95,6 +117,8 @@ GONE = 'The Google project this key belongs to was deleted at Google, so nothing
 
 def again():
     """the user has put something right at Google: forget the old complaint and try."""
+    if app():
+        return _note('')
     with _lock:
         d = read_json(FILE, {}); d.update(problem='', note=''); d.pop('space', None); write_json(FILE, d); _tok.clear()
     try:
@@ -144,7 +168,15 @@ def _md5(f):
 
 
 def _elsewhere(d):
-    m = read_json(FILE, {}).get('mail'); return bool(m and d.get('mail') and m != d['mail'])
+    """the film was sent another way, or to the Drive of another account."""
+    if app():
+        return not d.get('path')
+    m = read_json(FILE, {}).get('mail'); return bool(d.get('path')) or bool(m and d.get('mail') and m != d['mail'])
+
+
+def _at(d):
+    """where a film of the 'app' way is on this PC."""
+    return Path(read_json(FILE, {}).get('base') or '?:/') / d['path']
 
 
 def where(p):
@@ -152,17 +184,58 @@ def where(p):
     d = read_json(p / NAME, {}); f = paths.final(p)
     if _elsewhere(d) and not d.get('small'):                       # it is in the Drive of an account that was used before: the present one gets it too
         return {}
-    return d if d.get('id') and f.exists() and d.get('mtime') == f.stat().st_mtime and f.stat().st_size == (d.get('small') or d['size']) else {}
+    return d if (d.get('id') or d.get('path')) and f.exists() and d.get('mtime') == f.stat().st_mtime and f.stat().st_size == (d.get('small') or d['size']) else {}
 
 
 def is_small(p):
     d = read_json(p / NAME, {}); f = paths.final(p); return bool(d.get('small')) and f.exists() and f.stat().st_size == d['small']
 
 
+def home():
+    b = read_json(FILE, {}).get('base')
+    if not app() or not desk.there(b):
+        raise ValueError('Google Drive is not open on this PC')
+    f = Path(b) / settings()['folder']; f.mkdir(exist_ok=True); return f
+
+
+def _name(p, t):
+    title = re.sub(r'[\\/:*?"<>|\x00-\x1f]', ' ', re.sub(r'\s*#\S+', '', t['title'])).strip(' .')[:100]; return f'{p.name[:10]} {title or p.name}.mp4'
+
+
+def _copy(p):
+    """the 'app' way: into the folder; Google's program does the rest. Read back and compared before it counts."""
+    f = paths.final(p); size, mt = f.stat().st_size, f.stat().st_mtime; md5 = _md5(f); base = Path(read_json(FILE, {})['base']); folder = base / settings()['folder']; old = read_json(p / NAME, {}); name = _name(p, publish.texts(p)); _busy.update(project=p.name, pct=0)
+    try:
+        folder.mkdir(exist_ok=True)
+        if shutil.disk_usage(base).free < size + 200e6:
+            raise publish.PostError('this Google Drive is full: make room there, then it goes on by itself')
+        if old.get('path'):
+            _at(old).unlink(missing_ok=True)                          # built again: a new file, so "has it been sent" is asked anew
+        to = folder / name
+        if to.exists():
+            to = folder / f'{name[:-4]} {p.name[-6:]}.mp4'; to.unlink(missing_ok=True)
+        try:
+            with open(f, 'rb') as a, open(to, 'wb') as b:
+                while x := a.read(4 << 20):
+                    b.write(x); _busy['pct'] = round(100 * b.tell() / size)
+            good = to.stat().st_size == size and _md5(to) == md5
+        except OSError:
+            to.unlink(missing_ok=True); raise
+        if not good or not f.exists() or f.stat().st_mtime != mt:
+            to.unlink(missing_ok=True); raise publish.PostError('the copy in Google Drive is not the same as the film; nothing was removed here, it is copied again later', retry=True)
+    except OSError as e:
+        raise publish.PostError(f'the folder of Google Drive could not be written ({type(e).__name__}): is the Google Drive program open and signed in?', retry=True) from None
+    finally:
+        _busy.update(project='', pct=0)
+    d = {'path': to.relative_to(base).as_posix(), 'size': size, 'md5': md5, 'mtime': mt, 'at': time.time()}; write_json(p / NAME, d); log(f'"{to.stem}" is in the Google Drive folder ({round(size / 1e6)} MB)', 'drive'); return d
+
+
 def send(p):
     """uploads the finished film and makes sure that Drive has exactly this file."""
+    if app():
+        return _copy(p)
     f = paths.final(p); size, mt = f.stat().st_size, f.stat().st_mtime; t = publish.texts(p); md5 = _md5(f); title = re.sub(r'[\\/:*?"<>|\x00-\x1f]', ' ', re.sub(r'\s*#\S+', '', t['title'])).strip()[:100] or p.name
-    old = read_json(p / NAME, {}); meta = {'name': f'{p.name[:10]} {title}.mp4', 'description': (t['title'] + '\n\n' + t['description'])[:4000], 'mimeType': 'video/mp4'}; at = 0; sess = ''; slow = 0; got = {}; _busy.update(project=p.name, pct=0)
+    old = read_json(p / NAME, {}); old = {} if old.get('path') else old; meta = {'name': f'{p.name[:10]} {title}.mp4', 'description': (t['title'] + '\n\n' + t['description'])[:4000], 'mimeType': 'video/mp4'}; at = 0; sess = ''; slow = 0; got = {}; _busy.update(project=p.name, pct=0)
     try:
         while not got.get('id'):
             try:
@@ -214,7 +287,13 @@ def shrink(p):
     d = where(p); f = paths.final(p)
     if not d or d.get('small') or f.stat().st_size != d['size'] or _md5(f) != d['md5']:
         return False
-    far = _call('/files/' + d['id'], fields='size,md5Checksum,trashed')                              # still there right now?
+    if d.get('path'):
+        g = _at(d); i = desk.sent(g)
+        if not i and g.exists():                                                                     # still only on this PC: the film must stay
+            return False
+        far = {'trashed': not g.exists(), 'md5Checksum': _md5(g) if g.exists() else ''}; d.update(id=i, url=f'https://drive.google.com/file/d/{i}/view')
+    else:
+        far = _call('/files/' + d['id'], fields='size,md5Checksum,trashed')                          # still there right now?
     if far.get('trashed') or far.get('md5Checksum') != d['md5']:
         (p / NAME).unlink(missing_ok=True)
         with _lock:
@@ -237,6 +316,15 @@ def full(p):
         if not is_small(p):
             return f
         d = read_json(p / NAME); tmp = p / 'final.part.mp4'
+        if d.get('path'):
+            log('fetching the film back from Google Drive', 'drive')
+            try:
+                shutil.copyfile(_at(d), tmp)
+            except OSError:
+                tmp.unlink(missing_ok=True); raise publish.PostError(f'the full film is in your Google Drive ("{d["path"]}"), but the Google Drive program is not open on this PC, or the film was removed there', retry=True) from None
+            return _back(p, d, tmp)
+        if app():
+            raise publish.PostError('the full film was sent with a key: connect that way again in Settings, or download it from Drive')
         if _elsewhere(d):
             raise publish.PostError(f'the full film is in the Google Drive of {d["mail"]}: connect that account again in Settings, or download it there')
         log('fetching the film back from Google Drive', 'drive')
@@ -246,9 +334,13 @@ def full(p):
                     o.write(b)
         except OSError as e:
             tmp.unlink(missing_ok=True); raise publish.PostError(f'the film could not be fetched from Google Drive ({type(e).__name__}); is the file still in the folder "{settings()["folder"]}"?', retry=True) from None
-        if tmp.stat().st_size != d['size'] or _md5(tmp) != d['md5']:
-            tmp.unlink(missing_ok=True); raise publish.PostError('the film in Google Drive is not the one that was sent', retry=True)
-        os.utime(tmp, (d['mtime'], d['mtime'])); os.replace(tmp, f); d.pop('small'); write_json(p / NAME, {**d, 'back': time.time()}); return f
+        return _back(p, d, tmp)
+
+
+def _back(p, d, tmp):
+    if tmp.stat().st_size != d['size'] or _md5(tmp) != d['md5']:
+        tmp.unlink(missing_ok=True); raise publish.PostError('the film in Google Drive is not the one that was sent', retry=True)
+    f = paths.final(p); os.utime(tmp, (d['mtime'], d['mtime'])); os.replace(tmp, f); d.pop('small'); write_json(p / NAME, {**d, 'back': time.time()}); return f
 
 
 # ---------------------------------------------------------------- by itself
@@ -266,7 +358,12 @@ def due():
             continue
         if not where(p):
             up.append(p); continue
-        d = where(p); posted = [v for v in publish.posted(p).values() if v.get('state') == 'live']; rest = max(d['at'], d.get('back', 0))
+        d = where(p)
+        if d.get('path') and not desk.sent(_at(d)):                 # Google's program has not sent it yet
+            if desk.there(read_json(FILE, {}).get('base')) and not _at(d).exists():        # removed from the folder before it was sent: once more
+                up.append(p)
+            continue
+        posted = [v for v in publish.posted(p).values() if v.get('state') == 'live']; rest = max(d['at'], d.get('back', 0))
         if s['keep'] == 'now' and time.time() - rest > 600 or s['keep'] == 'posted' and (posted and time.time() - rest > 3600 or time.time() - rest > 2 * 86400):
             small.append(p)
     return up, small
@@ -283,7 +380,7 @@ def tick():
         up, small = due()
         for p in up[:1]:
             send(p)
-        for p in small[:2]:
+        for p in [] if power.out() else small[:2]:                 # making the preview is work for the processor: not on battery
             shrink(p)
         _note(''); space()
     except publish.PostError as e:
@@ -307,13 +404,19 @@ def _note(text, auth=False):
 def space():
     """how much room the account has left, at most once an hour."""
     d = read_json(FILE, {})
-    if time.time() - (d.get('space') or {}).get('at', 0) > 3600:
+    if time.time() - (d.get('space') or {}).get('at', 0) < 3600:
+        return
+    if app():
+        u = shutil.disk_usage(d['base'])
+        with _lock:
+            write_json(FILE, {**read_json(FILE, {}), 'space': {'used': u.used, 'of': u.total, 'at': time.time()}})
+    else:
         q = _call('/about', fields='storageQuota,user(emailAddress)'); m = (q.get('user') or {}).get('emailAddress') or ''; q = q.get('storageQuota') or {}
         with _lock:
             write_json(FILE, {**read_json(FILE, {}), 'mail': m, 'space': {'used': int(q.get('usage') or 0), 'of': int(q.get('limit') or 0), 'at': time.time()}})
 
 
 def card():
-    d = read_json(FILE, {}); up, small = due() if connected() and settings()['on'] else ([], []); P = [x for x in paths.OUTPUT.glob('*/' + NAME)]; there = [read_json(x, {}) for x in P]
-    return {'settings': settings(), 'keeps': KEEP, 'connected': connected(), 'linked': bool(d.get('_')), 'problem': d.get('problem') or '', 'note': d.get('note') or '', 'space': d.get('space'), 'mail': d.get('mail') or '', 'own': bool(d.get('own')), 'gone': d.get('problem') == GONE, 'youtube': bool(vault.info('youtube')), 'waiting': len(up), 'there': len(there), 'saved': sum(x['size'] - x['small'] for x in there if x.get('small')),
+    d = read_json(FILE, {}); up, small = due() if connected() and settings()['on'] else ([], []); P = [x for x in paths.OUTPUT.glob('*/' + NAME)]; there = [read_json(x, {}) for x in P]; a = app(); here = connected(); going = sum(1 for x in there if here and x.get('path') and not x.get('small') and not desk.sent(_at(x))) if a else 0
+    return {'how': 'app' if a else 'key' if d.get('_') else '', 'base': d.get('base') or '', 'program': desk.card(), 'going': going, 'settings': settings(), 'keeps': KEEP, 'connected': connected(), 'linked': bool(d.get('_')), 'problem': d.get('problem') or '', 'note': d.get('note') or '', 'space': d.get('space'), 'mail': d.get('mail') or '', 'own': bool(d.get('own')), 'gone': d.get('problem') == GONE, 'youtube': bool(vault.info('youtube')), 'waiting': len(up), 'there': len(there), 'saved': sum(x['size'] - x['small'] for x in there if x.get('small')),
             'busy': dict(_busy) if _busy['project'] else None, 'folder': f'https://drive.google.com/drive/folders/{d["folder_id"]}' if d.get('folder_id') else ''}

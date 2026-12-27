@@ -10,6 +10,8 @@ from vstudio.util import read_json, write_json  # noqa: E402
 from vstudio import vox  # noqa: E402
 from fake_sites import Sites  # noqa: E402
 vox.ready = lambda: False
+from vstudio import power  # noqa: E402
+power.battery = lambda: {'has': False, 'in': True, 'pct': None}                  # the tests are the same with and without a charger
 
 CREDITS = '\n\nCredits:\n- Hammer.jpg - unknown, CC0, https://x/1\n- Road, old.jpg - Asha <b>Patel</b>, CC BY-SA 4.0, https://x/2\n- Moon - Ravi, by 2.0, https://x/3\n- Old gate.jpg - unknown, CC BY 3.0, https://x/4\n'
 
@@ -234,6 +236,16 @@ class AutoMode(Base):
         for name in ('busy',):
             m = mock.patch.object(jobs, name, lambda p: False); m.start(); self.addCleanup(m.stop)
         m = mock.patch.object(auto.webbrowser, 'open', lambda u: self.added.append(('page', u))); m.start(); self.addCleanup(m.stop); auto._numbers = float('inf'); auto.page_seen = 0          # no background thread that lives on into the next test
+
+    def test_the_charger_is_out(self):
+        s = auto.save({'mode': 'ask', 'count': 2}); now = datetime.datetime(2026, 12, 24, 12); got = []
+        with mock.patch.object(jobs, 'add', lambda *a: got.append(a) or 'j1'), mock.patch.object(jobs, 'making', lambda: False), mock.patch.object(jobs, 'waiting', lambda *a: None), mock.patch.object(auto, 'voice_wait', lambda s: 0), mock.patch.object(power, 'saved', lambda: {'charger': want[0]}):
+            want = [True]; bat = {'has': True, 'in': False, 'pct': 50}
+            with mock.patch.object(power, 'battery', lambda: bat):
+                auto.make(s, now, '2026-12-24'); self.assertEqual(got, []); self.assertEqual(auto.day_state('2026-12-24')['runs'], 0)
+                with mock.patch.object(pipeline, 'build', side_effect=AssertionError):
+                    self.assertEqual(pipeline.daily(2, 'hi', 45, day='2026-12-24'), [])
+                want[0] = False; auto.make(s, now, '2026-12-24'); self.assertEqual(len(got), 1)                        # the user does not want to wait
 
     def at(self, clock, day=None):
         now = datetime.datetime.fromisoformat(f'{day or self.DAY}T{clock}'); self.added.clear()

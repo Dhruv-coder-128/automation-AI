@@ -2,7 +2,7 @@
 import hashlib, json, os, re, tempfile, time, unittest
 from pathlib import Path
 from unittest import mock
-from vstudio import doctor, drive, formats, looks, paths, publish, schema, story, trending, world
+from vstudio import desk, doctor, drive, power, formats, looks, paths, publish, schema, story, trending, world
 
 RAW = {'places': {'Yard 1': {'kind': 'village', 'time': 'noon', 'props': [{'name': 'cart', 'at': [3, -1]}, {'name': 'ufo', 'at': [0, 0]}]}, 'room': {'kind': 'office', 'time': 'night'}},
        'cast': {'ravi': {'who': 'man', 'wear': 'kurta', 'color': 'red', 'hat': 'turban'}, 'meena': {'who': 'woman', 'wear': 'saree', 'color': '#2f7d6b'}},
@@ -120,6 +120,24 @@ class Drive(unittest.TestCase):
         d = json.loads((self.p / 'drive.json').read_text()); d['small'] = self.film.stat().st_size; (self.p / 'drive.json').write_text(json.dumps(d))
         with self.assertRaisesRegex(publish.PostError, 'a@x.test'):
             drive.full(self.p)
+
+    def test_googles_own_program(self):
+        """no key: a folder on this PC. The film only gets small here when Google really has it."""
+        base = Path(self.d.name) / 'G' / 'My Drive'; base.mkdir(parents=True); ids = {}; whole = self.film.read_bytes()
+        with mock.patch.object(desk, 'find', lambda: [str(base)]), mock.patch.object(desk, 'sent', lambda f: ids.get(Path(f).name, '')), mock.patch.object(publish, 'call', side_effect=AssertionError('no key is used')), mock.patch.object(power, 'out', lambda: False):
+            self.assertRaises(ValueError, drive.use, 'Z:/other'); drive.save({'keep': 'now', 'old': True}); drive.use(str(base)); self.assertTrue(drive.connected()); self.assertEqual(drive.due()[0], [self.p])
+            d = drive.send(self.p); there = base / d['path']; self.assertEqual(there.read_bytes(), whole); self.assertEqual(d['path'], 'AI videos/2026-12-26 Lift  ka sach.mp4')
+            c = drive.card(); self.assertEqual((c['how'], c['going'], c['waiting'], c['connected']), ('app', 1, 0, True))
+            b = json.loads((self.p / 'drive.json').read_text()); b['at'] -= 9e5; (self.p / 'drive.json').write_text(json.dumps(b)); self.assertEqual(drive.due(), ([], [])); self.assertFalse(drive.shrink(self.p)); self.assertEqual(self.film.read_bytes(), whole)
+            ids[there.name] = '1AbCdEfGhIjKlMnOpQrStUv'; self.assertEqual(drive.due()[1], [self.p])
+            with mock.patch.object(drive.subprocess, 'run', lambda a, **k: Path(a[-1]).write_bytes(b'small')):
+                self.assertTrue(drive.shrink(self.p))
+            self.assertTrue(drive.is_small(self.p)); self.assertEqual(drive.full(self.p).read_bytes(), whole); self.assertFalse(drive.is_small(self.p))
+            time.sleep(.02); self.film.write_bytes(b'new' * 99); d = drive.send(self.p); self.assertEqual((base / d['path']).read_bytes(), b'new' * 99); self.assertEqual(len(list((base / 'AI videos').iterdir())), 1)       # built again: replaces the old one
+            q = self.p.parent / '2026-12-26-lift-zzz999'; q.mkdir(); (q / 'final_9x16.mp4').write_bytes(b'second'); drive.send(q); self.assertEqual(len(list((base / 'AI videos').iterdir())), 2)       # the same name twice: both stay
+            __import__('shutil').rmtree(base); self.assertFalse(drive.connected()); self.assertEqual(drive.card()['waiting'], 0)
+            drive.drop(); self.assertEqual(drive.card()['how'], 'key')
+        self.assertEqual(desk.sent(self.film), '')
 
     def test_the_drive_of_another_account_has_its_own_key(self):
         K = ('77-main.apps.googleusercontent.com', 'main-secret-123'); asked = []

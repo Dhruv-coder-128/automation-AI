@@ -158,7 +158,7 @@ A second narrator behind `voice_gemini.readers()`: model id `chirp3-hd`, off unt
 
 The server listens on 127.0.0.1 only. `tailscale serve --http` forwards the private line of the user's own devices to it and writes the asker's account into `Tailscale-User-Login` (Tailscale removes a faked one). `phone.allowed` is the only door: a request without forwarding headers must name this machine (DNS rebinding), a forwarded one must come from the owner's account to a known name while the switch is on. The `X-VStudio` header stays necessary for every POST.
 
-`power.py` holds the two switches for an absent user: lid action and wake timers of the current power plan (charger only, old value kept in `data/power.json`), and an alarm (`SetWaitableTimer` with resume) for `due()`.
+`power.py` holds the two switches for an absent user: lid action and wake timers of the current power plan (charger only, old value kept in `data/power.json`), and an alarm (`SetWaitableTimer` with resume) for `due()`. `power.rest()` (charger out, switch `charger` on, the default) holds back `auto.make`, the next film of `pipeline.daily` and Drive's previews. Measured on an i5-13450HX with RTX 3050, 800 frames: full speed 12 s and 0.13 Wh, Windows' power-saving mode 42 s and 0.23 Wh; so work always runs at full speed.
 
 ## The app changes itself (`workshop.py`, `rescue.py`)
 
@@ -170,7 +170,8 @@ A job of the kind `change`: copy the program to `data/workshop/<id>/app`, let `a
 - Engine: `film_people.js` (people as flat cards), `film_sets.js` (tool box `m`, props, places, toon materials), `film.js` (time line `compile`, camera `aim`/`stop`/`look`, `paint` = colour pass + ink lines from depth, normals and ids + people). The camera avoids walls and people before the lens, widens its lens in small rooms, and `faults()` reports hidden or cut subjects to `VS.check`.
 - **A new place, prop, pose or face:** one entry in `PLACES`, `PROPS` (film_sets.js), `POSE` or `FACE` (film_people.js) and the same word in the lists at the top of `world.py`.
 
-## Google Drive (`drive.py`)
+## Google Drive (`drive.py`, `desk.py`)
+- Two ways, `how` in `data/drive.json`. `app`: `desk.py` finds the folder of Google Drive for desktop, `_copy` puts the film there and compares it; the film here only gets small once `desk.sent` reads a real Google file id from the stream `user.drive.id` (not documented by Google; when it cannot be read, nothing is ever made small). `key`: the REST API, below.
 - Scope `drive.file`, signed in with a key of its own (`own`) or the YouTube OAuth client (`data/drive.json`, locked like accounts.json); personal Google projects only admit the account that made them. `drive.tick` runs in the loop of auto mode: `send` (resumable, size and MD5 compared), `shrink` (asks Drive once more, then puts a 360p preview in place), `full` (fetches the film back). Whoever needs the real film asks `paths.film(p)`; `paths.final(p)` may be the preview.
 
 ## Quality gate

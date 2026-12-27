@@ -1,7 +1,7 @@
 """Stages. Every stage is idempotent and resumable: it reads project files, writes project files."""
 import datetime, json, random, re, shutil, time, unicodedata
 from pathlib import Path
-from . import clips, hits, insta, jobs, voice_gemini, paths, styles, story, script, looks, thumbs, series, shorts, director, schema, voice, coder, media, critic, render, llm, formats, trending, options, presets, toon, paint, world
+from . import clips, hits, insta, jobs, voice_gemini, paths, styles, story, script, looks, thumbs, series, shorts, director, schema, voice, coder, media, critic, render, llm, formats, trending, options, power, presets, toon, paint, world
 from .util import log, read_json, write_json
 
 LENGTHS = (30, 45, 60, 90, 120, 180)             # three minutes is the limit for YouTube Shorts and Instagram Reels
@@ -397,6 +397,8 @@ def daily(count=3, language='en', length=60, style_ids=None, only=(), day=None, 
 
     own = [presets.get(x[3:]) for x in only if x.startswith('my:')]; own = [x for x in own if x]; only = [x for x in only if not x.startswith('my:')]; turn = [*own, *only]; random.shuffle(turn)
     while kinds and n < count + 2:
+        if day and power.rest():                              # the charger was pulled out: the film that was running is finished, the next one waits
+            log('the charger is out: the other videos are made when it is in again', 'daily', 'warn'); return made
         if kinds[0] == 'short' and part:                      # first the next part of the series people wait for; one that was left unfinished before a new one
             s, part = part, None
             try:

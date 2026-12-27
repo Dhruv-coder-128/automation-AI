@@ -1,6 +1,7 @@
 """Working while the laptop is closed or asleep (Windows). A PC that is shut down can do nothing; these two switches cover the rest.
 
 lid:  with the charger in, closing the lid does nothing, so videos and the phone go on. What Windows did before is kept and put back.
+charger: the daily videos are only made while the charger is in (one video takes about a tenth of a laptop battery). What the user starts himself always runs.
 wake: with the charger in, the PC gets up from sleep by itself when something is due (the daily videos, a voice that is back, a posting time)."""
 import datetime, os, re, subprocess, threading, time
 from . import jobs, paths
@@ -16,7 +17,7 @@ def _book():
 
 
 def saved():
-    return {'lid': False, 'wake': False, 'before': {}, **(read_json(_book(), {}) or {})}
+    return {'lid': False, 'wake': False, 'charger': True, 'before': {}, **(read_json(_book(), {}) or {})}
 
 
 def _cfg(*a):
@@ -38,7 +39,35 @@ def _put(k, v):
     _cfg('/setacvalueindex', 'SCHEME_CURRENT', *WHAT[k][:2], str(v)); _cfg('/setactive', 'SCHEME_CURRENT')
 
 
+def battery():
+    """{'has', 'in' (the charger), 'pct'}. A PC without a battery always has its charger in."""
+    if os.name != 'nt':
+        return {'has': False, 'in': True, 'pct': None}
+    import ctypes
+
+    class S(ctypes.Structure):
+        _fields_ = [('ac', ctypes.c_ubyte), ('flag', ctypes.c_ubyte), ('pct', ctypes.c_ubyte), ('saver', ctypes.c_ubyte), ('left', ctypes.c_ulong), ('full', ctypes.c_ulong)]
+    s = S()
+    if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(s)) or s.flag == 255 or s.flag & 128:
+        return {'has': False, 'in': True, 'pct': None}
+    return {'has': True, 'in': s.ac != 0, 'pct': s.pct if s.pct <= 100 else None}
+
+
+def out():
+    """runs on battery right now."""
+    return not battery()['in']
+
+
+def rest():
+    """the automatic work waits for the charger."""
+    return saved()['charger'] and out()
+
+
 def switch(k, on):
+    if k == 'charger':
+        with _lock:
+            write_json(_book(), {**saved(), 'charger': bool(on)})
+        return card()
     if k not in WHAT or os.name != 'nt':
         raise ValueError('This works on Windows only')
     with _lock:
@@ -58,7 +87,7 @@ def switch(k, on):
 
 def card():
     s = saved(); d = due() if s['wake'] else None
-    return {'can': os.name == 'nt', 'lid': bool(s['lid']), 'wake': bool(s['wake']), 'next': d}
+    return {'can': os.name == 'nt', 'lid': bool(s['lid']), 'wake': bool(s['wake']), 'charger': bool(s['charger']), 'battery': battery(), 'next': d}
 
 
 def due(now=None):

@@ -2,7 +2,7 @@
 Runs inside the studio (tick every 15 s). Everything is on disk, so a closed window or a restart continues where it stopped."""
 import datetime, os, shutil, threading, time, webbrowser
 from pathlib import Path
-from . import backup, config, director, formats, hits, insta, jobs, learn, paths, pipeline, publish, series, titles, vault, viewers, voice, voice_gemini, thumbs
+from . import backup, config, director, formats, hits, insta, jobs, learn, paths, pipeline, power, publish, series, titles, vault, viewers, voice, voice_gemini, thumbs
 from .util import log, read_json, write_json
 
 SETTINGS, DAYS = paths.DATA / 'auto.json', paths.DATA / 'auto_days.json'
@@ -118,6 +118,8 @@ def make(s, now, day):
     if any((jobs.get(j) or {}).get('status') == 'cancelled' for j in st['jobs']):
         st['stopped'] = True                                   # the user pressed Stop: not again today unless asked
     try:
+        if power.rest():                                       # on battery: later, and a round that ended for this reason does not count as failed
+            st['runs'] = min(st['runs'], 3); return
         if s['mode'] == 'off' or st['stopped'] or now.strftime('%H:%M') < s['start'] or jobs.making() or jobs.waiting() or voice_wait(s) or disk_full() is not None:
             return
         ps = mine(day); st['made'] += [p.name for p in ps if finished(p) and p.name not in st['made']]
@@ -375,7 +377,7 @@ def overview():
     slot = [(p, c) for p, c in q if c.get('how') == 'slot' and not any(v.get('tries') for v in publish.posted(p).values())]; when = dict(zip([p.name for p, _ in slot], plan_times(s, now, [c for _, c in slot])))
     run = next((j for j in jobs.recent(20) if j['status'] == 'running' and j['kind'] in ('daily', 'build') and j['id'] in st['jobs']), None); made = len([p for p in mine(day) if finished(p)])
     return {'settings': s, 'learn': learn.card(), 'viewers': viewers.card(), 'hits': hits.card(), 'titles': titles.card(), 'series': next(({'name': x['name'], 'part': (series.upcoming(x) or 0) + 1, 'of': len(x['parts'])} for x in [series.active()] if x), None), 'accounts': vault.info(), 'waiting': [card(p) for p in wait], 'no_cover': [f.parent.name for f in paths.OUTPUT.glob('*/posted.json') if (y := read_json(f, {}).get('youtube', {})).get('state') == 'live' and y.get('cover') != 'set'], 'queue': [card(p, c, when.get(p.name)) for p, c in q], 'history': publish.history()[-60:][::-1], 'also': also(), 'error': last_error, 'with_windows': with_windows(), 'can_start': _startup() is not None,
-            'today': {'disk': disk_full(), 'voice': voice_wait(s) if made < s['count'] and not run else 0, 'made': made, 'runs': st['runs'], 'stopped': st['stopped'], 'job': {'id': run['id'], 'pct': run['pct'], 'stage': run['stage'], 'project': run['project']} if run else None,
+            'today': {'disk': disk_full(), 'charger': power.rest() and made < s['count'] and not run, 'voice': voice_wait(s) if made < s['count'] and not run else 0, 'made': made, 'runs': st['runs'], 'stopped': st['stopped'], 'job': {'id': run['id'], 'pct': run['pct'], 'stage': run['stage'], 'project': run['project']} if run else None,
                       'next': st['next'] if st['runs'] and made < s['count'] and st['runs'] < 5 else 0, 'gave_up': st['runs'] >= 5 and made < s['count'] and not run, 'shelf': made < s['count'] and shelf_full(s)}}
 
 

@@ -8,6 +8,8 @@ from vstudio import auto, cta, ends, formats, hits, insta, learn, looks, paths, 
 from vstudio.util import read_json, write_json
 
 MORE = ' https://www.googleapis.com/auth/youtube.force-ssl https://www.googleapis.com/auth/yt-analytics.readonly'
+from vstudio import power  # noqa: E402
+power.battery = lambda: {'has': False, 'in': True, 'pct': None}
 
 
 class Growth(Base):

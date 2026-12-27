@@ -1,7 +1,7 @@
 """Local web server (127.0.0.1 only). Run: python -m vstudio.server"""
 import json, mimetypes, os, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import agy, backup, drive, limits, chirp, home_voice, market, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox, front, paint
+from . import agy, backup, desk, drive, limits, chirp, home_voice, market, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox, front, paint
 from .util import read_json, write_json
 
 IDEAS, PARTS = threading.Lock(), threading.Lock()
@@ -305,7 +305,15 @@ class H(BaseHTTPRequestHandler):
         if path == '/api/channel/drive':                                    # finished films in the user's Google Drive
             if d.get('do') == 'connect':
                 return {'url': drive.begin(PORT, 'channel' if d.get('who') == 'channel' else 'own', d.get('client'), d.get('secret'))}
-            if d.get('do') == 'drop':
+            if d.get('do') == 'install':                                      # Google's own program, on the PC itself
+                desk.install()
+            elif d.get('do') == 'start':
+                desk.start()
+            elif d.get('do') == 'use':
+                drive.use(str(d.get('base') or '')); threading.Thread(target=drive.tick, daemon=True).start()
+            elif d.get('do') == 'open':
+                os.startfile(str(drive.home()))
+            elif d.get('do') == 'drop':
                 drive.drop()
             elif d.get('do') == 'now':
                 drive.again(); threading.Thread(target=drive.tick, daemon=True).start(); time.sleep(1.5)
@@ -371,7 +379,7 @@ class H(BaseHTTPRequestHandler):
                 self.close_connection = True; return self.send(413, {'error': 'too large'})
             d = json.loads(self.rfile.read(n) or b'{}')
             if path == '/api/phone':                                        # the studio on the user's phone
-                for k in ('lid', 'wake'):
+                for k in ('lid', 'wake', 'charger'):
                     if k in d:
                         power.switch(k, bool(d[k])); return self.send(200, {**phone.card(), 'power': power.card()})
                 return self.send(200, {**(phone.switch(bool(d['on'])) if 'on' in d else phone.keep_awake(d.get('awake'))), 'power': power.card()})
