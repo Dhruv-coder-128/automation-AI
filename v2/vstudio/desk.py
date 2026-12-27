@@ -43,12 +43,21 @@ def find():
     return out
 
 
+def local(base):
+    """does Windows report the size of the PC's own disk for this Drive? (It does when the plan is large or shared; the real numbers are only at Google.)"""
+    try:
+        return shutil.disk_usage(base).total == shutil.disk_usage(Path.home()).total
+    except OSError:
+        return True
+
+
 def there(base):
     return bool(base) and Path(base).is_dir()
 
 
 def sent(f):
-    """the id Google gave the file, or '' while it is only on this PC (also when that cannot be read: then nothing is ever removed here)."""
+    """the id Google gave the file, or '' while it is only on this PC (also when that cannot be read: then nothing is ever removed here).
+    Seen on 27 December 2026: "local-..." while it is being sent, 33 characters afterwards."""
     try:
         with open(f'{f}:user.drive.id', encoding='utf-8', errors='replace') as x:
             i = x.read(200).strip('\0 \r\n')

@@ -139,9 +139,15 @@ Open **Script and scenes** on the page of the video. There is one box per scene:
 - What you typed is not lost when the page refreshes itself.
 
 ## Google Drive
-Every finished video goes to the folder "AI videos" in your own Drive, with its title as name. It can be the Drive of another account than the one of the channel, for example your main one with the big storage.
+The whole folder of every finished video (film, photos, sound, story) goes into the folder "AI videos" in your own Drive. It can be the Drive of another account than the one of the channel, for example your main one with the big storage.
 
 **The easy way: Settings > Google Drive > Install Google Drive.** That is Google's own free program (275 MB). Sign in to it with your main account, come back and press **Use this Drive**. No key and no Google project. The program does the uploading, so it has to run on this PC.
+
+**A video is gone from the PC?** Settings > Google Drive lists what is in Drive but not here: press **Bring back**. Or copy its folder from Drive into `v2/output` yourself, without changing its name; it is in the Library again. Deleting a video in the Library never deletes it in Drive. Changes (a new cover, new sound) are copied to Drive within about ten minutes.
+
+In Windows, G: often shows the size of this PC's own disk instead of your plan. The real numbers: https://one.google.com/storage
+
+(With a key, only the film itself is sent, not its folder.)
 
 **The other way: With a key.** A Google project for personal use only lets in the account that made it, so that account gets a small free key of its own; the card shows the steps, once, about 3 minutes. It also shows which account is connected, and **Use another account** changes it. You choose how long the full video also stays on this PC: until it is posted (at most 2 days), only until Drive has it, or always. The PC then keeps a small preview, only after size and checksum of the copy in Drive were compared. For posting, the full film is fetched back by itself. Older videos are only moved when you tick it. The studio sees nothing in your Drive except its own files.
 

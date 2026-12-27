@@ -126,15 +126,27 @@ class Drive(unittest.TestCase):
         base = Path(self.d.name) / 'G' / 'My Drive'; base.mkdir(parents=True); ids = {}; whole = self.film.read_bytes()
         with mock.patch.object(desk, 'find', lambda: [str(base)]), mock.patch.object(desk, 'sent', lambda f: ids.get(Path(f).name, '')), mock.patch.object(publish, 'call', side_effect=AssertionError('no key is used')), mock.patch.object(power, 'out', lambda: False):
             self.assertRaises(ValueError, drive.use, 'Z:/other'); drive.save({'keep': 'now', 'old': True}); drive.use(str(base)); self.assertTrue(drive.connected()); self.assertEqual(drive.due()[0], [self.p])
-            d = drive.send(self.p); there = base / d['path']; self.assertEqual(there.read_bytes(), whole); self.assertEqual(d['path'], 'AI videos/2026-12-26 Lift  ka sach.mp4')
-            c = drive.card(); self.assertEqual((c['how'], c['going'], c['waiting'], c['connected']), ('app', 1, 0, True))
-            b = json.loads((self.p / 'drive.json').read_text()); b['at'] -= 9e5; (self.p / 'drive.json').write_text(json.dumps(b)); self.assertEqual(drive.due(), ([], [])); self.assertFalse(drive.shrink(self.p)); self.assertEqual(self.film.read_bytes(), whole)
-            ids[there.name] = '1AbCdEfGhIjKlMnOpQrStUv'; self.assertEqual(drive.due()[1], [self.p])
+            drive.jobs.init(); (self.p / 'media').mkdir(); (self.p / 'media' / 'a.jpg').write_bytes(b'photo'); (self.p / 'storyboard.json').write_text('{"title": "Lift"}')
+            d = drive.send(self.p); there = base / d['path']; box = there.parent; self.assertEqual(there.read_bytes(), whole); self.assertEqual(d['path'], 'AI videos/2026-12-26-lift-abc123/final_9x16.mp4')
+            self.assertEqual((box / 'media' / 'a.jpg').read_bytes(), b'photo'); self.assertFalse((box / 'drive.json').exists()); self.assertAlmostEqual(there.stat().st_mtime, self.film.stat().st_mtime, 2)
+            c = drive.card(); self.assertEqual((c['how'], c['going'], c['waiting'], c['connected'], c['away']), ('app', 1, 0, True, []))
+            b = json.loads((self.p / 'drive.json').read_text()); b['at'] -= 9e5; (self.p / 'drive.json').write_text(json.dumps(b)); self.assertEqual(drive.due(), ([], [])); self.assertFalse(drive.shrink(self.p)); self.assertFalse(drive.safe(self.p)); self.assertEqual(self.film.read_bytes(), whole)
+            ids[there.name] = '1AbCdEfGhIjKlMnOpQrStUv'; self.assertEqual(drive.due()[1], [self.p]); self.assertTrue(drive.safe(self.p))
             with mock.patch.object(drive.subprocess, 'run', lambda a, **k: Path(a[-1]).write_bytes(b'small')):
                 self.assertTrue(drive.shrink(self.p))
-            self.assertTrue(drive.is_small(self.p)); self.assertEqual(drive.full(self.p).read_bytes(), whole); self.assertFalse(drive.is_small(self.p))
-            time.sleep(.02); self.film.write_bytes(b'new' * 99); d = drive.send(self.p); self.assertEqual((base / d['path']).read_bytes(), b'new' * 99); self.assertEqual(len(list((base / 'AI videos').iterdir())), 1)       # built again: replaces the old one
-            q = self.p.parent / '2026-12-26-lift-zzz999'; q.mkdir(); (q / 'final_9x16.mp4').write_bytes(b'second'); drive.send(q); self.assertEqual(len(list((base / 'AI videos').iterdir())), 2)       # the same name twice: both stay
+            (self.p / 'media' / 'a.jpg').write_bytes(b'other photo'); self.assertFalse(drive.safe(self.p)); drive._rest(self.p); self.assertEqual((box / 'media' / 'a.jpg').read_bytes(), b'other photo'); self.assertEqual(there.read_bytes(), whole)      # the preview never replaces the film
+            self.assertTrue(drive.is_small(self.p)); self.assertEqual(drive.full(self.p).read_bytes(), whole); self.assertFalse(drive.is_small(self.p)); self.assertTrue(drive.safe(self.p))
+            # the folder is lost on this PC: once with the button, once by hand
+            sh = __import__('shutil'); sh.rmtree(self.p); self.assertEqual(drive.card()['away'], [{'id': self.p.name, 'title': 'Lift'}]); self.assertRaises(ValueError, drive.bring, '../x'); drive.bring(self.p.name)
+            self.assertEqual(self.film.read_bytes(), whole); self.assertEqual((self.p / 'media' / 'a.jpg').read_bytes(), b'other photo'); self.assertEqual((drive.card()['away'], drive.due()[0]), ([], [])); self.assertTrue(drive.safe(self.p))
+            sh.rmtree(self.p); sh.copytree(box, self.p); self.assertEqual(drive.due()[0], [self.p])
+            with mock.patch.object(drive, '_put', side_effect=AssertionError('it is there already')), mock.patch.object(drive, '_rest', lambda p: None):
+                drive.send(self.p)
+            self.assertEqual(drive.due()[0], [])
+            time.sleep(.02); self.film.write_bytes(b'new' * 99); d = drive.send(self.p); self.assertEqual((base / d['path']).read_bytes(), b'new' * 99)       # built again: replaces the old one
+            # a film an earlier version sent alone moves into its folder
+            (base / d['path']).replace(base / 'AI videos' / 'Lift.mp4'); w = json.loads((self.p / 'drive.json').read_text()); w['path'] = 'AI videos/Lift.mp4'; (self.p / 'drive.json').write_text(json.dumps(w)); drive._tok.clear(); drive.tick()
+            self.assertEqual([x.name for x in (base / 'AI videos').iterdir()], [self.p.name]); self.assertEqual((box / 'final_9x16.mp4').read_bytes(), b'new' * 99); self.assertTrue(drive.where(self.p))
             __import__('shutil').rmtree(base); self.assertFalse(drive.connected()); self.assertEqual(drive.card()['waiting'], 0)
             drive.drop(); self.assertEqual(drive.card()['how'], 'key')
         self.assertEqual(desk.sent(self.film), '')

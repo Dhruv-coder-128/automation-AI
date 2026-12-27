@@ -275,10 +275,11 @@ def tidy(s):
     """only when the user chose it: automatic videos that are online everywhere, or got a no, leave this PC after some days. The links stay in the history."""
     if not s['keep']:
         return
+    from . import drive
     for p in items():
         c = choice(p); d = publish.posted(p); old = lambda t: time.time() - t > s['keep'] * 86400
         gone = c.get('state') == 'no' and old(c.get('at', time.time())) or c.get('state') == 'approved' and c.get('to') and not missing(p, c) and old(max(d[k].get('live', time.time()) for k in c['to']))
-        if gone and read_json(p / 'request.json', {}).get('auto') and not jobs.busy(p.name):
+        if gone and read_json(p / 'request.json', {}).get('auto') and not jobs.busy(p.name) and drive.safe(p):        # in Drive as a whole, when that is on
             shutil.rmtree(p, ignore_errors=True)
 
 

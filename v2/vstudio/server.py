@@ -311,6 +311,8 @@ class H(BaseHTTPRequestHandler):
                 desk.start()
             elif d.get('do') == 'use':
                 drive.use(str(d.get('base') or '')); threading.Thread(target=drive.tick, daemon=True).start()
+            elif d.get('do') == 'bring':                                      # a whole video back from Drive
+                drive.bring(str(d.get('id') or ''))
             elif d.get('do') == 'open':
                 os.startfile(str(drive.home()))
             elif d.get('do') == 'drop':
