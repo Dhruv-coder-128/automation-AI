@@ -134,6 +134,11 @@ def go_now(jid):
     _exec("UPDATE jobs SET resume=0 WHERE id=? AND status='waiting'", (jid,)); _wake.set()
 
 
+def release():
+    """what they waited for is there: all waiting videos go on now."""
+    _exec("UPDATE jobs SET resume=0 WHERE status='waiting'"); _wake.set()
+
+
 def posting():
     return bool(_exec("SELECT 1 FROM jobs WHERE kind='publish' AND status IN ('queued','running')"))
 

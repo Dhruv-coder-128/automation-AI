@@ -1,7 +1,7 @@
 """Local web server (127.0.0.1 only). Run: python -m vstudio.server"""
 import json, mimetypes, os, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import agy, backup, desk, drive, limits, chirp, home_voice, market, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox, front, paint
+from . import agy, alerts, backup, desk, drive, limits, chirp, home_voice, market, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox, front, paint
 from .util import read_json, write_json
 
 IDEAS, PARTS = threading.Lock(), threading.Lock()
@@ -204,6 +204,8 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/version':
                 auto.page_seen = time.time()
                 return self.send(200, {'app': 'Video Studio', 'code': BOOT, 'page': f'{zlib.crc32(page()):08x}', 'pid': os.getpid()})
+            if path == '/api/alerts':
+                return self.send(200, alerts.listing())
             if path == '/api/options':
                 st = [styles.load(s) for s in styles.ids()]
                 return self.send(200, {'styles': [{k: s[k] for k in ('id', 'name', 'tagline', 'dimension', 'thumb')} | {'palette': s['palette']} for s in st],
@@ -407,7 +409,10 @@ class H(BaseHTTPRequestHandler):
                     jobs.go_now(w['id'])
                 return self.send(200, chirp.card())
             if path == '/api/config':
-                config.save({k: v for k, v in d.items() if k != 'GOOGLE_TTS_KEY'}); return self.send(200, {'ok': True})
+                was = config.load()['GEMINI_API_KEY']; config.save({k: v for k, v in d.items() if k != 'GOOGLE_TTS_KEY'}); now = config.load()['GEMINI_API_KEY']
+                if now and now != was:                                      # videos that waited for the old key go on
+                    jobs.release()
+                return self.send(200, {'ok': True, 'released': bool(now and now != was)})
             if path == '/api/ai/switch':
                 return self.send(200, agy.stop() or {'ok': True} if d.get('stop') else agy.switch())
             if path == '/api/stop':                                        # a newer studio wants to take over

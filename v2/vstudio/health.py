@@ -33,7 +33,7 @@ def check(gpu=False):
     add(f'LLM provider: {name}', av.get(name), ', '.join(k for k, v in av.items() if v) + ' available',
         'pick another provider in Settings (antigravity needs `agy` logged in; gemini needs a key)')
     key = config.load().get('GEMINI_API_KEY')
-    add('AI voice (Gemini)', key, 'free key saved; when the daily limit is used up, videos wait and go on by themselves' if key else 'no key', 'paste a free key from aistudio.google.com/apikey in Settings: every video is read by this voice')
+    add('AI voice (Gemini)', key, 'free key saved; when the daily limit is used up, videos wait and go on by themselves' if key else 'Google does not accept the saved key any more' if config.refused() else 'no key', 'paste a free key from aistudio.google.com/apikey in Settings: every video is read by this voice')
     add('3D body + maps', all((paths.ASSETS / x).exists() for x in ('anatomy/body.bin', 'geo/countries.json', 'geo/world.jpg')), paths.ASSETS, 'the v2/assets folder is incomplete: restore it from a copy')
     nv = shutil.which('ffmpeg') and subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=s=640x640:d=0.1', '-c:v', 'h264_nvenc', '-f', 'null', '-'], capture_output=True, text=True)
     add('NVENC encoder', nv and nv.returncode == 0, 'hardware H.264' if nv and nv.returncode == 0 else (nv.stderr.strip().splitlines()[0] if nv and nv.stderr else ''), 'optional (update the NVIDIA driver): libx264 is used instead', False)

@@ -497,7 +497,11 @@ def tick():
             for x in sorted(paths.OUTPUT.glob('*/' + NAME), reverse=True):
                 if read_json(x, {}).get('path') and not jobs.busy(x.parent.name) and not jobs.posting():
                     _rest(x.parent)
-            _tok['looked'] = time.time()
+            _tok['looked'] = time.time(); n = sum(1 for x in paths.OUTPUT.glob('*/' + NAME) if (r := read_json(x, {})).get('path') and not r.get('small') and not desk.sent(_at(r)))
+            with _lock:
+                c = read_json(FILE, {}); w = c.get('wait') or {}
+                if n != w.get('n'):                                                  # since when nothing reached Google any more
+                    write_json(FILE, {**c, 'wait': {'n': n, 'at': time.time()}})
         for p in [] if power.out() else small[:2]:                 # making the preview is work for the processor: not on battery
             shrink(p)
         _note(''); space()

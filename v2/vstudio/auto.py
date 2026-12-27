@@ -308,6 +308,8 @@ def tick(now=None):
     if time.time() - _copy > 3600:
         _copy = time.time()
         try:
+            if config.recheck():
+                jobs.release()                                  # the Gemini key works again
             backup.daily()
         except Exception as e:
             log(f'no safety copy: {e}', 'backup', 'warn')

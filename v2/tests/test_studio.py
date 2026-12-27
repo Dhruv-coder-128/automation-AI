@@ -100,5 +100,39 @@ class NewKinds(unittest.TestCase):
         js = (paths.ENGINE / 'kit' / 'variants_flat.js').read_text(encoding='utf-8'); self.assertTrue(all(f'{k}:' in js or f"'{k}'" in js for k in story.ICONS))
 
 
+class RefusedKey(unittest.TestCase):
+    """Google deletes a key or its project: the videos have to go on."""
+    def setUp(self):
+        from vstudio import config
+        self.c = config; self.d = tempfile.TemporaryDirectory(); self.addCleanup(self.d.cleanup); r = Path(self.d.name); self.says = 'refused'
+        for x in (mock.patch.object(paths, 'DATA', r), mock.patch.object(paths, 'V2', r), mock.patch.object(config, 'ask_google', lambda k: self.says if k == 'old-key' else 'ok')):
+            x.start(); self.addCleanup(x.stop)
+        util.write_json(r / 'config.local.json', {'GEMINI_API_KEY': 'old-key'}); self.r = r
+
+    def test_counts_as_no_key_until_google_takes_it_again(self):
+        c = self.c; self.assertEqual(c.load()['GEMINI_API_KEY'], 'old-key'); self.says = 'unknown'; c.recheck(); self.assertFalse(c.refused())                 # no internet is not a refusal
+        from vstudio import limits
+        self.says = 'refused'; limits.refused('m', 400, '{"error": {"message": "API key not valid. Please pass a valid API key."}}'); self.assertTrue(c.refused()); self.assertEqual(c.load()['GEMINI_API_KEY'], ''); self.assertEqual(c.masked()['GEMINI_API_KEY'], '')
+        self.says = 'ok'; self.assertTrue(c.recheck()); self.assertEqual(c.load()['GEMINI_API_KEY'], 'old-key')
+        self.says = 'refused'; c.recheck(); self.assertRaises(ValueError, c.save, {'GEMINI_API_KEY': 'old-key'}); c.save({'GEMINI_API_KEY': ' "new-key" '}); self.assertEqual(c.load()['GEMINI_API_KEY'], 'new-key'); self.assertFalse(c.refused())
+
+    def test_the_video_goes_on_with_the_voice_of_this_pc(self):
+        from vstudio import auto, voice
+        g = voice_gemini; p = self.r / 'p'; p.mkdir(); (p / 'request.json').write_text('{}'); sb = {'shots': [{'id': 's1', 'line': 'Hello'}], 'language': 'en'}; seen = []
+
+        def whole(project, *a):
+            seen.append(self.c.load()['GEMINI_API_KEY'])
+            if seen[-1]:
+                self.c.recheck(); raise g.WrongKey(g.KEYGONE)
+            return {'who': g._spare}
+        with mock.patch.object(voice, '_synth_whole', whole), mock.patch.object(voice.home_voice, 'ready', lambda: True), mock.patch.object(voice.vox, 'usable', lambda: True), mock.patch.object(auto, 'settings', lambda: {'narrator': want[0]}):
+            want = ['google']; self.assertRaises(g.Later, voice.synth, p, sb); self.assertEqual(seen, ['old-key'])                # Google or nobody: it waits, it does not fail
+            want = ['both']; (self.r / 'key_refused.json').unlink(missing_ok=True); seen.clear(); self.assertEqual(voice.synth(p, sb), {'who': 'only'}); self.assertEqual(seen, ['old-key', ''])
+
+    def test_told_at_the_top_of_every_page(self):
+        from vstudio import alerts, auto, drive, limits, vault
+        with mock.patch.object(limits, 'short', lambda: {'ai': 0, 'voice': 0}), mock.patch.object(vault, 'info', lambda k=None: {'problem': 'signed out'} if k == 'instagram' else {}), mock.patch.object(drive, 'FILE', self.r / 'drive.json'), mock.patch.object(auto, 'settings', lambda: {'narrator': 'both'}):
+            self.assertEqual([a['id'] for a in alerts.listing() if a['id'] != 'disk'], ['ai', 'instagram']); self.c.recheck(); self.assertEqual([a['id'] for a in alerts.listing() if a['id'] != 'disk'], ['key', 'ai', 'instagram'])
+
 if __name__ == '__main__':
     unittest.main()

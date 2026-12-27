@@ -49,6 +49,9 @@ class DailyLimit(RuntimeError):
     pass
 
 
+KEYGONE = 'Google does not accept the Gemini key any more: make a new one and paste it in Settings'
+
+
 class WrongKey(RuntimeError):
     pass
 
@@ -166,7 +169,7 @@ def speak(text, wav, voice, style, key, timeout=None, models=None, patient=False
                 if e.code >= 500 and attempt == 0:
                     time.sleep(3); continue
                 if e.code in (400, 401, 403) and 'API key' in msg:
-                    raise WrongKey('the Gemini key was refused; check it in Settings')
+                    raise WrongKey(KEYGONE)
                 break
             except RuntimeError as e:
                 errors.append(f'{model} {str(e)[:120]}'); log(f'{"the dramatic voice of this PC" if model == DRAMA else model}: {str(e)[:160]}', 'voice', 'warn'); break

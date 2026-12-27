@@ -56,6 +56,8 @@ def used(model):
 
 def refused(model, code, body):
     """Google said no: when it names the limit of the day, that number is remembered."""
+    if code in (400, 401, 403) and re.search(r'API_KEY_INVALID|API key not valid|API key expired|reported as leaked', body or ''):
+        config.recheck()                                        # asks with the key that is saved now: this request may still have had an older one
     if not model or code != 429:
         return
     try:

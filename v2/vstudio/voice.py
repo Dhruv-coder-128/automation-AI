@@ -542,12 +542,14 @@ def _synth_whole(project, storyboard, voice, result):
 
 def synth(project: Path, storyboard: dict, voice: str = BEST):
     """the narration of a video: {shot_id: {wav, dur, words}}. Raises Later when Google cannot give its voice right now."""
-    from . import config
+    from . import auto, config
     (project / 'audio').mkdir(exist_ok=True)
     if all((project / 'custom_voice' / f'{s["id"]}.wav').exists() for s in storyboard['shots']):
         return _own_voice(project, storyboard)
     r = read_json(project / 'request.json', {}); voice = choose(voice); key = config.load().get('GEMINI_API_KEY')
     plainly = voice[5:] in home_voice.PEOPLE and voice.startswith('home:'); here = home_voice.ready() or vox.usable() and not plainly
+    if not key and config.refused() and not voice.startswith('home:') and (not here or not r.get('spare_voice') and (r.get('best_voice') or auto.settings()['narrator'] == 'google')):
+        raise voice_gemini.Later(voice_gemini.KEYGONE, time.time() + 3600)          # only Google's voice will do: the video waits for the new key
     if voice.startswith('home:') and not here:
         raise RuntimeError('the voice of this PC is not downloaded yet: open Settings and press Download there, or choose a Google voice')
     if not key and not here:
@@ -558,7 +560,9 @@ def synth(project: Path, storyboard: dict, voice: str = BEST):
     except voice_gemini.DailyLimit as e:
         raise voice_gemini.Later("Google's free voice is used up for today", voice_gemini.resets() or time.time() + 3600) from e
     except voice_gemini.WrongKey:
-        raise
+        if not key or not config.refused():                                # Google was asked again and does take the key
+            raise voice_gemini.Later("Google's voice did not answer properly", 0) from None
+        log(voice_gemini.KEYGONE, 'voice', 'warn'); return synth(project, storyboard, voice)          # now as somebody without a key
     except (RuntimeError, OSError) as e:
         if voice.startswith('home:') or not key:
             raise

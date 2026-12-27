@@ -151,6 +151,9 @@ In Windows, G: often shows the size of this PC's own disk instead of your plan. 
 
 **The other way: With a key.** A Google project for personal use only lets in the account that made it, so that account gets a small free key of its own; the card shows the steps, once, about 3 minutes. It also shows which account is connected, and **Use another account** changes it. You choose how long the full video also stays on this PC: until it is posted (at most 2 days), only until Drive has it, or always. The PC then keeps a small preview, only after size and checksum of the copy in Drive were compared. For posting, the full film is fetched back by itself. Older videos are only moved when you tick it. The studio sees nothing in your Drive except its own files.
 
+## When something needs you
+A yellow-edged box at the top of every page says what is wrong in plain words and has the button that helps: the Gemini key is refused, Antigravity is used up, YouTube or Instagram want a new sign-in, Google Drive is closed or stands still, the disk is full. Google can switch off a key at any time, for example when its project is deleted. Then videos do not fail any more: the voice of this PC reads them (or they wait, when you chose only Google's voice), and a new key is tested the moment you paste it.
+
 ## Battery
 **Settings > Battery.** The daily videos are only made while the charger is in: one video takes about a tenth of a full battery. Pull the charger out and the video being made is finished, the others wait and go on by themselves later. Videos you start yourself are always made. Slower rendering was measured too and is not offered: it needed more energy for the same video, not less.
 
