@@ -2,7 +2,7 @@
 every word (Gemini Transcribe, free tier, about 5 s for a 3 minute video), and the caption words are matched to what was HEARD.
 So a scene always gets the sound of its own line, in any language, even where the narrator pauses, slows down or adds a breath."""
 import base64, difflib, functools, json, re, subprocess, time, unicodedata, urllib.error, urllib.request
-from . import limits
+from . import limits, live
 
 MODELS = ['gemini-transcribe-1', 'gemini-3.5-transcribe']
 LATE = .07                                          # the recogniser reports word starts this much late (measured against the sound itself)
@@ -18,7 +18,7 @@ def listen(wav, key, timeout=90, waits=(3, 8, 15)):
         if model not in dead:
             req = urllib.request.Request(f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent', body, {'x-goog-api-key': key, 'Content-Type': 'application/json'})
             try:
-                with urllib.request.urlopen(req, timeout=timeout) as r:
+                with live.doing('Google', model, 'listening'), urllib.request.urlopen(req, timeout=timeout) as r:
                     got = parse(json.loads(r.read())); limits.used(model)
                 if got:
                     return got
@@ -35,7 +35,7 @@ def listen(wav, key, timeout=90, waits=(3, 8, 15)):
     raise RuntimeError('nobody could listen to the recording: ' + ', '.join(errors))
 
 
-def listen_long(wav, key, piece=170):
+def listen_long(wav, key, piece=170, ask=listen):
     """a film of many minutes is heard in pieces, cut where the narrator pauses; more exact than one long file, and side by side it is quicker too."""
     import tempfile, wave
     from concurrent.futures import ThreadPoolExecutor
@@ -44,7 +44,7 @@ def listen_long(wav, key, piece=170):
     with wave.open(str(wav), 'rb') as w:
         sr, n = w.getframerate(), w.getnframes(); pcm = w.readframes(n)
     if n / sr <= piece * 1.4:
-        return listen(wav, key)
+        return ask(wav, key)
     e, floor = energy(pcm, sr); parts = -(-n // int(piece * sr)); at = [0]
     for i in range(1, parts):                                                   # the longest pause within 15 seconds of an even split
         mid = int(n / sr * i / parts / .02); best, run = (0, mid), 0
@@ -57,7 +57,7 @@ def listen_long(wav, key, piece=170):
             f = Path(d) / f'{i}.wav'
             with wave.open(str(f), 'wb') as w:
                 w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(x[at[i]:at[i + 1]].tobytes())
-            return [[t, a + at[i] / sr, b + at[i] / sr] for t, a, b in listen(f, key)]
+            return [[t, a + at[i] / sr, b + at[i] / sr] for t, a, b in ask(f, key)]
         with ThreadPoolExecutor(3) as ex:
             return [w for part in ex.map(one, range(parts)) for w in part]
 

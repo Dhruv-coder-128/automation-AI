@@ -2,7 +2,7 @@
 Runs inside the studio (tick every 15 s). Everything is on disk, so a closed window or a restart continues where it stopped."""
 import datetime, os, shutil, threading, time, webbrowser
 from pathlib import Path
-from . import backup, config, director, formats, hits, insta, jobs, learn, paths, pipeline, power, publish, series, titles, vault, viewers, voice, voice_gemini, thumbs
+from . import backup, config, director, formats, hits, insta, jobs, learn, paths, pipeline, power, publish, series, titles, vault, viewers, voice, voice_gemini, thumbs, pool
 from .util import log, read_json, write_json
 
 SETTINGS, DAYS = paths.DATA / 'auto.json', paths.DATA / 'auto_days.json'
@@ -310,7 +310,7 @@ def tick(now=None):
         try:
             if config.recheck():
                 jobs.release()                                  # the Gemini key works again
-            backup.daily()
+            pool.daily(); backup.daily()
         except Exception as e:
             log(f'no safety copy: {e}', 'backup', 'warn')
     if vault.info() and time.time() - _numbers > (4 * 3600 if not any(a.get('problem') for a in vault.info().values()) else 1800) and not jobs.posting():

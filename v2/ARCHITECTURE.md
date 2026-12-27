@@ -195,6 +195,12 @@ A job of the kind `change`: copy the program to `data/workshop/<id>/app`, let `a
 - `toon.js` `painted()` shows a picture with camera moves, a cut to the face, dust, mist, rain and vignette. No picture: the drawn cartoon (`toon.PLAIN`).
 - **A new art:** one entry in `paint.LOOKS`, `toon.PAINTED`, `toon.PLAIN` and `PAINTED` of `toon.js`.
 
+## Free AI services (`pool.py`) and live status (`live.py`)
+- `llm` has one more provider, `free`: `pool.ask` goes through the free models of all services with a key, best first (`BEST` by name, minus wrong answers, `judged`), and remembers what a refusal means (`_no`: resting until, not free, too long, no pictures). `chain()` places it after Gemini, or first; with `when = small` the jobs in `LIGHT` try it before Antigravity.
+- A wrong answer sends the question to another model and does not use up a repair. `pool.hear` (Whisper at Groq) is believed only when it fits 85 % of the script.
+- Keys: `data/ai_services.json` (DPAPI, written by the studio only). Learned state: `data/ai_state.json`. A key is only ever sent to the service it belongs to. **A new service:** one entry in `SERVICES` and `NOTE`.
+- `live.doing(service, model, job)` around every request writes `data/live/`; `/api/pool` reads files only. Tests use `tests/fake_ai.py`.
+
 ## Free limits (`limits.py`) and safety copy (`backup.py`)
 - Every Gemini request passes `limits.used(model)` or `limits.refused(model, code, body)`; the refusal carries `quotaValue`. Days begin at midnight in California. `llm.chain()` puts the user's own models in as `own:<id>`. Keys lie locked (DPAPI) under `_` in `data/my_models.json`.
 - `backup.make()` leaves out `_` fields and `backup.NOT`; `backup.back()` accepts only known file names and makes a copy first.

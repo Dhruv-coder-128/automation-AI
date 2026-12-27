@@ -6,7 +6,7 @@ from . import config, paths
 from .util import log, read_json, write_json
 
 WHERE = Path(os.environ.get('VSTUDIO_BACKUP') or Path.home() / 'Video Studio backup')
-NOT = {'accounts.json', 'agy_accounts.json', 'agy_use.json', 'phone.json', 'limits.json', 'voice_limit.json', 'chirp_use.json', 'power.json', 'backup.json'}       # secrets, and what belongs to this PC or this day
+NOT = {'accounts.json', 'ai_services.json', 'ai_state.json', 'agy_accounts.json', 'agy_use.json', 'phone.json', 'limits.json', 'voice_limit.json', 'chirp_use.json', 'power.json', 'backup.json'}       # secrets, and what belongs to this PC or this day
 DIRS, KEEP = ('channel', 'faces'), 10
 NAME = re.compile(r'studio-\d{8}-\d{6}\.zip')
 SW = paths.DATA / 'backup.json'

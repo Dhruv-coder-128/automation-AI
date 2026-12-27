@@ -279,6 +279,14 @@ def card(now=False):
             'instagram': ig.get('quota'), 'mine': public(), 'services': {k: {'name': v[0], 'site': v[2]} for k, v in SERVICES.items()}}
 
 
+def mains():
+    """Antigravity and Google in the same words as the other services (no request)."""
+    from . import agy
+    s = short(); back = agy.empty(); key = config.load()['GEMINI_API_KEY']; bad = config.refused(); ai = agy.ready()
+    return [{'name': 'Antigravity', 'state': 'none' if not ai else 'rest' if back else 'ok', 'text': 'nobody is signed in' if not ai else 'used up for now' if back else f'{s["ai"]}% left' if s['ai'] is not None else 'ready', 'until': back or 0, 'for': 'Stories, scenes and checking'},
+            {'name': 'Google Gemini', 'state': 'bad' if bad else 'none' if not key else 'ok', 'text': 'the key is refused' if bad else 'no key' if not key else f'{s["voice"]} recordings left today' if s['voice'] else 'its voice is used up for today', 'until': 0, 'for': 'The narrator, listening, photos'}]
+
+
 def short():
     """two words for the corner of the page, from what is known already (no request)."""
     from . import agy, voice_gemini

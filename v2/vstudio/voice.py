@@ -82,7 +82,7 @@ def _estimate(texts, wav, lang):
 
 def _heard(lines, texts, wav, lang):
     """(word times, how): what is really heard in the recording, or the estimate when the listener is not available."""
-    from . import config
+    from . import config, pool
     cfg = config.load()
     if cfg.get('GEMINI_API_KEY'):
         try:
@@ -96,7 +96,15 @@ def _heard(lines, texts, wav, lang):
                 log(f'cut out what the voice said twice or added: "{gone[0][:70]}"' + (f' and {len(gone) - 1} more' if len(gone) > 1 else ''), 'voice')
             return heard, 'heard'
         except Exception as e:
-            log(f'{str(e)[:160]}; estimating the word times', 'voice', 'warn')
+            log(f'{str(e)[:160]}; ' + ('Groq listens instead' if pool.ready(ears=True) else 'estimating the word times'), 'voice', 'warn')
+    if pool.ready(ears=True):                                                   # another listener. It knows some languages less well: only what fits the script is believed
+        try:
+            heard = voice_sync.listen_long(wav, '', ask=pool.hear); sure = voice_sync.sure(voice_sync.times([w for t in lines for w in voice_sync.clean(t)], heard))
+            if sure >= .85:
+                return heard, 'heard'
+            log(f'Groq understood only {round(sure * 100)}% of the words; estimating the word times', 'voice', 'warn')
+        except Exception as e:
+            log(f'Groq could not listen ({str(e)[:100]}); estimating the word times', 'voice', 'warn')
     return _estimate(texts, wav, lang), 'estimated'
 
 

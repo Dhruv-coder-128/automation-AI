@@ -1,7 +1,7 @@
 """Local web server (127.0.0.1 only). Run: python -m vstudio.server"""
 import json, mimetypes, os, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import agy, alerts, backup, desk, drive, limits, chirp, home_voice, market, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox, front, paint
+from . import agy, alerts, backup, desk, drive, limits, chirp, home_voice, market, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox, front, paint, live, pool
 from .util import read_json, write_json
 
 IDEAS, PARTS = threading.Lock(), threading.Lock()
@@ -204,6 +204,8 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/version':
                 auto.page_seen = time.time()
                 return self.send(200, {'app': 'Video Studio', 'code': BOOT, 'page': f'{zlib.crc32(page()):08x}', 'pid': os.getpid()})
+            if path == '/api/pool':                                          # polled while the page is open: files only, no request
+                return self.send(200, {**pool.card(), 'live': live.card(), 'main': limits.mains()})
             if path == '/api/alerts':
                 return self.send(200, alerts.listing())
             if path == '/api/options':
@@ -453,6 +455,10 @@ class H(BaseHTTPRequestHandler):
                 else:
                     backup.switch(d.get('on'))
                 return self.send(200, backup.card())
+            if path == '/api/pool':
+                return self.send(200, pool.when(d.get('when')) if d.get('when') else pool.add(d))
+            if m := re.fullmatch(r'/api/pool/([a-z]+)', path):
+                return self.send(200, pool.change(m[1], d))
             if path == '/api/limits/add':
                 return self.send(200, {'mine': limits.add(d)})
             if path == '/api/limits/check':

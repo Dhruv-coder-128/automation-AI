@@ -1,6 +1,6 @@
 """What needs the user himself, in one place: every page shows it at the top, with the one button that helps. Reads only what is known already (no request)."""
 import shutil, time
-from . import config, drive, limits, paths, vault
+from . import config, drive, limits, paths, pool, vault
 
 KEY_PAGE = 'https://aistudio.google.com/apikey'
 
@@ -11,7 +11,11 @@ def listing():
         from . import auto, home_voice, vox
         here = (vox.usable() or home_voice.ready()) and auto.settings()['narrator'] != 'google'
         say('key', 'Google does not accept your Gemini key any more. ' + ('Until there is a new one, the voice of this PC reads your videos.' if here else 'Videos wait until there is a new one.') + ' A new key is free and takes a minute: make it, copy it, paste it in Settings.', link=KEY_PAGE, button='Make a new key', go='c_GEMINI_API_KEY')
-    if left['ai'] == 0:
+    helps = pool.ready()
+    for s in pool.card()['services']:
+        if s['state'] == 'bad':
+            say('ai_' + s['id'], f'{s["name"]} does not accept your key any more. The other services go on working; make a new key when you like.', link=s['site'], button='Make a new key', page='limits', paste='Paste it here')
+    if left['ai'] == 0 and not helps:
         say('ai', 'The free limit of Antigravity is used up for now. ' + ('Nothing can write new stories until it is back or you change the account.' if key or not config.load()['GEMINI_API_KEY'] else 'Gemini writes until it is back, or change the account.'), go='aiBox', button='Change account')
     for k, name in (('youtube', 'YouTube'), ('instagram', 'Instagram')):
         a = vault.info(k) or {}

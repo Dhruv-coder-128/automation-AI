@@ -1,8 +1,8 @@
 """Pluggable LLM layer. Providers: antigravity (agy CLI, no key), gemini, anthropic, openai-compatible, ollama.
-Every provider does text and (where it can) vision. Retries with backoff+jitter on 429/5xx. Never invents output."""
-import base64, json, mimetypes, re, shutil, subprocess, tempfile, time, urllib.error, urllib.request
+'free' is all the free services of the user together (pool.py). Every provider does text and (where it can) vision. Retries with backoff+jitter on 429/5xx. Never invents output."""
+import base64, contextlib, json, mimetypes, re, shutil, subprocess, tempfile, time, urllib.error, urllib.request
 from pathlib import Path
-from . import agy, config, limits
+from . import agy, config, limits, live, pool
 from .util import backoff, log, run_tree
 
 
@@ -152,8 +152,9 @@ def _lmstudio(prompt, images, model, cfg, timeout):
 PROVIDERS = {
     'antigravity': (_agy, 'ANTIGRAVITY_MODEL', 'ANTIGRAVITY_FAST_MODEL'), 'gemini': (_gemini, 'GEMINI_MODEL', 'GEMINI_FAST_MODEL'),
     'anthropic': (_anthropic, 'ANTHROPIC_MODEL', 'ANTHROPIC_MODEL'), 'openai': (_openai, 'OPENAI_MODEL', 'OPENAI_MODEL'), 'ollama': (_ollama, 'OLLAMA_MODEL', 'OLLAMA_MODEL'),
-    'lmstudio': (_lmstudio, 'LMSTUDIO_MODEL', 'LMSTUDIO_MODEL'),
+    'lmstudio': (_lmstudio, 'LMSTUDIO_MODEL', 'LMSTUDIO_MODEL'), 'free': (lambda prompt, images, model, cfg, timeout, stage='llm': pool.ask(prompt, images, timeout, stage), 'LLM_PROVIDER', 'LLM_PROVIDER'),
 }
+SAY = {'antigravity': 'Antigravity', 'gemini': 'Google', 'anthropic': 'Anthropic', 'openai': 'OpenAI', 'ollama': 'Ollama on this PC', 'lmstudio': 'LM Studio on this PC'}
 
 
 def provider_name():
@@ -163,10 +164,10 @@ def provider_name():
 def available():
     cfg = config.load()
     return {'antigravity': bool(shutil.which('agy')), 'gemini': bool(cfg['GEMINI_API_KEY']), 'anthropic': bool(cfg['ANTHROPIC_API_KEY']),
-            'openai': bool(cfg['OPENAI_API_KEY'] and cfg['OPENAI_MODEL']), 'ollama': bool(shutil.which('ollama')), 'lmstudio': bool(lms_exe()), 'offline': True}
+            'openai': bool(cfg['OPENAI_API_KEY'] and cfg['OPENAI_MODEL']), 'ollama': bool(shutil.which('ollama')), 'lmstudio': bool(lms_exe()), 'free': pool.ready(), 'offline': True}
 
 
-FREE_CHAIN = ['antigravity', 'gemini', 'lmstudio', 'ollama']     # automatic fallback only ever goes to free providers
+FREE_CHAIN = ['antigravity', 'gemini', 'free', 'lmstudio', 'ollama']     # automatic fallback only ever goes to free providers
 _dead = {}                                                        # provider -> reason, skipped for the rest of this run
 
 
@@ -174,6 +175,8 @@ def chain():
     cfg = config.load(); first = cfg['LLM_PROVIDER']; av = available()
     order = [first] + ([p for p in FREE_CHAIN if p != first and av.get(p)] if cfg['LLM_FALLBACK'] != 'off' and first != 'offline' else [])
     order = [p for p in order if p in PROVIDERS]
+    if 'free' in order and pool.settings()['when'] == 'first':
+        order = ['free', *(p for p in order if p != 'free')]
     if cfg['LLM_FALLBACK'] != 'off' and first != 'offline':                       # the user's own free models (Settings > Free limits)
         order = order[:1] + ['own:' + m['id'] for m in limits.helpers('first')] + order[1:] + ['own:' + m['id'] for m in limits.helpers('after')]
     return order
@@ -188,18 +191,24 @@ def complete(prompt, images=(), fast=False, timeout=900, stage='llm', prefer=Non
     cfg = config.load(); names = chain()
     if prefer and names and prefer in FREE_CHAIN and cfg['LLM_FALLBACK'] != 'off' and available().get(prefer):
         names = [prefer] + [n for n in names if n != prefer]
+    if 'free' in names and stage in pool.LIGHT and not images and pool.settings()['when'] == 'small' and not pool.failed():       # small jobs do not need Antigravity
+        names = ['free'] + [n for n in names if n != 'free']
     if not names:
         raise LLMError(f'no LLM in provider "{cfg["LLM_PROVIDER"]}"')
     errors = []
     for name in [n for n in names if n not in _dead] or names[-1:]:
         fn, big, small = PROVIDERS[name] if name in PROVIDERS else (_own(name[4:]), 'LLM_PROVIDER', 'LLM_PROVIDER')
         model = cfg['ANTIGRAVITY_WRITER_MODEL' if fast == 'writer' and name == 'antigravity' else small if fast is True else big]
+
+        def go():
+            with live.doing(SAY[name], model or 'its newest model', stage, .15) if name in SAY else contextlib.nullcontext():
+                return fn(prompt, list(images), model, cfg, timeout, **({'stage': stage} if name in ('antigravity', 'free') else {}))
         try:
-            return backoff(lambda: fn(prompt, list(images), model, cfg, timeout, **({'stage': stage} if name == 'antigravity' else {})), tries=2 if len(names) > 1 else 4, base=5,
+            return backoff(go, tries=2 if len(names) > 1 else 4, base=5,
                            retry_on=lambda e: getattr(e, 'retry', False), on_retry=lambda e, s: log(f'{name}: {e} - retry in {s:.0f}s', stage, 'warn'))
         except Exception as e:
             errors.append(f'{name}: {e}')
-            if re.search(r'quota|429|exhaust|limit|login|not found|missing|not installed', str(e), re.I):
+            if name != 'free' and re.search(r'quota|429|exhaust|limit|login|not found|missing|not installed', str(e), re.I):
                 _dead[name] = str(e)
             log(f'{name} unavailable ({str(e)[:140]}), trying the next free provider', stage, 'warn')
     raise LLMError('no free AI provider answered. ' + ' | '.join(errors)[:600])
@@ -219,13 +228,17 @@ def extract_json(text):
 
 def complete_json(prompt, validate=lambda d: d, images=(), fast=False, stage='llm', repairs=2, prefer=None):
     """Ask, parse, validate; on failure show the model its error and ask again."""
-    ask = prompt
-    for i in range(repairs + 1):
+    ask = prompt; pool.begin(); i = more = 0
+    while True:
         reply = complete(ask, images, fast, stage=stage, prefer=prefer)
         try:
-            return validate(extract_json(reply))
+            out = validate(extract_json(reply)); pool.judged(True); return out
         except (ValueError, KeyError, TypeError, AttributeError) as e:
-            if i == repairs:
+            if pool.judged(False) and more < 3:                                  # one of the free services: another model answers next time, and this try does not count
+                more += 1
+            else:
+                i += 1
+            if i > repairs:
                 raise LLMError(f'model reply failed validation: {e}')
             log(f'invalid reply ({str(e)[:160]}), asking again', stage, 'warn')
             ask = f'{prompt}\n\nYour previous reply was rejected: {str(e)[:500]}\nReturn corrected JSON only.'

@@ -3,7 +3,7 @@ whole script, directed by a style note per format. Every model has its own small
 The "live" models have the same voices too, but they are made for conversations: flat, and they skip or repeat words. They never read a video."""
 import base64, json, re, time, urllib.error, urllib.request, wave
 from pathlib import Path
-from . import limits, chirp, home_voice, paths, vox
+from . import limits, chirp, home_voice, paths, vox, live
 from .util import log, read_json, sha, write_json
 
 MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts']
@@ -150,7 +150,8 @@ def speak(text, wav, voice, style, key, timeout=None, models=None, patient=False
     for model in models:
         for attempt in range(waits + 1):
             try:
-                raw = _request(model, text, voice, style, key, timeout)
+                with live.doing('This PC' if model in AT_HOME else 'Google', model, 'voice'):
+                    raw = _request(model, text, voice, style, key, timeout)
                 if raw[:4] == b'RIFF':
                     Path(wav).write_bytes(raw)
                 else:
