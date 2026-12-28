@@ -128,11 +128,21 @@ window.VS = (() => {
     m.s *= q[0] + .1 * hit; m.x += q[1] * W + Math.sin(t * 95) * 11 * sh; m.y += q[2] * H * .6 + Math.cos(t * 83) * 11 * sh; return m;
   }
 
+  /** the first shot of a film: the photo of the thing itself over the whole screen from the first frame, bright, cut fast against other pictures of the same film
+      at words of the first sentence. Without other pictures it jumps between three crops of its own. Built instead of the scene when shot.hook.full is set (vstudio/opening.py). */
+  function opener(K) {
+    const hook = K.shot.hook, own = K.shot.id, L = [own, ...(hook.cut || []).filter((k) => KIT.data.images[k])], on = K.words.map((w) => w[1]), at = [0]; for (const x of [1.05, 2.0, 3.0, 4.3]) { const a = on.filter((v) => v > at[at.length - 1] + .65 && v < K.dur - .55).sort((p, q) => Math.abs(p - x) - Math.abs(q - x))[0]; if (a !== undefined && Math.abs(a - x) < .6) at.push(a); }
+    const crop = [[1.02, 0, 0], [1.42, .1, -.06], [1.22, -.12, .05], [1.55, 0, -.1], [1.1, .06, .04]], seq = at.map((_, i) => (L.length > 1 && i && i < L.length ? L[i] : own)); K.shot.cutsAt = at;
+    return (t) => { const g = KIT.ctx.art, i = Math.max(0, at.filter((a) => t >= a).length - 1), id = seq[i], im = KIT.data.images[id], f = D.focus?.[id] || [.5, .42], u = (t - at[i]) / Math.max(.8, (at[i + 1] ?? K.dur) - at[i]), c = id === own ? crop[i % crop.length] : [1.04, 0, 0], z = c[0] + (i % 2 ? .1 * (1 - u) : .1 * u), s = Math.max(W / im.width, H / im.height) * z, sw = W / s, sh = H / s;
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.filter = `brightness(${id === own ? hook.lift || 1 : 1.04}) contrast(1.05) saturate(1.1)`; g.imageSmoothingQuality = 'high';
+      g.drawImage(im, clamp(im.width * (f[0] + c[1] * .3) - sw / 2, 0, im.width - sw), clamp(im.height * (f[1] + c[2] * .3) - sh / 2, 0, im.height - sh), sw, sh, 0, 0, W, H); g.filter = 'none'; g.restore(); };
+  }
+
   /** the question of the film in very large letters, there from the first frame: most people see a Short without sound first */
   const painting = (s) => s.shot.scene?.type === 'toon' && (KIT.PAINTED || []).includes(D.toon?.art) && !!D.images?.[s.shot.id];      // a painted cartoon keeps its own colours: no drawing effect, no lines over it
   function hookText(s, t) {
     if (s.hookFree === false) return; const T = KIT.ui.T, g = top.getContext('2d'), X = WIDE ? 96 : 100, Y = WIDE ? 92 : 236, w = WIDE ? 1080 : 860, end = Math.min(s.shot.dur - .15, 2.7), o = ease.in(clamp((t - end + .22) / .22)); if (o >= 1) return;
-    const v = s.shot.hook.v, up = v % 3 !== 1, f = fitText(g, up ? String(s.shot.hook.text).toUpperCase() : s.shot.hook.text, w, WIDE ? 132 : 138, 3, T.weight || 800, T.head), n = f.lines.length, lh = f.size * 1.12, dark = lum1(T.accent) > .45 ? '#0b0b0d' : '#ffffff', top_ = !WIDE && painting(s) ? 1330 - n * lh : Y, E = (d) => ease.out(clamp((t + .17 - d) / .26));
+    const v = s.shot.hook.v, up = v % 3 !== 1, f = fitText(g, up ? String(s.shot.hook.text).toUpperCase() : s.shot.hook.text, w, WIDE ? 132 : 138, 3, T.weight || 800, T.head), n = f.lines.length, lh = f.size * 1.12, dark = lum1(T.accent) > .45 ? '#0b0b0d' : '#ffffff', top_ = !WIDE && painting(s) ? 1330 - n * lh : Y, E = (d) => ease.out(clamp(((s.begins ? .32 : .17) + t - d) / .26));
     g.save(); g.globalAlpha = 1 - o; g.font = f.font; g.textBaseline = 'middle'; g.textAlign = 'left'; g.lineJoin = 'round'; g.translate(X, top_ - o * 60);
     if (v % 4 === 0) { const z = 1 + .3 * (1 - E(0)); g.translate(w / 2, n * lh / 2); g.rotate(-.022); g.scale(z, z); g.translate(-w / 2, -n * lh / 2); }
     if (v % 4 === 3) g.rotate(.014);
@@ -149,7 +159,7 @@ window.VS = (() => {
     if (cur?.id === id) return cur;
     if (cur?.scene) { cur.scene.background?.dispose?.(); cur.scene.traverse((o) => { if (!o.geometry?.userData?.shared) o.geometry?.dispose?.(); if (cur.lib) for (const m of [].concat(o.material || [])) if (!m.userData.keep) { if (m.map && !m.map.userData?.shared) m.map.dispose(); m.dispose(); } }); }
     MATS.forEach((m) => m.dispose()); MATS.clear();
-    const shot = D.shots.find((s) => s.id === id), index = (dir = { ...(D.style.dir || {}), ...(D.shots.find((s) => s.id === id)?.dir || {}) }, D.shots.indexOf(shot)), type = (KIT.sceneMeta[shot.scene?.type]?.brand || KIT.sceneMeta[shot.scene?.type]?.film ? dir = {} : (KIT.sceneMeta[shot.scene?.type]?.whole || KIT.varMeta[`${shot.scene?.type}.${shot.scene?.v}`]?.whole) && (dir = { caption: dir.caption }), shot.scene?.type), lib = KIT.scenes[type] ? KIT.sceneMeta[type] : type === 'custom' && KIT.shots[id] ? { dim: '3d', shadows: true, own: true } : null, dim = lib ? KIT.varMeta[`${type}.${shot.scene?.v}`]?.dim || lib.dim || '3d' : D.style.dimension;
+    const shot = D.shots.find((s) => s.id === id), index = (dir = { ...(D.style.dir || {}), ...(D.shots.find((s) => s.id === id)?.dir || {}) }, D.shots.indexOf(shot)), type = (KIT.sceneMeta[shot.scene?.type]?.brand || KIT.sceneMeta[shot.scene?.type]?.film ? dir = {} : (KIT.sceneMeta[shot.scene?.type]?.whole || KIT.varMeta[`${shot.scene?.type}.${shot.scene?.v}`]?.whole) && (dir = { caption: dir.caption }), shot.scene?.type), lib = KIT.scenes[type] ? KIT.sceneMeta[type] : type === 'custom' && KIT.shots[id] ? { dim: '3d', shadows: true, own: true } : null, begins = !index && type === 'photo' && shot.hook?.full && !!KIT.data.images[id], dim = begins ? (dir = { caption: dir.caption }, '2d') : lib ? KIT.varMeta[`${type}.${shot.scene?.v}`]?.dim || lib.dim || '3d' : D.style.dimension;
     KIT.look = shot.look || D.style.art || null; if (D.toon && shot.scene?.type === 'toon') KIT.look = { ...(KIT.look || {}), light: false, cap: { ...(KIT.look?.cap || {}), color: '#ffffff', stroke: '#150d20', hi: '#ffd23c', pill: null } }; if (KIT.sceneMeta[shot.scene?.type]?.film) KIT.look = { ...(KIT.look || {}), light: false, grade: null, cap: { font: "'Archivo Black'", weight: 400, size: 74, color: '#ffffff', stroke: '#1a1013', hi: D.film?.ink?.hi || '#ffd23c', pill: null } }; KIT.ui.apply(KIT.look);          // a chapter may have colours and letters of its own
     KIT.eye = EYES[D.shots.slice(0, index).filter((x) => TORSO.test(`${x.scene?.type}.${x.scene?.v || 'plain'}`)).length % EYES.length];
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 1080 / 1920, .1, 1200);
@@ -163,10 +173,10 @@ window.VS = (() => {
       when: (word, fallback = 0) => { const w = shot.words.find(([x]) => norm(x).startsWith(norm(word))); return w ? w[1] : fallback; },
     };
     camera.position.set(0, 4, 12); camera.lookAt(0, 2, 0);
-    const fr = KIT.fr = frame(shot, index, lib && { ...lib, ...(KIT.varMeta[`${type}.${shot.scene.v}`] || {}) }); if (WIDE) KIT.wide = fr;
+    const fr = KIT.fr = frame(shot, index, begins ? { whole: true } : lib && { ...lib, ...(KIT.varMeta[`${type}.${shot.scene.v}`] || {}) }); if (WIDE) KIT.wide = fr;
     let update = null, failed = null, vfail = null;
     const alt = lib && KIT.vars[type]?.[shot.scene.v], vm = lib && KIT.varMeta[`${type}.${shot.scene.v}`] || {}, run_ = (fn) => (k) => { KIT.ui.apply(KIT.look); return fn(k, shot.scene); };
-    const custom = lib ? run_(alt || (lib.own ? KIT.shots[id] : KIT.scenes[type])) : KIT.shots[id], plain = alt ? run_(KIT.scenes[type]) : null;          // a variant that breaks falls back to the plain version of the same scene
+    const custom = begins ? opener : lib ? run_(alt || (lib.own ? KIT.shots[id] : KIT.scenes[type])) : KIT.shots[id], plain = alt ? run_(KIT.scenes[type]) : null;          // a variant that breaks falls back to the plain version of the same scene
     renderer.toneMappingExposure = lib ? lib.exposure ?? 1 : D.style.look.exposure ?? 1; renderer.shadowMap.enabled = !lib || !!(alt ? vm.shadows ?? lib.shadows : lib.shadows); renderer.localClippingEnabled = !!vm.clip;
     for (const build of [custom, plain, KIT.compose(shot, index)]) {
       if (!build) continue;
@@ -179,8 +189,8 @@ window.VS = (() => {
     }
     if (dim === '3d' && !lib && !ctx.lit) KIT.world.lighting(shot.lighting || 'day');
     KIT.fr = fr; if (fr.head?.ink === 'panel' || WIDE && fr.panel) fr.head.color = lum1(panelColor({ index })) > .45 ? '#0b0b0d' : '#ffffff';
-    cur = { id, shot, index, scene, camera, fr, ctx, update, failed, vfail, lib: lib && { ...lib, ...(alt ? vm : {}) }, uses3d: dim === '3d' };
-    if (!index && shot.hook) cur.hookFree = vm?.whole ? type === 'photo' : !['versus', 'duel', 'document', 'quote', 'title', 'year', 'chart', 'bars', 'board', 'body_graph', 'body_clock', 'flow', 'organ_compare', 'money'].includes(shot.scene?.type) && !ctx.boxes.some((b) => b.y < (WIDE ? 420 : 560) && b.h > 60 && ['title', 'stat', 'card', 'plaque', 'dimension', 'bars', 'graph'].includes(b.kind));       // a scene with a headline of its own needs no second one
+    cur = { id, shot, index, scene, camera, fr, ctx, update, failed, vfail, begins, lib: lib && { ...lib, ...(alt ? vm : {}) }, uses3d: dim === '3d' };
+    if (!index && shot.hook) cur.hookFree = begins || vm?.whole ? type === 'photo' : !['versus', 'duel', 'document', 'quote', 'title', 'year', 'chart', 'bars', 'board', 'body_graph', 'body_clock', 'flow', 'organ_compare', 'money'].includes(shot.scene?.type) && !ctx.boxes.some((b) => b.y < (WIDE ? 420 : 560) && b.h > 60 && ['title', 'stat', 'card', 'plaque', 'dimension', 'bars', 'graph'].includes(b.kind));       // a scene with a headline of its own needs no second one
     return cur;
   }
 
@@ -325,8 +335,10 @@ window.VS = (() => {
   }
   const PICTURE = /^(photo|portrait|newspaper)$/;
   /** how far the edit has moved the picture at this moment, and the window it is seen through */
+  /** the opener cuts by itself: the edit only adds a knock at every cut */
+  function shake(s, t, m) { const q = (s.shot.cutsAt || [0]).reduce((n, a) => n + (t >= a ? Math.exp(-(t - a) * 15) : 0), 0); return { ...m, s: 1.03 + .05 * q, x: Math.sin(t * 95) * 10 * q, y: Math.cos(t * 83) * 10 * q, r: 0, blur: 0 }; }
   function moveAt(s, now, t) {
-    const R = s.fr.rect || [0, 0, W, H], cx = R[0] + R[2] / 2, cy = R[1] + R[3] / 2, first = s.lib && s.shot.hook && !s.lib.film, m = first ? hookMove(s, now, move(s, now)) : move(s, t);
+    const R = s.fr.rect || [0, 0, W, H], cx = R[0] + R[2] / 2, cy = R[1] + R[3] / 2, first = s.lib && s.shot.hook && !s.lib.film, m = s.begins ? shake(s, now, move(s, now)) : first ? hookMove(s, now, move(s, now)) : move(s, t);
     if (s.lib && !WIDE && (s.shot.scene?.type === 'portrait' && s.shot.scene.sub || !PICTURE.test(s.shot.scene?.type || ''))) m.y -= Math.max(0, cy + (1285 - cy) * (1 + (m.s - 1) * .5) - 1290 + (first ? m.y : 0));            // a zoom never pushes a label under the subtitles
     return [m, R, cx, cy];
   }
@@ -366,11 +378,11 @@ window.VS = (() => {
   const HEAVY = { halftone: 1, engrave: 1, pencil: 1, led: 1, cutout: 1, ink: 1 };
 
   function render(id, frame) {
-    const s = open(id), now = frame / D.fps, k_ = clamp(now / s.shot.dur), L = s.lib ? { vignette: .42, grain: .05, ...(s.lib.look || {}), ...(KIT.look?.grade || {}) } : D.style.look, F = s.fr;
-    const first = s.lib && s.shot.hook && !s.lib.film, stop = s.lib && dir.motion === 'stop', t0 = stop ? Math.floor(now * 12) / 12 : now, t = first ? Math.min(s.shot.dur, t0 + .55 * clamp(1 - now / 1.8)) : t0, k = stop || first ? clamp(t / s.shot.dur) : k_, medium = s.lib && dir.medium && dir.medium !== 'film' && !painting(s) ? dir.medium : '', T = KIT.ui.T;
+    const s = open(id), now = frame / D.fps, k_ = clamp(now / s.shot.dur), L = s.lib ? { vignette: .42, grain: .05, ...(s.lib.look || {}), ...(KIT.look?.grade || {}), ...(s.begins ? { vignette: .2, grain: .03, bloom: 0, filter: '', scanlines: false, pixelate: 0 } : {}) } : D.style.look, F = s.fr;
+    const first = s.lib && s.shot.hook && !s.lib.film, stop = s.lib && dir.motion === 'stop', t0 = stop ? Math.floor(now * 12) / 12 : now, t = first && !s.begins ? Math.min(s.shot.dur, t0 + .55 * clamp(1 - now / 1.8)) : t0, k = stop || first ? clamp(t / s.shot.dur) : k_, medium = s.lib && dir.medium && dir.medium !== 'film' && !painting(s) ? dir.medium : '', T = KIT.ui.T;
     const a = art.getContext('2d'), h = hud.getContext('2d'), u = top.getContext('2d');
     KIT.ctx = s.ctx; KIT.words = s.shot.words; s.ctx.boxes = []; s.ctx.pips = []; s.capBox = null; KIT.fr = F; if (WIDE) KIT.wide = F;
-    if (s.lib && !s.fitted) { art.plain = s.uses3d; fit(s, (x) => { art.texts = []; a.globalAlpha = h.globalAlpha = 1; onPicture(a, F); onPicture(h, F); const y = first ? Math.min(s.shot.dur, x + .55 * clamp(1 - x / 1.8)) : x; s.ctx.fx.forEach((e) => e.update(y)); s.scene.traverse((o) => { if (o.userData.tick) o.userData.tick(y); if (o.userData.spin) o.rotation.y = y * 1.6; }); s.update(y, clamp(y / s.shot.dur)); s.ctx.boxes = []; s.ctx.pips = []; return y; }); art.plain = true; }
+    if (s.begins) s.fitted = true; if (s.lib && !s.fitted) { art.plain = s.uses3d; fit(s, (x) => { art.texts = []; a.globalAlpha = h.globalAlpha = 1; onPicture(a, F); onPicture(h, F); const y = first ? Math.min(s.shot.dur, x + .55 * clamp(1 - x / 1.8)) : x; s.ctx.fx.forEach((e) => e.update(y)); s.scene.traverse((o) => { if (o.userData.tick) o.userData.tick(y); if (o.userData.spin) o.rotation.y = y * 1.6; }); s.update(y, clamp(y / s.shot.dur)); s.ctx.boxes = []; s.ctx.pips = []; return y; }); art.plain = true; }
     for (const c of [a, h, u]) { c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.filter = 'none'; c.clearRect(0, 0, W, H); } onPicture(a, F); onPicture(h, F);
     a.save(); s.ctx.fx.forEach((e) => e.update(t)); s.scene.traverse((o) => { if (o.userData.tick) o.userData.tick(t); if (o.userData.spin) o.rotation.y = t * 1.6; });
     s.update(t, k); a.restore();

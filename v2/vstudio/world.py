@@ -7,6 +7,12 @@ from . import llm, paths, sandbox, schema, script
 from .util import log, read_json, sha, write_json
 
 KINDS = ('machine', 'tale')
+
+
+class Weak(RuntimeError):
+    """the pictures did not get good enough. The same film again would cost the same and end the same."""
+
+
 PLACES = 'street village field forest city road railway sea coast port desert mountain sky space battlefield office home shop bank court hospital lab factory kitchen classroom jail stage museum mine bench'.split()
 INSIDE = 'office home shop bank court hospital lab factory kitchen classroom jail stage museum mine'.split()
 PROPS = ('table desk counter chair bench stool shelf cupboard bed lamp fan clock calendar paper board sign door window tree palm pine bush rock cactus hut house tower pole streetlamp fence wallpiece barrel crate sack pot jar bottle cup phone laptop tv computer '
@@ -379,7 +385,7 @@ Name only what a viewer would really notice:
 - "shots": the picture does not show what the sentence says, the subject is hidden, cut off, far too small or missing, the picture is nearly empty, a person stands inside a thing, two shots in a row look the same.
 - "models": the machine cannot be recognised, a part floats, sticks through another or is missing, the front hides the inside, a movement is physically wrong.
 Say how to repair it in one short sentence each. The subtitle at the bottom is fine as it is. If a shot is good, leave it out.
-Return JSON {{"score": 0 to 10 for how clear and lively it looks (3: one cannot follow it, 5: ordinary, several unclear pictures, 7: one watches to the end, 9: as good as the biggest explainer channels), "shots": [{{"id": "s01", "why": "..."}}], "models": [{{"id": "...", "why": "..."}}]}}''', lambda d: d if isinstance(d.get('shots'), list) else 1 / 0, images=[sheets[n]], stage='critic', repairs=1)
+Return JSON {{"score": 0 to 10 for how clear and lively it looks (3: one cannot follow it, 5: ordinary, several unclear pictures, 7: one watches to the end, 9: as good as the biggest explainer channels), "shots": [{{"id": "s01", "why": "..."}}], "models": [{{"id": "...", "why": "..."}}]}}''', lambda d: d if isinstance(d.get('shots'), list) else 1 / 0, images=[sheets[n]], fast=True, stage='critic', repairs=1)
         return part, r
     with ThreadPoolExecutor(3) as ex:
         for job in [ex.submit(ask, n) for n in range(len(sheets))]:
@@ -414,10 +420,13 @@ def make(p, sb, rounds=2):
             break
         seen = watch(sb, sheets, pics, sb['film'], mem); why = {i: ', '.join(filter(None, [seen['shots'].get(i), '; '.join(bad.get(i, []))])) for i in {*seen['shots'], *bad}}; score = (seen['score'] or 5) - .25 * len(why) - .7 * len(seen['models'])
         files = {f.name: f.read_text(encoding='utf-8') for f in (p / 'scene').glob('*.js')}; state = (score, json.loads(_j(sb['shots'])), files, seen['score']); log(f'looked at the film: {seen["score"]}/10, {len(why)} scenes and {len(seen["models"])} machines to improve', 'critic', pct=36 + n * 5)
-        if best is None or score > best[0]:
+        gain = 9 if best is None else score - best[0]
+        if gain > 0:
             best = state
-        if n == rounds or not why and not seen['models'] or (seen['score'] or 0) >= 8.5 and len(why) <= 1 and not seen['models']:
+        if n == rounds or not why and not seen['models'] or (seen['score'] or 0) >= 8 and len(why) <= 2 and not seen['models']:
             break
+        if gain < .5:                                               # the last repair hardly helped: another one costs a lot and helps as little
+            log('the last repair hardly made it better, so no more of them', 'critic'); break
         nums = {s['id']: i + 1 for i, s in enumerate(sb['shots']) if is_film(s)}; again = {nums[i]: w for i, w in why.items() if i in nums}
         with ThreadPoolExecutor(2) as ex:
             a = ex.submit(build_models, p, sb, seen['models']) if seen['models'] else None; b = ex.submit(direct, texts, sb, sb['format'], sb['language'], None, sb['film'], set(again), again) if again else None
@@ -434,7 +443,7 @@ def make(p, sb, rounds=2):
             (p / 'scene' / name).write_text(text, encoding='utf-8')
         sb['film']['score'] = best[3]
         if best[3] is not None and best[3] < 5:                      # a weak film is not a finished film
-            raise RuntimeError(f'the pictures of this film did not get good enough ({best[3]}/10), so it is not made. Press the button again for a new try, or choose another topic')
+            raise Weak(f'the pictures of this film did not get good enough ({best[3]}/10), so it is not made. Press the button again for a new try, or choose another topic')
     sb['film']['ready'] = True; write_json(p / 'storyboard.json', sb); return sb
 
 

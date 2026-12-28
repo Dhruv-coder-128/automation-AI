@@ -1,7 +1,7 @@
 """Local web server (127.0.0.1 only). Run: python -m vstudio.server"""
 import json, mimetypes, os, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import agy, alerts, backup, desk, drive, limits, chirp, home_voice, market, mascot, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox, front, paint, live, pool
+from . import agy, alerts, opening, show, backup, desk, drive, limits, chirp, home_voice, market, mascot, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox, front, paint, live, pool
 from .util import read_json, write_json
 
 IDEAS, PARTS = threading.Lock(), threading.Lock()
@@ -35,7 +35,7 @@ def project_info(p, full=False):
             'busy': jobs.busy(p.name), 'wait': {'job': w['id'], 'until': w['resume'], 'why': w['error'], 'spare': home_voice.ready() or vox.usable()} if (w := jobs.waiting(p.name)) else None, 'posted': {k: v.get('url', '') for k, v in publish.posted(p).items() if v.get('state') == 'live'}}
     if full:
         md = p / 'metadata.md'
-        info.update(series=series.place(p, (read_json(p / 'final.json', {}) or {}).get('sign')), post=auto.card(p) if info['state'] == 'done' else None, sound=voice.about(p), check=doctor.about(p), quiz=quiz.answer(sb or {}), cuts=None if shorts.possible(p) else len(shorts.made(p)), thumbs=thumbs.info(p), dub=dub.about(p), file=paths.final(p).name, drive={'url': d.get('url', ''), 'small': drive.is_small(p)} if (d := drive.where(p)) else None, insta=insta.FILE if insta.ready(p) else '', look=(looks.looks().get((sb or {}).get('look')) or {}).get('label', ''), request=req, storyboard=sb, qa=read_json(p / 'qa.json'), final=read_json(p / 'final.json'), media=read_json(p / 'media' / 'manifest.json', {}),
+        info.update(series=series.place(p, (read_json(p / 'final.json', {}) or {}).get('sign')), post=auto.card(p) if info['state'] == 'done' else None, sound=voice.about(p), check=doctor.about(p), quiz=quiz.answer(sb or {}), opening=opening.about(p, sb), cuts=None if shorts.possible(p) else len(shorts.made(p)), thumbs=thumbs.info(p), dub=dub.about(p), file=paths.final(p).name, drive={'url': d.get('url', ''), 'small': drive.is_small(p)} if (d := drive.where(p)) else None, insta=insta.FILE if insta.ready(p) else '', look=(looks.looks().get((sb or {}).get('look')) or {}).get('label', ''), request=req, storyboard=sb, qa=read_json(p / 'qa.json'), final=read_json(p / 'final.json'), media=read_json(p / 'media' / 'manifest.json', {}),
                     metadata=md.read_text(encoding='utf-8') if md.exists() else '', custom=[f.stem[5:] for f in (p / 'scene').glob('shot_*.js')] if (p / 'scene').exists() else [], toys=len(story.toys(sb or {})))
     return info
 
@@ -56,29 +56,6 @@ def delete_project(pid):
             f.unlink(missing_ok=True)
 
 
-def renumber(p, ids):
-    """lines were added or removed: the photos and hand-made scenes of the others move along with them. ids: {old id: new id}."""
-    if all(a == b for a, b in ids.items()) and ids:
-        return
-    f = p / 'media' / 'manifest.json'; man = read_json(f)
-    if man:
-        shot = re.compile(r's\d{2,3}$'); new = {k: v for k, v in man.items() if not shot.match(k)}; moves = []
-        for a, m in man.items():
-            if shot.match(a) and a in ids and m.get('file') and (p / m['file']).exists():
-                src = p / m['file']; dst = src.with_name(ids[a] + src.suffix); tmp = src.with_name(f'move_{ids[a]}{src.suffix}')
-                shutil.copy(src, tmp); moves.append((tmp, dst)); new[ids[a]] = {**m, 'file': dst.relative_to(p).as_posix()}
-                if m.get('clip') and (p / m['clip']).exists():
-                    film = p / m['clip']; tmp = film.with_name(f'move_{ids[a]}.mp4'); shutil.copy(film, tmp); moves.append((tmp, film.with_name(ids[a] + '.mp4'))); new[ids[a]]['clip'] = f'media/{ids[a]}.mp4'
-        for tmp, dst in moves:
-            tmp.replace(dst)
-        write_json(f, new)
-    old = {a: (p / 'scene' / f'shot_{a}.js') for a in ids}; code = {ids[a]: g.read_text(encoding='utf-8') for a, g in old.items() if g.exists()}
-    for g in (p / 'scene').glob('shot_*.js'):
-        g.unlink()
-    for b, t in code.items():
-        (p / 'scene' / f'shot_{b}.js').write_text(t, encoding='utf-8')
-
-
 def save_storyboard(p, data):
     req = read_json(p / 'request.json')
     old = read_json(p / 'storyboard.json', {})
@@ -96,7 +73,7 @@ def save_storyboard(p, data):
     if len(data['shots']) < 3:
         raise ValueError('a video needs at least three lines')
     sb = schema.normalize(data, style['id'], req['language'], style['captions']['mode'])
-    sb.update({k: old[k] for k in ('format', 'engine', 'shape', 'own', 'wide', 'varied', 'sources', 'ways', 'toon', 'film', 'talk', 'mascot', *(k for k in ('art', 'thumb', 'hashtags', 'ask', 'also') if not sb.get(k))) + (() if sb.get('look') in looks.looks() else ('look',)) if old.get(k)})
+    sb.update({k: old[k] for k in ('format', 'engine', 'shape', 'own', 'wide', 'varied', 'sources', 'ways', 'toon', 'film', 'talk', 'mascot', 'opening', 'alt', 'see', 'subject', *(k for k in ('art', 'thumb', 'hashtags', 'ask', 'also') if not sb.get(k))) + (() if sb.get('look') in looks.looks() else ('look',)) if old.get(k)})
     if old.get('chapters'):                                             # lines were added or removed: a chapter still starts at its own first line
         where = {s['line']: i for i, s in reversed(list(enumerate(sb['shots'])))}; begins = [(c, old['shots'][c['shot']]['line']) for c in old['chapters'] if c['shot'] < len(old['shots'])]
         sb['chapters'] = [{**c, 'shot': where[line]} if c['shot'] >= len(sb['shots']) or sb['shots'][c['shot']]['line'] != line else c for c, line in begins if line in where]
@@ -108,8 +85,8 @@ def save_storyboard(p, data):
             sc, bad = story.clean_scene(s.get('scene'), sb['format'], s.get('media_query'), sb.get('own')); s['scene'] = story.fallback({**s, 'scene': sc}, sb['format']) if bad else sc
         if sb.get('toon'):
             toon.heal(sb)
-        renumber(p, {k: sb['shots'][i]['id'] for k, i in at.items()})
-        looks.assign(sb, looks.history(p))
+        opening.renumber(p, {k: sb['shots'][i]['id'] for k, i in at.items()})
+        looks.assign(sb, looks.history(p)); opening.sure(sb)
     if old.get('geo'):
         sb['geo'] = old['geo']
     write_json(p / 'storyboard.json', sb)
@@ -397,6 +374,14 @@ class H(BaseHTTPRequestHandler):
                 (vox if d.get('what') == 'drama' else home_voice).start(); return self.send(200, {**home_voice.card(), 'drama': vox.card()})
             if path == '/api/mascot':
                 return self.send(200, mascot.save(d))
+            if path == '/api/show':                                        # the mascot's own series
+                if d.get('plan'):
+                    show.plan()
+                elif d.get('make'):
+                    p = show.make(opts=auto.settings()['opts']); return self.send(200, {'project': p.name, 'job': jobs.add('build', ['build', p.name], p.name)})
+                else:
+                    show.save(d)
+                return self.send(200, mascot.card())
             if path == '/api/presets':
                 return self.send(200, presets.keep(d['save']) if isinstance(d.get('save'), dict) else presets.dream(d['dream']) if d.get('dream') else {'n': presets.bring(d['bring'])} if d.get('bring') else presets.forget(str(d.get('delete'))) or {'ok': True})
             if path == '/api/characters':
@@ -522,7 +507,7 @@ class H(BaseHTTPRequestHandler):
                 jobs.go_now(m[1]); return self.send(200, {'ok': True})
             if m := re.fullmatch(r'/api/jobs/([0-9a-f]{10})/cancel', path):
                 return self.send(200, {'ok': jobs.cancel(m[1])})
-            if m := re.fullmatch(r'/api/projects/([^/]+)/(storyboard|run|line|shot|scene|look|thumb|dub|check|shorts)', path):
+            if m := re.fullmatch(r'/api/projects/([^/]+)/(storyboard|run|line|shot|scene|look|thumb|dub|check|shorts|opening)', path):
                 p = pipeline.project_dir(m[1]); action = m[2]
                 if not p.is_dir():
                     return self.send(404, {'error': 'no such project'})
@@ -553,6 +538,10 @@ class H(BaseHTTPRequestHandler):
                     if not paths.final(p).exists() or not read_json(p / 'timeline.json') or (read_json(p / 'storyboard.json') or {}).get('engine') != 'scenes':
                         raise ValueError('make the video first')
                     return self.send(200, {'job': jobs.add('check', ['check', p.name], p.name)})
+                if action == 'opening':                                  # the other opening takes the place of the first one
+                    if jobs.busy(p.name):
+                        raise ValueError('this video is in work right now: wait until it is finished')
+                    opening.swap(p); return self.send(200, {'job': jobs.add('build', ['build', p.name], p.name)})
                 if action == 'shorts':                                   # two or three new projects out of this film
                     if why := shorts.possible(p):
                         raise ValueError(why)

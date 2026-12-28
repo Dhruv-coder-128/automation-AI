@@ -98,7 +98,7 @@ def add(sb, rng=None, req=None):
         if also and not wide:
             card = {'title': also['title'], 'over': OVER[lang]}
         if told:
-            card = {'title': s['name'][:60], 'part': s['part'], 'of': s['of'], **({'next': NEXT[lang]} if wide else {})}
+            card = {'title': s['name'][:60], **({'part': s['part'], 'of': s['of']} if s.get('of') else {}), **({'next': NEXT[lang]} if wide else {})}
         shots.append(_shot('outro', told or rng.choice((LONG if wide else ALSO if also else SHORT)[lang]), name, lang, card, rng))
     for i, s in enumerate(shots):
         s['id'] = f's{i + 1:02d}'

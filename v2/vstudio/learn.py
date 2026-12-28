@@ -19,6 +19,11 @@ NUMBERS = ('views', 'engagedViews', 'averageViewDuration', 'averageViewPercentag
 SIZES = ((40, 'under 40 seconds'), (75, '45 to 75 seconds'), (180, '90 seconds to 3 minutes'), (10 ** 6, 'long films'))
 
 
+def stay(v):
+    """how many of the people to whom a Short was shown did not swipe it away at once: YouTube counts every start as a view, but only these as engaged. None for long films."""
+    return round(min(1.0, v['engagedViews'] / v['views']), 3) if v.get('views') and v.get('engagedViews') and (v.get('seconds') or 999) <= 183 else None
+
+
 def wanted():
     from . import auto
     return auto.settings()['learn']
@@ -49,7 +54,7 @@ def refresh(force=False):
             by = {r['video']: r for r in rows}
             for e in H:
                 p = paths.OUTPUT / str(e.get('project') or '-'); old = V.get(e['id'], {}); r = by.get(e['id'], {}); sb = read_json(p / 'storyboard.json', {}) if e.get('project') else {}
-                V[e['id']] = {**old, 'title': e.get('title', ''), 'format': e.get('format') or old.get('format', ''), 'seconds': (read_json(p / 'final.json', {}) or {}).get('duration') or old.get('seconds') or 0, 'first': (sb.get('shots') or [{}])[0].get('line') or old.get('first', ''), **{k: r.get(k, old.get(k, 0)) for k in NUMBERS}}
+                V[e['id']] = {**old, 'title': e.get('title', ''), 'format': e.get('format') or old.get('format', ''), 'seconds': (read_json(p / 'final.json', {}) or {}).get('duration') or old.get('seconds') or 0, 'first': (sb.get('shots') or [{}])[0].get('line') or old.get('first', ''), 'way': (sb.get('opening') or {}).get('way') or old.get('way', ''), **{k: r.get(k, old.get(k, 0)) for k in NUMBERS}}
             for e in sorted(H, key=lambda e: -V[e['id']]['views'])[:12]:
                 v = V[e['id']]
                 if v['views'] >= VIEWS and (time.time() - v.get('curve_at', 0) > 3 * 86400 or v['views'] > 1.5 * v.get('curve_views', 0)):
@@ -97,9 +102,15 @@ def lessons(V):
         if len(R) > 1 and R[0][0] >= 1.15 * R[-1][0]:
             out.append({'kind': what, 'best': R[0][1], 'worst': R[-1][1], 'text': f'{R[0][1]}: {R[0][0]:.0f}% of the video is watched. {R[-1][1]}: {R[-1][0]:.0f}%.'})
     groups(lambda v: formats.FORMATS.get(v['format'], {}).get('label', ''), 'format'); groups(lambda v: next(n for m, n in SIZES if v['seconds'] <= m) if v.get('seconds') else '', 'length')
-    H = sorted((v for v in V if v.get('hold') and v.get('first')), key=lambda v: -v['hold'])
-    if len(H) >= VIDEOS and H[0]['hold'] - H[-1]['hold'] >= .08:
-        out.append({'kind': 'opening', 'best': H[0]['first'], 'worst': H[-1]['first'], 'text': f'"{H[0]["first"]}" kept {min(100, H[0]["hold"] * 100):.0f}% past the third second, "{H[-1]["first"]}" only {min(100, H[-1]["hold"] * 100):.0f}%.'})
+    H = sorted((v for v in V if stay(v) and v.get('first')), key=lambda v: -stay(v))
+    if len(H) >= VIDEOS:
+        out.append({'kind': 'stay', 'text': f'{sum(v["engagedViews"] for v in H) / sum(v["views"] for v in H) * 100:.0f}% of the people who were shown a Short stayed after the first moment, the others swiped on. This number decides how far YouTube spreads it.'})
+        if stay(H[0]) - stay(H[-1]) >= .05:
+            out.append({'kind': 'opening', 'best': H[0]['first'], 'worst': H[-1]['first'], 'text': f'"{H[0]["first"]}" kept {stay(H[0]) * 100:.0f}% of them, "{H[-1]["first"]}" only {stay(H[-1]) * 100:.0f}%.'})
+        from .opening import WAYS
+        G = sorted(((sum(stay(v) for v in L) / len(L), k) for k in WAYS if len(L := [v for v in H if v.get('way') == k]) >= 2), reverse=True)
+        if len(G) > 1 and G[0][0] - G[-1][0] >= .04:
+            out.append({'kind': 'way', 'best': WAYS[G[0][1]], 'worst': WAYS[G[-1][1]], 'text': f'Best way to begin so far: {WAYS[G[0][1]]} ({G[0][0] * 100:.0f}% stay). Weakest: {WAYS[G[-1][1]]} ({G[-1][0] * 100:.0f}%).'})
     S = sorted((v for v in V if v.get('subscribersGained')), key=lambda v: -v['subscribersGained'] / v['views'])
     if S and sum(v['subscribersGained'] for v in V) >= 5:
         out.append({'kind': 'subscribers', 'best': S[0]['title'], 'text': f'"{S[0]["title"]}" brought the most subscribers for its views ({S[0]["subscribersGained"]} from {S[0]["views"]}).'})
@@ -114,6 +125,8 @@ def brief(fmt=''):
     L = {x['kind']: x for x in read_json(FILE, {}).get('lessons') or []} if wanted() else {}; out = []
     if x := L.get('opening'):
         out.append(f'- Most viewers stayed after the opening "{x["best"]}"; most swiped away at "{x["worst"]}". Learn what the first one does (subject, tension, shortness), never copy it.')
+    if x := L.get('way'):
+        out.append(f'- Openings of this kind kept the most viewers here: {x["best"]}. The fewest: {x["worst"]}. Prefer the first when the story allows it.')
     if x := L.get('exits'):
         out.append('- They left at sentences like: ' + '; '.join(f'"{t}"' for t in x['lines']) + '. Avoid what these have in common (slow, abstract, explaining what was already clear).')
     return 'WHAT THE VIEWERS OF THIS CHANNEL DID (from its real statistics)\n' + '\n'.join(out) if out else ''
@@ -129,4 +142,4 @@ def card():
     """for the Channel page."""
     d = read_json(FILE, {}); V = d.get('videos', {}); n = sum(v.get('views', 0) >= VIEWS for v in V.values())
     return {'on': wanted(), 'at': d.get('at', 0), 'problem': d.get('problem', ''), 'enable': enable_link() if d.get('enable') else '', 'lessons': [x['text'] for x in d.get('lessons') or []], 'enough': n, 'need': VIDEOS, 'views': VIEWS,
-            'videos': [{k: v.get(k) for k in ('title', 'views', 'averageViewPercentage', 'hold', 'subscribersGained', 'drops')} for v in sorted(V.values(), key=lambda v: -v.get('views', 0))[:8]]}
+            'videos': [{**{k: v.get(k) for k in ('title', 'views', 'averageViewPercentage', 'subscribersGained', 'drops')}, 'stay': stay(v)} for v in sorted(V.values(), key=lambda v: -v.get('views', 0))[:8]]}

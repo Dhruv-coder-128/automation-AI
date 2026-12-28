@@ -96,7 +96,7 @@ def upcoming(s):
 def request(s, i):
     """what the project of a part is made from."""
     nxt = s['parts'][i + 1] if i + 1 < len(s['parts']) else None
-    return {**{k: s[k] for k in ('preset', 'toon') if s.get(k)}, 'idea': s['parts'][i]['idea'], 'format': s['format'], 'language': s['language'], 'length': s['length'], 'series': {'id': s['id'], 'name': s['name'], 'part': i + 1, 'of': len(s['parts']), 'before': s['parts'][i - 1]['idea'] if i else '', 'next': nxt['idea'] if nxt else '', 'teaser': nxt.get('teaser', '') if nxt else '', 'say': nxt.get('say', '') if nxt else ''}}
+    return {**{k: s[k] for k in ('preset', 'toon') if s.get(k)}, 'idea': s['parts'][i]['idea'], 'format': s['format'], 'language': s['language'], 'length': s['length'], 'series': {'id': s['id'], 'name': s['name'], 'part': i + 1, 'of': 0 if s.get('show') else len(s['parts']), 'before': s['parts'][i - 1]['idea'] if i else '', 'next': nxt['idea'] if nxt else '', 'teaser': nxt.get('teaser', '') if nxt else '', 'say': nxt.get('say', '') if nxt else ''}}
 
 
 def start(sid, auto=None, **own):
@@ -152,7 +152,7 @@ def brief(req):
     s = req.get('series')
     if not s:
         return ''
-    out = f'THIS IS PART {s["part"]} OF {s["of"]} OF THE SERIES "{s["name"]}". It has to be a complete story of its own: whoever sees only this one misses nothing and gets the full answer to its hook.'
+    out = f'THIS IS EPISODE {s["part"]} OF THE RUNNING CARTOON SERIES "{s["name"]}". The hero is known; the story is complete: whoever sees only this one misses nothing.' if not s['of'] else f'THIS IS PART {s["part"]} OF {s["of"]} OF THE SERIES "{s["name"]}". It has to be a complete story of its own: whoever sees only this one misses nothing and gets the full answer to its hook.'
     if s.get('before'):
         out += f' Part {s["part"] - 1} was about: {s["before"]}. At most half a sentence may remember it.'
         if said := told(s):
@@ -178,9 +178,9 @@ def bait(sb, req):
 def outro(req, lang, rng=random):
     """(shown, spoken) sentence for the last card, or None."""
     s = req.get('series')
-    if not s or not s.get('next') and s['part'] < 2:
+    if not s or not s.get('next') and (s['part'] < 2 or not s.get('of')):
         return None
-    k = s['part'] + 1; T = rng.choice(NEXT[lang] if s.get('next') else BACK[lang]).split('|'); return tuple(t.replace('{k}', str(k)).replace('{s}', SAY.get({'hinglish': 'hi'}.get(lang, lang), [''] * 9)[k] or str(k)) for t in T)
+    k = s['part'] + 1; T = rng.choice(NEXT[lang] if s.get('next') else BACK[lang]).split('|'); return tuple(t.replace('{k}', str(k)).replace('{s}', dict(enumerate(SAY.get({'hinglish': 'hi'}.get(lang, lang), []))).get(k) or str(k)) for t in T)
 
 
 def title(t, req, lang):
@@ -193,7 +193,7 @@ def title(t, req, lang):
 
 def number(s, lang):
     """"Part 1/3": what every viewer has to see, in the video, on its cover, in the title and in the text."""
-    return PART.get(lang, PART['en']).format(k=s['part']) + f'/{s["of"]}'
+    return PART.get(lang, PART['en']).format(k=s['part']) + (f'/{s["of"]}' if s.get('of') else '')
 
 
 def of(project):

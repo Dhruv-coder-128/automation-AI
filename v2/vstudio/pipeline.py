@@ -1,7 +1,7 @@
 """Stages. Every stage is idempotent and resumable: it reads project files, writes project files."""
 import datetime, json, random, re, shutil, time, unicodedata
 from pathlib import Path
-from . import clips, hits, insta, jobs, voice_gemini, paths, styles, story, script, looks, thumbs, series, shorts, director, schema, voice, coder, media, critic, render, llm, formats, trending, options, power, presets, toon, paint, world
+from . import agy, clips, hits, insta, jobs, voice_gemini, paths, styles, story, script, looks, thumbs, series, show, shorts, director, schema, voice, coder, media, critic, render, llm, formats, trending, opening, options, power, presets, toon, paint, world
 from .util import log, read_json, write_json
 
 LENGTHS = (30, 45, 60, 90, 120, 180)             # three minutes is the limit for YouTube Shorts and Instagram Reels
@@ -178,10 +178,12 @@ def assets(p: Path):
         cover = thumbs.cover_shots(sb)                             # the thumbnails get photos of their own, chosen and checked together with the others
         if cover or any(s.get('media_query') for s in sb['shots']):
             log('finding and checking real photos', 'assets', pct=28)
-            have = thumbs.opener(p, sb, media.fetch_batch(p, {**sb, 'shots': sb['shots'] + cover}))
-            for sid, src in story.repair_media(sb, {k: v for k, v in have.items() if not k.startswith('front')}, None if llm.provider_name() == 'offline' else story.redraw).items():      # same subject, another crop
-                m = have[src]; shutil.copy(p / m['file'], p / 'media' / f'{sid}.jpg'); have[sid] = {**m, 'file': f'media/{sid}.jpg', 'query': next(s['media_query'] for s in sb['shots'] if s['id'] == sid)}
-            write_json(p / 'media' / 'manifest.json', have); looks.assign(sb, looks.history(p)); write_json(p / 'storyboard.json', sb)
+            full = opening.both(sb); have = opening.rescue(p, sb, thumbs.opener(p, sb, media.fetch_batch(p, {**sb, 'shots': full['shots'] + cover})))
+            for sid, src in story.repair_media(full, {k: v for k, v in have.items() if not k.startswith('front')}, None if llm.provider_name() == 'offline' else story.redraw).items():      # same subject, another crop
+                m = have[src]; shutil.copy(p / m['file'], p / 'media' / f'{sid}.jpg'); have[sid] = {**m, 'file': f'media/{sid}.jpg', 'query': next(s['media_query'] for s in full['shots'] if s['id'] == sid)}
+            if sb.get('opening'):
+                near = {s['id'] for s in [*sb['shots'][:12], *full['shots'][len(sb['shots']):]]}; have = {k: {**m, 'light': opening.light(p / m['file'])} if k in near or k.startswith('front') else m for k, m in have.items()}
+            write_json(p / 'media' / 'manifest.json', have); opening.stage(looks.assign(sb, looks.history(p))); write_json(p / 'storyboard.json', sb)
         if read_json(p / 'request.json', {}).get('clips') and not (p / 'media' / 'clips.json').exists():       # real film, only when the creator switched it on; looked for once
             got = clips.fetch(p, sb); (p / 'media').mkdir(exist_ok=True); write_json(p / 'media' / 'clips.json', got)
             if got:
@@ -329,7 +331,7 @@ def build_video(p: Path, only=None, started=None, check=True):
         except Exception as e:                               # the film itself is finished
             log(f'the last check could not be done ({str(e)[:140]})', 'check', 'warn')
     if check:
-        insta.early(p); insta.tidy()
+        opening.preview(p, read_json(p / 'storyboard.json'), style); insta.early(p); insta.tidy()
     log(f'video ready: {info["duration"]}s, {info["width"]}x{info["height"]}, {info["lufs"]} LUFS, peak {info["true_peak"]} dBTP', 'done', 'info' if info['ok'] else 'warn', pct=100)
     return info
 
@@ -372,7 +374,7 @@ def daily(count=3, language='en', length=60, style_ids=None, only=(), day=None, 
     """N fresh videos from today's live trends: one format per video where possible, never a repeated idea. `long` of them are 16:9 films, `cuts` of the
     Shorts come out of that film, and a series that is switched on gets its next part. day: set by auto mode, so the studio knows which videos belong to it.
     A video that fails is replaced by another topic."""
-    made = []; tried = []; n = 0; kinds = ['long'] * min(long, count) + ['short'] * (count - min(long, count)); trouble = later = 0; part = series.active() or hits.today(day)      # the long one first, while the free voice of the day is still fresh
+    made = []; tried = []; n = drawn = 0; kinds = ['long'] * min(long, count) + ['short'] * (count - min(long, count)); trouble = later = 0; part = show.today(day) or series.active() or hits.today(day)      # the long one first, while the free voice of the day is still fresh
 
     def work(p):
         """-> made, later (it waits for the voice) or failed."""
@@ -388,6 +390,8 @@ def daily(count=3, language='en', length=60, style_ids=None, only=(), day=None, 
                 if not day:
                     jobs.add('build', ['build', p.name, '--auto'], p.name); later += 1      # story and pictures are ready; the video finishes itself when the voice is back
                 return 'later'
+            except world.Weak as e:                               # not once more: the next topic is told with real photos
+                log(f'this video failed: {e}', 'daily', 'error'); return 'failed'
             except Exception as e:
                 ready = (p / 'timeline.json').exists()          # story and voice are there: what is done stays done, so the same video is tried once more before it is given up
                 log(f'{"trying again" if ready and not attempt else "this video failed"}: {e}', 'daily', 'warn' if ready and not attempt else 'error')
@@ -402,8 +406,8 @@ def daily(count=3, language='en', length=60, style_ids=None, only=(), day=None, 
         if kinds[0] == 'short' and part:                      # first the next part of the series people wait for; one that was left unfinished before a new one
             s, part = part, None
             try:
-                p = hits.make(s['id'], auto=day, clips=clips_) if 'views' in s else series.unfinished(s) or series.start(s['id'], auto=day, mode='auto', clips=clips_)
-            except ValueError as e:
+                p = show.make(auto=day, day=day) if s.get('show') and s['id'] == 'show' else hits.make(s['id'], auto=day, clips=clips_) if 'views' in s else series.unfinished(s) or series.start(s['id'], auto=day, mode='auto', clips=clips_)
+            except (ValueError, llm.LLMError) as e:
                 log(str(e), 'daily', 'warn'); continue
             log(f'video {len(made) + 1}/{count}: {f"part {s['part']} of a video that did well" if "views" in s else "next part of the series"} "{s.get("title") or s["name"]}"', 'daily', project=p.name); got = work(p); n += 1
             if got == 'later' and day:
@@ -424,7 +428,7 @@ def daily(count=3, language='en', length=60, style_ids=None, only=(), day=None, 
             continue
         if own and not only:
             n += 1; continue
-        from . import auto as day_; picks = trending.take(len(kinds), tried, only, max(0, day_.settings()['drawn'] - sum((read_json(paths.OUTPUT / x / 'request.json', {}) or {}).get('format') in world.KINDS for x in made)))
+        from . import auto as day_; picks = trending.take(len(kinds), tried, only, max(0, day_.settings()['drawn'] - drawn) if not agy.low() else 0)      # a drawn film needs several times as much of the free amount, and a failed one counts too
         if kinds[0] == 'long' and len(kinds) > 1:                 # a film of eight minutes lives from real pictures; the drawn world is for the Shorts
             picks.sort(key=lambda x: x['format'] in world.KINDS)
         if not picks:
@@ -434,7 +438,7 @@ def daily(count=3, language='en', length=60, style_ids=None, only=(), day=None, 
                 if 'short' not in kinds and len(picks) > 1 and pick is not picks[-1]:
                     continue
                 kinds.sort(reverse=True); kinds[0] = 'short'
-            wide = kinds[0] == 'long'; tried.append(pick['idea']); style = style_ids[n % len(style_ids)] if style_ids and not wide else pick['style']; n += 1
+            wide = kinds[0] == 'long'; tried.append(pick['idea']); style = style_ids[n % len(style_ids)] if style_ids and not wide else pick['style']; n += 1; drawn += pick['format'] in world.KINDS
             p = new({'idea': pick['idea'], 'style': style, 'format': pick['format'], 'language': language, 'length': long_length if wide else length, 'mode': 'auto', 'wide': wide, 'clips': clips_}, auto=day)
             log(f'video {len(made) + 1}/{count}{" (long film)" if wide else ""}: [{formats.FORMATS[pick["format"]]["label"]}] {pick["idea"]} ({style})', 'daily', project=p.name)
             got = work(p)

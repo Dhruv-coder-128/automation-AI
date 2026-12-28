@@ -489,9 +489,16 @@ def _patch(project, shots, texts, lines, voice, name, result, key, lang, fmt, ar
 def _tidy(adir, words):
     """clips no scene uses any more."""
     used = {v['wav'] for k, v in words.items() if k[0] != '_' and isinstance(v, dict)}
-    for f in adir.glob('*_s*.wav'):
+    for f in [*adir.glob('*_s*.wav'), *adir.glob('*_x*.wav')]:
         if f.name not in used:
             f.unlink(missing_ok=True)
+
+
+def take_key(storyboard, voice):
+    """the same key = the same recording."""
+    name = voice.split(':', 1)[1]; fmt, lang = storyboard.get('format') or 'body', storyboard.get('language', 'en')
+    art = storyboard.get('art') or {}; own = [art.get('narrator') if name == 'auto' else '', art.get('tone')] if art.get('narrator') or art.get('tone') else []; opts = storyboard.get('opts') or {}; own += [opts['pace']] if opts.get('pace') else []; own += [storyboard['talk']['who']] if storyboard.get('talk') else []
+    return sha('whole', *(spoken(s) for s in storyboard['shots']), voice, SPEED.get(lang, 1.0), fmt, *own)[:20]
 
 
 def _synth_whole(project, storyboard, voice, result):
@@ -499,8 +506,8 @@ def _synth_whole(project, storyboard, voice, result):
     adir = project / 'audio'; name = voice.split(':', 1)[1]; shots = storyboard['shots']
     texts, lines = [spoken(s) for s in shots], [s['line'] for s in shots]
     fmt, lang = storyboard.get('format') or 'body', storyboard.get('language', 'en')
-    art = storyboard.get('art') or {}; own = [art.get('narrator') if name == 'auto' else '', art.get('tone')] if art.get('narrator') or art.get('tone') else []; opts = storyboard.get('opts') or {}; own += [opts['pace']] if opts.get('pace') else []; own += [storyboard['talk']['who']] if storyboard.get('talk') else []
-    key = sha('whole', *texts, voice, SPEED.get(lang, 1.0), fmt, *own)[:20]; there = all(s['id'] in result and (adir / result[s['id']]['wav']).exists() for s in shots); bad = any(isinstance(v, dict) and v.get('bad') for v in result.values())
+    art = storyboard.get('art') or {}; opts = storyboard.get('opts') or {}
+    key = take_key(storyboard, voice); there = all(s['id'] in result and (adir / result[s['id']]['wav']).exists() for s in shots); bad = any(isinstance(v, dict) and v.get('bad') for v in result.values())
     weak = bool(read_json(project / 'request.json', {}).get('best_voice')) and result.get('_model') in (voice_gemini.SPARE, *voice_gemini.AT_HOME) and not vox.roles or bool(vox.roles and there and result.get('_take') and not result.get('_cast') and read_json(project / 'request.json', {}).get('recast'))         # the user wants this film read by a better model, or its characters by actors
     same = result.get('_take') == key and there and not plain(result) and not bad and not weak
     if same and result.get('_sync') == SYNC and result.get('_how') != 'estimated' and not doubled(result):
@@ -526,8 +533,8 @@ def _synth_whole(project, storyboard, voice, result):
     seg, cut, rows, how = _segments(lines, texts, heard, how, pcm, sr); even = result.get('_even') if same else how == 'heard'
     if even and not same:
         pcm, seg = _even(full, pcm, sr, seg, cut, lines, texts, tempo(lang, opts)); _write(full, pcm, sr)
-    ends = [i for i, t in enumerate(lines[:-1]) if ENDS.search(t.strip())]; T = sum(z - a for a, z in seg)
-    k, gap = fit(T, {**read_json(project / 'request.json', {}), 'still': quiz.holds({'shots': shots})}, len(ends), sum(len(t.split()) for t in lines) / max(.1, T), lang)
+    ends = [i for i, t in enumerate(lines[:-1]) if ENDS.search(t.strip()) and shots[i]['id'][0] != 'x']; T = sum(z - a for (a, z), s in zip(seg, shots) if s['id'][0] != 'x')          # x..: the other opening, not a part of the length
+    k, gap = fit(T, {**read_json(project / 'request.json', {}), 'still': quiz.holds({'shots': shots})}, len(ends), sum(len(t.split()) for t, s in zip(lines, shots) if s['id'][0] != 'x') / max(.1, T), lang)
     pcm, seg = _faster(full, pcm, sr, k, seg, cut)
     if abs(k - 1) > .005:
         log(f'voice made {abs(round((k - 1) * 100))}% {"faster" if k > 1 else "slower"} to fit the length', 'voice')
@@ -554,6 +561,8 @@ def synth(project: Path, storyboard: dict, voice: str = BEST):
     (project / 'audio').mkdir(exist_ok=True)
     if all((project / 'custom_voice' / f'{s["id"]}.wav').exists() for s in storyboard['shots']):
         return _own_voice(project, storyboard)
+    from . import opening
+    storyboard = opening.both(storyboard)          # the other opening is spoken in the same breath: one voice, and no second recording
     r = read_json(project / 'request.json', {}); voice = choose(voice); key = config.load().get('GEMINI_API_KEY')
     plainly = voice[5:] in home_voice.PEOPLE and voice.startswith('home:'); here = home_voice.ready() or vox.usable() and not plainly
     if not key and config.refused() and not voice.startswith('home:') and (not here or not r.get('spare_voice') and (r.get('best_voice') or auto.settings()['narrator'] == 'google')):

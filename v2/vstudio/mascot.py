@@ -52,8 +52,8 @@ def save(d):
 
 
 def card():
-    from . import talk
-    return {**settings(), 'ready': READY, 'friends': talk.FRIENDS}
+    from . import show, talk
+    return {**settings(), 'show': show.card(), 'ready': READY, 'friends': talk.FRIENDS}
 
 
 def wanted(x):

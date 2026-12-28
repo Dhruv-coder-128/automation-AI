@@ -149,7 +149,7 @@ span{{display:flex;align-items:center;padding:0 24px;white-space:nowrap;font-wei
 def layers(sb, tl, files, folder: Path):
     """(more ffmpeg inputs, filter graph from [base] to [v]) for the final assembly, or ([], ''). Never stops a film: without the drawing it is finished plain."""
     w, h = (1920, 1080) if sb.get('wide') else (1080, 1920); want = wanted(); name, logo = channel(); at = moments(sb, tl) if want['ask'] else []; mark = logo if want['logo'] and sb.get('platform') != 'instagram' else None         # Instagram shows reels with a watermark to fewer people
-    sign = sb.get('series') if (sb.get('series') or {}).get('of') else None
+    sign = sb.get('series') if (sb.get('series') or {}).get('part') else None
     if not at and not mark and not sign:
         return [], ''
     try:

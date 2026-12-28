@@ -134,6 +134,12 @@ def empty():
     return max([a[k]['reset'] for k in ('week', 'hours') if isinstance(a.get(k), dict) and a[k]['left'] <= 0.001 and a[k]['reset'] > time.time()] or [0])
 
 
+def low():
+    """little of the free amount is left: nothing expensive now, so that the other videos of the day still get theirs. Unknown numbers count as enough."""
+    book = read_json(_book(), None) or {}; a = fresh((book.get('accounts') or {}).get(book.get('now')) or {})
+    return any(isinstance(a.get(k), dict) and a[k].get('left', 1) < least for k, least in (('hours', .25), ('week', .1)))
+
+
 # ------------------------------------------------------------------ what we use
 def note(stage, usage):
     """tokens by day and step: Settings shows today's sum."""

@@ -226,6 +226,19 @@ One at a time; the old ones stay. After it `python -m unittest tests.test_studio
 - **A change between scenes:** the transition list in `engine/runtime.js` and `TRANSITIONS` in `vstudio/schema.py`.
 - Rules: no rings, no toy models, no pink, blue or purple themes; readable on a phone; upright and wide; nothing over the subtitles; the same frame must look the same every time (no `Math.random`, use `K.seed`).
 
+## What drawn 3D films may cost
+A drawn film needs several times as much of the free Antigravity amount as one with photos (the code of every machine, staging, a look at every scene). On 28 Dec 2026 three of them used more than half of a day's tokens and none was finished, because the built-in furniture of a place (the bench of the court, the counter of the bank) stood in front of the machine and no repair by the AI could change that.
+- `film.js clearRoom` takes away furniture that stands inside a machine, in front of it or around a standing person, with everything that lay on it. No AI involved. `sb.film.clear = false` switches it off.
+- `world.make` ends the repairs when the last one gained less than half a point, and looks with the medium model like every other check. `world.Weak`: `daily` does not try that film again and takes no second drawn one that day.
+- `agy.low()`: under 25 % of the five hours or 10 % of the week, `daily` starts no drawn film.
+
+## The first seconds and the second opening
+- `opening.py`: `show` (first shot = photo, no dark card in the first two, no two quiet cards in a row) sets `sb.opening`; without it a film is an older one and is drawn as before. `drawn` tells `runtime.js` what to do (`shot.hook.full/cut/lift`), `opener` there draws it. `cuts` only takes pictures of the same subject.
+- `story.openings` returns the best and, in `meta.alt`, the second-best opening. `opening.plan` checks that it replaces whole first lines, `dress` plans its shots together with the others (no extra AI call), `split` moves them to `sb.alt` (ids `x01`..). `both(sb)` = film + those shots, used by `voice.synth` (one recording) and the search for photos. `sure` drops it when the first lines were edited.
+- `swap(p)`: exchanges the first shots, renames photos and voice clips, writes the new `_take` (`voice.take_key`), so nothing is recorded again. `preview` draws `opening_b.mp4` at the end of a build.
+- `learn.stay` = engagedViews / views of a Short. `audienceWatchRatio` at second 3 is above 1 because of replays and says nothing about swiping.
+- `show.py` (`data/show.json`): the mascot's series is a normal series with `show: true` and no fixed number of parts (`of` = 0). `pipeline.daily` asks `show.today(day)` first.
+
 ## The decision, the talk of two, the mascot
 - `decide.py` (format `decide`): the story is written by `story.tell` like any other; `places` asks once where it has to stop, `insert` puts the card (scene type `decide`, `engine/kit/variants_decide.js`) into the finished storyboard. It is a card with a clock, so `quiz.is_quiz`, `hold`, `holds` and `sounds` cover it.
 - `talk.py` (`opts.talk`, `opts.friend`): `add` puts short lines of a friend between the finished lines (one line = one shot), `mark` sets `shot.by = 'friend'` and `sb.talk`. `voice.roles` gives these lines to another person; `actors.play` records what one of them says without a break as one piece (`blocks`). `vox.talk` tells the voice code that it is not a cartoon.

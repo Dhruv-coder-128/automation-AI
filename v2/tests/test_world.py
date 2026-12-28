@@ -213,6 +213,39 @@ class Gate(unittest.TestCase):
             r = world.watch(sb, ['x.jpg'], pics, F, mem); self.assertEqual(asked[1:], [['s03', 's04']]); self.assertEqual((r['score'], r['shots'], r['models']), (7.5, {'s01': 'too dark'}, {}))
 
 
+    def test_useless_repairs_end_early(self):
+        for scores, looks_ in (([4, 4, 9], 2), ([4, 6, 8.2], 3), ([8.4], 1)):
+            seen = iter(scores); n = []
+            with tempfile.TemporaryDirectory() as d, mock.patch.object(world, 'build_models'), mock.patch.object(world, 'preview', lambda *a: ({}, ['x'], [])), mock.patch.object(world, 'direct', lambda *a: ({}, {})), \
+                    mock.patch.object(world.llm, 'provider_name', lambda: 'antigravity'), mock.patch.object(world, 'watch', lambda *a: n.append(1) or {'score': next(seen), 'shots': {'s01': 'too small'}, 'models': {}}):
+                sb = {'shots': [{'id': 's01', 'line': 'x', 'scene': {'type': 'film'}}], 'film': {'models': {'lift': {}}}, 'format': 'machine', 'language': 'en'}
+                if max(scores[:looks_]) < 5:
+                    self.assertRaises(world.Weak, world.make, Path(d), sb)
+                else:
+                    world.make(Path(d), sb); self.assertTrue(sb['film']['ready'])
+            self.assertEqual(len(n), looks_)
+
+    def test_little_left(self):
+        from vstudio import agy
+        for a, want in (({'hours': {'left': .1, 'reset': 9e9}}, True), ({'hours': {'left': .1, 'reset': 5}}, False), ({'hours': {'left': .8, 'reset': 9e9}, 'week': {'left': .05, 'reset': 9e9}}, True), ({}, False)):
+            with mock.patch.object(agy, 'read_json', lambda *b: {'now': 'x', 'accounts': {'x': a}}):
+                self.assertEqual(agy.low(), want)
+
+    def test_after_a_weak_drawn_film_the_next_topic_gets_real_photos(self):
+        from vstudio import pipeline
+        asked, built = [], []
+        def take(count, used, only, drawn):
+            asked.append(drawn); return [{'idea': f'topic {len(asked)}', 'format': 'machine' if drawn else 'how', 'style': 'x'}]
+        def build(p, auto):
+            built.append(p.name)
+            if len(built) == 1:
+                raise world.Weak('4/10')
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(pipeline.trending, 'take', take), mock.patch.object(pipeline, 'build', build), mock.patch.object(pipeline, 'new', lambda r, auto=None: Path(d) / r['idea']), mock.patch.object(pipeline.series, 'active', lambda: None), \
+                mock.patch.object(pipeline.show, 'today', lambda d: None), mock.patch.object(pipeline.hits, 'today', lambda d: None), mock.patch.object(pipeline.agy, 'low', lambda: False), mock.patch('vstudio.auto.settings', lambda: {'drawn': 1}):
+            self.assertEqual(pipeline.daily(1), ['topic 2'])
+        self.assertEqual((asked, built), ([1, 0], ['topic 1', 'topic 2']))                   # one try, not two, and no second drawn film
+
+
 class Redraw(unittest.TestCase):
     def film(self, n, kind):
         return {'title': 'T', 'format': 'history', 'language': 'en', 'engine': 'scenes', 'wide': True, 'shots': [{'id': f's{i:02d}', 'line': f'sentence number {i} is here', 'scene': {'type': kind(i), 'title': 'x'}} for i in range(1, n + 1)]}

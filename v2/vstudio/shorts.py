@@ -111,6 +111,9 @@ def _project(p, sb, words, x, n, auto):
     out.update({k: sb[k] for k in ('talk', 'mascot') if sb.get(k)})
     if sb.get('toon'):
         out['toon'] = sb['toon']; first['scene'] = out['shots'][0]['scene'] = {**next(s['scene'] for s in shots if s['scene'].get('type') == 'toon'), 'camera': 'close'}
+    from . import opening
+    if opening.works(out):
+        out['opening'] = {'cuts': bool((sb.get('opts') or {}).get('cuts', True))}; out['subject'] = sb.get('subject') or ''
     wish = (sb.get('thumb') or {}).get('pictures') or []; out['thumb'] = story.cover_words({'words': x.get('thumb_words'), 'pictures': wish}, [s['line'] for s in out['shots']]); story.vary(out)
     for k, m in man.items():                                                 # the cover photos were found and checked for the film already
         if k.startswith('front') and (p / m['file']).exists():

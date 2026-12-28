@@ -2,7 +2,7 @@
 import json, re, subprocess, tempfile, time
 from collections import Counter
 from pathlib import Path
-from . import cta, looks, mascot, paths, quiz, styles
+from . import cta, looks, mascot, opening, paths, quiz, styles
 from .health import chrome_path
 from .util import clock, log, run, sha, read_json, write_json, media_duration
 
@@ -59,7 +59,7 @@ def page_data(project: Path, sb, tl, style, geo=None, media=None):
             out['start'] = times[s['id']]['start']
         out.update(mascot.drawn(sb, s))
         if i == 0 and sb.get('engine') == 'scenes':                       # the first seconds: the thumbnail's words in large letters, and one of four ways to move
-            w = [x for x in ((sb.get('thumb') or {}).get('words') or []) if x]; out['hook'] = {'text': w[0] if w else sb['title'], 'v': seed % 12}
+            w = [x for x in ((sb.get('thumb') or {}).get('words') or []) if x]; n = int((sb.get('opening') or {}).get('word') or 0); out['hook'] = {'text': (w[n:] or w)[0] if w else sb['title'], 'v': seed % 12, **opening.drawn(sb, media)}
             sc = s.get('scene') or {}
             if w and sc.get('type') in ('photo', 'portrait') and sc.get('title') and not sc.get('value') and (looks.variants().get(sc['type'], {}).get(sc.get('v')) or {}).get('needs') != 'title':
                 out['scene'] = {**sc, 'title': '', 'sub': ''}           # one large line is stronger than two

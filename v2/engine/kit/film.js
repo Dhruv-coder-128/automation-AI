@@ -50,8 +50,23 @@ KIT.film = (() => {
         const g = new THREE.Group(), at = m.at || [0, 0]; g.position.set(+at[0] || 0, +m.y || 0, +at[at.length > 2 ? 2 : 1] || 0); g.rotation.y = (+m.turn || 0) * D2; if (m.size) g.scale.setScalar(clamp(+m.size, .05, 20)); const T = KIT.sets.tools(g), parts = {}; T.name = (n, o) => { parts[String(n).toLowerCase()] = o; return o; }; T.rng = rng(hash(mid) + 1); T.noise = (x) => Math.sin(x * 12.9) * .5 + Math.sin(x * 7.3) * .5;
         let up; try { up = KIT.models[mid](T); } catch (e) { throw new Error(`model ${mid} while building: ${e.message}`); } if (up != null && typeof up !== 'function') throw new Error(`model ${mid} must return (s, t) => { ... }`); for (const n of Object.keys(m.parts || {})) if (!parts[n]) throw new Error(`model ${mid}: the part "${n}" is not named with m.name`); scene.add(g); const l = C.states[mid] || {}, start = m.start || {}; p.models[mid] = { group: g, parts, spec: m, run: (TT) => { if (up) try { up(new Proxy({}, { get: (_, k) => (typeof k === 'string' ? valueAt(l[k], TT, +start[k] || 0) : 0) }), TT); } catch (e) { throw new Error(`model ${mid} while moving: ${e.message}`); } } };
       }
-      p.ticks = []; scene.traverse((o) => { if (o.userData.tick) p.ticks.push(o); }); let n = 0; scene.traverse((o) => { if (o.isMesh && !o.isSky) { const id_ = o.userData.ground ? 1 : 2 + (n++ * 37) % 250; o.onBeforeRender = (r, sc, cam, geo, mat) => { if (mat.isIdMat) { mat.uniforms.no.value = id_ / 255; mat.uniformsNeedUpdate = true; } }; } });
+      if (D.film.clear !== false) clearRoom(id, p); p.ticks = []; scene.traverse((o) => { if (o.userData.tick) p.ticks.push(o); }); let n = 0; scene.traverse((o) => { if (o.isMesh && !o.isSky) { const id_ = o.userData.ground ? 1 : 2 + (n++ * 37) % 250; o.onBeforeRender = (r, sc, cam, geo, mat) => { if (mat.isIdMat) { mat.uniforms.no.value = id_ / 255; mat.uniformsNeedUpdate = true; } }; } });
       p.solid = []; scene.traverse((o) => { if (o.isMesh && !o.userData.ground && !o.material.transparent) p.solid.push(o); }); return places[id] = p;
+    }
+    /** the furniture of a place knows nothing of the machines: what stands inside one, right in front of one or around a standing person is taken away, with everything that lies on it */
+    function clearRoom(id, p) {
+      p.scene.updateMatrixWorld(true); const B = (o) => { const b = new THREE.Box3(), c = new THREE.Box3(); o.traverseVisible((m) => { if (m.isMesh && !m.userData.ground) { m.geometry.boundingBox || m.geometry.computeBoundingBox(); b.union(c.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld)); } }); return b; };
+      const things = p.group.children.map((o) => ({ o, b: B(o) })).filter(({ o, b }) => !o.userData.ground && !b.isEmpty() && b.max.x - b.min.x < 5.5 && b.max.z - b.min.z < 4 && b.max.y - b.min.y > .1 && !(p.inside && b.max.z < p.back + .2)), over = (a, b, k, by) => Math.min(a.max[k], b.max[k]) - Math.max(a.min[k], b.min[k]) > by, gone = new Set();
+      for (const m of Object.values(p.models)) {
+        const g = m.group.position, d = String(m.spec.dims || '').match(/[\d.]+/g), b = d && d.length >= 3 ? new THREE.Box3(new V3(g.x - d[0] / 2, g.y, g.z - d[2] / 2), new V3(g.x + d[0] / 2, g.y + +d[1], g.z + d[2] / 2)) : B(m.group); if (b.isEmpty() || b.max.x - b.min.x > 9) continue; const h = b.max.y - b.min.y;
+        for (const t of things) {
+          if (t.b.max.y <= b.min.y + .06) continue; const x = over(t.b, b, 'x', .08);                     // what the machine stands on stays
+          if (x && over(t.b, b, 'z', .08) && over(t.b, b, 'y', .05) || x && t.b.min.z > b.min.z && t.b.min.z < b.max.z + 2.2 && t.b.max.y > b.min.y + h * .22 && t.b.min.y < b.max.y) gone.add(t);
+        }
+      }
+      for (const s of C.S) if (s.f && s.place === id) for (const q of s.f.people || []) if (!/sit|drive|lie|sleep|ride/.test(q.do || '') && q.y == null) for (const at of [q.at, q.from, q.to]) if (Array.isArray(at)) for (const t of things) { const [x, z] = [+at[0], +at[at.length > 2 ? 2 : 1]]; if (t.b.max.y - t.b.min.y > .3 && t.b.min.y < 1.2 && x > t.b.min.x + .1 && x < t.b.max.x - .1 && z > t.b.min.z + .1 && z < t.b.max.z - .1) gone.add(t); }
+      for (let k = 0; k < 2; k++) for (const g of [...gone]) for (const t of things) { const c = t.b.getCenter(new V3()); if (!gone.has(t) && Math.abs(t.b.min.y - g.b.max.y) < .22 && t.b.min.y > .15 && c.x > g.b.min.x - .05 && c.x < g.b.max.x + .05 && c.z > g.b.min.z - .05 && c.z < g.b.max.z + .05) gone.add(t); }
+      for (const t of gone) p.group.remove(t.o);
     }
     // where a person is and what it does at time T
     const partOf = (p, name) => { const [a, b] = String(name).split('.'), m = p.models[a]; return m ? (b && m.parts[b.toLowerCase()]) || m.group : null; };
