@@ -67,6 +67,17 @@ def read_json(p, default=None):
         return default
 
 
+def swap(tmp, dst):
+    """moves a finished file or folder to its place. Windows refuses while a virus scanner or the sync of a cloud folder still looks at it: a moment later it works."""
+    for k in range(16):
+        try:
+            return os.replace(tmp, dst)
+        except PermissionError:
+            if k == 15:
+                raise
+            time.sleep(min(1, .05 * 2 ** k))
+
+
 def write_json(p, obj):
     p = Path(p); p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(f'{p.suffix}.{os.getpid()}_{threading.get_ident()}.tmp')

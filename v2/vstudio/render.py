@@ -4,7 +4,7 @@ from collections import Counter
 from pathlib import Path
 from . import cta, looks, mascot, opening, paths, quiz, styles
 from .health import chrome_path
-from .util import clock, log, run, sha, read_json, write_json, media_duration
+from .util import clock, log, run, sha, read_json, write_json, media_duration, swap
 
 
 MONTH = r'(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*'
@@ -37,7 +37,10 @@ def page_data(project: Path, sb, tl, style, geo=None, media=None):
     if any(ends.is_card(s) for s in sb['shots']):          # the cards of the channel show its logo and, at the end of a film, one of its pictures
         _, logo = cta.channel(); pics = [v['file'] for k, v in sorted((media or {}).items()) if (project / v['file']).exists()]
         if logo:
-            (project / 'logo.png').write_bytes(logo.read_bytes()); images['__logo'] = base + 'logo.png'
+            a, b = project / 'logo.png', logo.read_bytes()
+            if not a.exists() or a.read_bytes() != b:                     # two versions of a film may be drawn at the same time
+                a.write_bytes(b)
+            images['__logo'] = base + 'logo.png'
         if pics and sb.get('wide'):
             images['__end'] = base + pics[len(pics) // 2]
     times = {t['id']: t for t in tl['shots']}
@@ -141,11 +144,11 @@ def engine_hash():
 def shot_key(project: Path, data, shot, eh):
     scene = project / 'scene' / f'shot_{shot["id"]}.js'
     img = project / 'media' / f'{shot["id"]}.jpg'; film = project / 'media' / f'{shot["id"]}.mp4'
-    board = sorted((project / 'media').glob('*.jpg')) if (shot.get('scene') or {}).get('type') in ('board', 'versus', 'photo', 'decide') else []      # these show other shots' photos too
+    board = sorted({project / 'media' / u.rsplit('/', 1)[-1] for u in data['images'].values() if '/project/media/' in u}) if (shot.get('scene') or {}).get('type') in ('board', 'versus', 'photo', 'decide') else []      # these show other shots' photos too
     index = [s['id'] for s in data['shots']].index(shot['id']); logo = project / 'logo.png'; card = [data.get('brand'), logo.read_bytes() if logo.exists() else b''] if (shot.get('scene') or {}).get('type') in ('intro', 'outro') else []
     world = [data.get('film'), [[s['id'], s['dur'], s['words'], s.get('scene')] for s in data['shots']], (project / 'scene' / 'film.js').read_bytes() if (project / 'scene' / 'film.js').exists() else b''] if (shot.get('scene') or {}).get('type') == 'film' else []          # one world: every scene depends on the whole description
     return sha(*card, *world, shot, index, data.get('era'), data['style'], data['wide'], data['title'] if 'rail' in str((data['style'].get('dir') or {}).get('layout')) else '', data['cast'], data['seed'], data['geo'] is not None, eh,
-               scene.read_bytes() if scene.exists() else b'', img.read_bytes() if img.exists() else b'', *([film.read_bytes()] if shot.get('clip') and film.exists() else []), *[b.read_bytes() for b in board],
+               scene.read_bytes() if scene.exists() else b'', img.read_bytes() if img.exists() else b'', *([film.read_bytes()] if shot.get('clip') and film.exists() else []), *[b.read_bytes() for b in board if b.exists()],
                (paths.STYLES / data['style']['id'] / 'kit.js').read_bytes())[:20]
 
 
@@ -260,19 +263,34 @@ def _loudnorm(wav: Path):
     return f'volume={g:.2f}dB,aresample=192000,alimiter=limit=0.82:attack=4:release=70:level=disabled,aresample=48000'
 
 
+_card = {'on': True}                                                        # does this PC's graphics card write videos? Found out by the first one
+
+
+def codecs(secs, small=False):
+    """the ways to write the finished film, the quickest first. Both give the same picture (VMAF 98.4 against 97.4); the card needs a third of the time and a third more space."""
+    crf, cq, top = (22, 28, 5) if small else (21, 28, 7) if secs > 200 else (20, 27, 9) if secs > 75 else (19, 25, 12)        # both sites encode it again; above this nobody sees a difference
+    rate = ['-maxrate', f'{top}M', '-bufsize', f'{2 * top}M']
+    return ([['-c:v', 'h264_nvenc', '-preset', 'p3', '-tune', 'hq', '-rc', 'vbr', '-cq', str(cq), '-b:v', '0', *rate, '-spatial-aq', '1', '-temporal-aq', '1', '-bf', '3']] if _card['on'] else []) + [['-c:v', 'libx264', '-preset', 'veryfast', '-crf', str(crf), *rate]]
+
+
 def assemble(project: Path, files, wav: Path, tl, sb=None, out=None):
-    out = out or paths.final(project); secs = tl['duration']; quality = ['-crf', '21', '-maxrate', '7M', '-bufsize', '14M'] if secs > 200 else ['-crf', '20', '-maxrate', '9M', '-bufsize', '18M'] if secs > 75 else ['-crf', '19', '-maxrate', '12M', '-bufsize', '24M']        # both sites encode it again; above this nobody sees a difference
-    if out != paths.final(project):
-        quality = ['-crf', '22', '-maxrate', '5M', '-bufsize', '10M']                       # Instagram gets it smaller anyway, and it is only kept until it is posted
+    out = out or paths.final(project); secs = tl['duration']; ways = codecs(secs, out != paths.final(project))          # Instagram gets it smaller anyway, and it is only kept until it is posted
     with tempfile.TemporaryDirectory() as d:
         lst = Path(d) / 'list.txt'
         lst.write_text(''.join(f"file '{f.resolve().as_posix()}'\n" for f in files), encoding='utf-8')
         tmp = out.with_name('final.part.mp4' if out == paths.final(project) else out.stem + '.new.mp4'); tone = 'scale=in_range=auto:out_range=tv:out_color_matrix=bt709,format=yuv420p'
         s = (read_json(project / 'request.json', {}) or {}).get('series'); more, graph = cta.layers({**sb, **({'series': s} if s else {})}, tl, files, Path(d)) if sb else ([], ''); picture = ['-filter_complex', f'[0:v]{tone}[base];{graph}', '-map', '[v]', '-map', '1:a'] if graph else ['-map', '0:v', '-map', '1:a', '-vf', tone]
-        run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-i', wav, *more, *picture,
-             '-c:v', 'libx264', '-preset', 'veryfast', *quality, '-g', '60', '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-af', _loudnorm(wav),
-             '-c:a', 'aac', '-b:a', '192k', '-t', f'{tl["duration"]:.3f}', '-movflags', '+faststart', tmp], timeout=max(1800, int(secs * 8)))
-        tmp.replace(out)
+        loud = _loudnorm(wav)
+        for n, way in enumerate(ways):
+            try:
+                run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-i', wav, *more, *picture,
+                     *way, '-g', '60', '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-af', loud,
+                     '-c:a', 'aac', '-b:a', '192k', '-t', f'{tl["duration"]:.3f}', '-movflags', '+faststart', tmp], timeout=max(1800, int(secs * 8))); break
+            except RuntimeError as e:
+                if n == len(ways) - 1:
+                    raise
+                _card['on'] = False; log(f'the graphics card cannot write this film ({str(e)[-90:]}); the processor does it', 'audio')
+        swap(tmp, out)
     return out
 
 

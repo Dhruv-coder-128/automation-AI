@@ -246,6 +246,44 @@ class Gate(unittest.TestCase):
         self.assertEqual((asked, built), ([1, 0], ['topic 1', 'topic 2']))                   # one try, not two, and no second drawn film
 
 
+class Quick(unittest.TestCase):
+    def test_a_painted_cover_does_not_redraw_the_scenes(self):
+        from vstudio import render
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d); (p / 'media').mkdir(); sty = sorted(x.name for x in paths.STYLES.iterdir() if (x / 'kit.js').exists())[0]; (p / 'media/s01.jpg').write_bytes(b'1'); (p / 'media/s02.jpg').write_bytes(b'2')
+            shot = {'id': 's01', 'scene': {'type': 'photo'}}; b = 'https://vs.local/project/media/'; data = {'shots': [shot], 'images': {'s01': b + 's01.jpg', 's02': b + 's02.jpg'}, 'style': {'id': sty}, 'wide': False, 'title': 'x', 'cast': [], 'seed': 1, 'geo': None}; key = lambda: render.shot_key(p, data, shot, 'e'); k = key()
+            (p / 'media/cover_art.jpg').write_bytes(b'3'); self.assertEqual(key(), k); (p / 'media/s02.jpg').write_bytes(b'4'); self.assertNotEqual(key(), k)
+
+    def test_without_a_graphics_card_the_processor_writes_the_film(self):
+        from vstudio import render
+        used = []
+        def run(cmd, **k):
+            used.append(cmd[cmd.index('-c:v') + 1])
+            if used[-1] == 'h264_nvenc':
+                raise RuntimeError('no device')
+            Path(cmd[-1]).write_bytes(b'film')
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(render, 'run', run), mock.patch.object(render, '_loudnorm', lambda w: 'anull'), mock.patch.object(render, '_card', {'on': True}):
+            for _ in (1, 2):
+                self.assertEqual(render.assemble(Path(d), [Path(d) / 'a.mp4'], Path(d) / 'm.wav', {'duration': 45}).read_bytes(), b'film')
+        self.assertEqual(used, ['h264_nvenc', 'libx264', 'libx264'])
+
+    def test_a_file_somebody_looks_at_is_moved_a_moment_later(self):
+        from vstudio import util
+        n = []
+        def move(a, b):
+            n.append(1)
+            if len(n) < 4:
+                raise PermissionError(5, 'Access is denied')
+        with mock.patch.object(util.os, 'replace', move):
+            util.swap('a', 'b')
+        self.assertEqual(len(n), 4)
+
+    def test_the_line_for_posting(self):
+        from vstudio import auto
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(auto, 'SETTINGS', Path(d) / 'a.json'):
+            self.assertEqual(doctor.least(), 4.5); auto.save({'least': 6}); self.assertEqual(doctor.least(), 6); auto.save({'least': 11}); self.assertEqual(doctor.least(), 6); auto.save({'least': 0}); self.assertEqual(doctor.least(), 0)
+
+
 class Redraw(unittest.TestCase):
     def film(self, n, kind):
         return {'title': 'T', 'format': 'history', 'language': 'en', 'engine': 'scenes', 'wide': True, 'shots': [{'id': f's{i:02d}', 'line': f'sentence number {i} is here', 'scene': {'type': kind(i), 'title': 'x'}} for i in range(1, n + 1)]}

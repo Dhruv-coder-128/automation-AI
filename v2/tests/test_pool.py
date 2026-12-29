@@ -21,6 +21,19 @@ class Pool(unittest.TestCase):
     def models(self):
         return [m for _, m, _ in self.f.asked]
 
+    def test_a_slow_service_does_not_hold_up_small_jobs(self):
+        import threading
+        asked = []; go = threading.Event(); self.addCleanup(go.set)
+        def one(sid, mid, *a, **k):
+            asked.append(sid)
+            if sid == 'nvidia':
+                go.wait(20); raise RuntimeError('too slow just now')
+            return 'quick'
+        with mock.patch.object(pool, '_ask', one), mock.patch.object(pool, 'choice', lambda *a, **k: [('nvidia', 'big'), ('nvidia', 'other'), ('groq', 'small')]), mock.patch.object(pool.queue.Queue, 'get', lambda q, timeout=None, get=pool.queue.Queue.get: get(q, timeout=min(timeout, .4))):
+            t = time.time(); self.assertEqual(pool.ask('Hi', job='trending'), 'quick'); self.assertLess(time.time() - t, 5)
+        self.assertEqual(asked, ['nvidia', 'groq'])                                          # the second one from another service, and the first good answer counts
+        pool.add({'key': OR}); L = pool.choice(light=True); self.assertGreater(len(L), 1); pool._late(*L[0]); self.assertEqual(len(pool.choice(light=True)), len(L) - 1); pool._late(*L[1]); pool._put(*L[0], until=0); self.assertEqual(pool.choice(light=True), []); self.assertTrue(pool.choice())      # late twice: only for big jobs, for some hours
+
     def test_a_key_is_checked_and_never_shown(self):
         self.assertRaises(ValueError, pool.add, {'key': 'gsk_wrong' + 'x' * 30}); self.assertRaises(ValueError, pool.add, {'key': 'AIza' + 'x' * 35}); self.assertRaises(ValueError, pool.add, {'key': 'z' * 32}); self.assertRaises(ValueError, pool.add, {'key': OR, 'service': 'groq'})
         self.assertRaises(ValueError, pool.add, {'key': '0123456789abcdef' * 2 + '.wrong' + 'c' * 24}); self.assertEqual(pool._keys(), {}); self.assertFalse(pool.ready())           # Ollama's list is open, its answer is not

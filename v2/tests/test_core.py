@@ -1247,6 +1247,17 @@ class LastLook(unittest.TestCase):
                 with ask(twice):
                     self.assertIn('extra', [x[0] for x in doctor.listen(p, sb, tl, 'k')[0]])
 
+    def test_the_pictures_are_looked_at_before_the_film_is_joined(self):
+        from vstudio import doctor, pipeline
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict('os.environ', {'LLM_PROVIDER': 'offline'}):
+            p = self.film(d); (p / 'final_9x16.mp4').write_bytes(b'x'); sb, tl = util.read_json(p / 'storyboard.json'), util.read_json(p / 'timeline.json'); looked = []
+            def look(q, sb, tl, fresh=False, files=None):
+                looked.append((fresh, bool(files))); doctor.SCORE[q.name] = [6 if fresh else 4]; return [] if fresh else [('weak', 's02', 'only words')]
+            with mock.patch.object(doctor, 'look', look), mock.patch.object(doctor, 'subtitles', lambda *a: []), mock.patch.object(doctor.looks, 'again', lambda sb: []), mock.patch.object(doctor, 'repair', lambda *a: True), \
+                    mock.patch.object(doctor, 'find', lambda q, eyes, ears, full: ([], .9) if not eyes else self.fail('looked twice')), mock.patch.object(doctor, 'least', lambda: 4.5):
+                self.assertTrue(doctor.early(p, sb, tl, {'s02': Path('x.mp4')})); r = doctor.check(p, 1, seen=True)
+            self.assertEqual(looked, [(False, True), (True, False)]); self.assertEqual((r['score'], len(r['found']), r['left']), (6, 1, []))           # the old score belonged to the weak scene
+
     def test_it_repairs_and_looks_again(self):
         from vstudio import doctor, pipeline
         with tempfile.TemporaryDirectory() as d:

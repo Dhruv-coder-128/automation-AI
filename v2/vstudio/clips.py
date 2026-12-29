@@ -7,7 +7,7 @@ import json, re, shutil, tempfile, threading, time, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from . import ends, llm, media, schema
-from .util import log, read_json, run, write_json
+from .util import log, read_json, run, write_json, swap
 
 FPS, SECONDS = 24, 9.0
 HAVE = {}                                      # films fetched for the video in work, so that a long one can serve several sentences
@@ -237,7 +237,7 @@ def frames(project: Path, sb, tl, man):
             continue
         d = project / 'media' / f'frames_{s["id"]}'
         if not d.exists():
-            tmp = d.with_name(d.name + '.part'); shutil.rmtree(tmp, ignore_errors=True); tmp.mkdir(); run(['ffmpeg', '-v', 'error', '-y', '-i', f, '-t', f'{T[s["id"]] + .3:.2f}', '-q:v', '4', tmp / '%04d.jpg'], timeout=60); tmp.replace(d)
+            tmp = d.with_name(d.name + '.part'); shutil.rmtree(tmp, ignore_errors=True); tmp.mkdir(); run(['ffmpeg', '-v', 'error', '-y', '-i', f, '-t', f'{T[s["id"]] + .3:.2f}', '-q:v', '4', tmp / '%04d.jpg'], timeout=60); shutil.rmtree(d, ignore_errors=True); swap(tmp, d)
         out[s['id']] = {'n': len(list(d.glob('*.jpg'))), 'fps': FPS}
     return out
 

@@ -5,7 +5,7 @@ later ones. It speaks Hindi and English; Gujarati is read from Devanagari letter
 import base64, hashlib, json, os, re, socket, subprocess, threading, time, urllib.request, wave, zipfile
 from pathlib import Path
 from . import paths
-from .util import log
+from .util import log, swap
 
 NAME = 'voxcpm2'
 DIR = paths.KIT.parent.parent / 'voices'
@@ -69,7 +69,7 @@ def fetch(say=lambda share: None):
                 w.write(b); h.update(b); got += len(b); say(min(.98, got / whole))
         if tmp.stat().st_size != size or h.hexdigest() != want:
             tmp.unlink(missing_ok=True); raise OSError(f'{out.name} did not arrive whole')
-        tmp.replace(out)
+        swap(tmp, out)
     if not EXE.is_file():
         with zipfile.ZipFile(GET[2][1]) as z:
             z.extractall(EXE.parent)

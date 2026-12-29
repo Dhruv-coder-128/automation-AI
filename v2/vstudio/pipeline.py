@@ -1,7 +1,7 @@
 """Stages. Every stage is idempotent and resumable: it reads project files, writes project files."""
 import datetime, json, random, re, shutil, time, unicodedata
 from pathlib import Path
-from . import agy, clips, hits, insta, jobs, voice_gemini, paths, styles, story, script, looks, thumbs, series, show, shorts, director, schema, voice, coder, media, critic, render, llm, formats, trending, opening, options, power, presets, toon, paint, world
+from . import agy, clips, cta, hits, insta, jobs, voice_gemini, paths, styles, story, script, looks, thumbs, series, show, shorts, director, schema, voice, coder, media, critic, render, llm, formats, trending, opening, options, power, presets, toon, paint, world
 from .util import log, read_json, write_json
 
 LENGTHS = (30, 45, 60, 90, 120, 180)             # three minutes is the limit for YouTube Shorts and Instagram Reels
@@ -295,16 +295,30 @@ def eta():
     return {k: round(sorted(v)[len(v) // 2]) if v else None for k, v in out.items()}
 
 
-def build_video(p: Path, only=None, started=None, check=True):
+def build_video(p: Path, only=None, started=None, check=True, seen=False):
+    """seen: the pictures were looked at and repaired just now; this is the second pass, in which only the repaired scenes are drawn."""
     do_voice(p)                        # cheap when unchanged; picks up edited lines
-    clips.tidy(p); data, sb, tl, style = data_for(p)
+    clips.tidy(p); data, sb, tl, style = data_for(p); from . import doctor
     from concurrent.futures import ThreadPoolExecutor
-    log('rendering shots', 'render', pct=55 if sb.get('engine') == 'scenes' else 76)
-    with ThreadPoolExecutor(1) as ex:                       # the sound is mixed while the pictures render
-        mix = ex.submit(render.mix_audio, p, sb, tl, style)
+    log('rendering shots', 'render', pct=55 if sb.get('engine') == 'scenes' else 76); watch = check and not only and not seen and sb.get('engine') == 'scenes'; again = False
+    with ThreadPoolExecutor(3) as ex:                       # the sound is mixed and the subscribe button drawn while the pictures render
+        mix = ex.submit(render.mix_audio, p, sb, tl, style); s = read_json(p / 'request.json', {}).get('series'); ex.submit(cta.prepare, {**sb, **({'series': s} if s else {})}, tl)
         files = render_scenes(p, data, sb) if sb.get('engine') == 'scenes' and not only else render.render_shots(p, data, only)
-        log('mixing audio', 'audio', pct=92)
+        if watch:
+            cover = ex.submit(thumbs.painted, p, sb, bool(sb.get('wide')))      # the graphics card has nothing to do while somebody looks at the pictures
+            try:
+                again = doctor.early(p, sb, tl, {s['id']: f for s, f in zip(sb['shots'], files)}); seen = True
+            except Exception as e:                           # then the finished film is looked at
+                log(f'the pictures could not be looked at early ({str(e)[:140]})', 'check', 'warn')
+            try:
+                cover.result()
+            except Exception as e:
+                log(f'no painted cover ({str(e)[:80]})', 'thumbs', 'warn')
+        if not again:
+            log('mixing audio', 'audio', pct=92)
         wav = mix.result()
+    if again:
+        return build_video(p, only, started, check, True)
     render.assemble(p, files, wav, tl, sb)
     render.extras(p, sb, tl, read_json(p / 'media' / 'manifest.json', {}))
     try:
@@ -314,8 +328,8 @@ def build_video(p: Path, only=None, started=None, check=True):
     from . import publish
     publish.english(p, make=True)
     info = render.measure(paths.final(p))
-    if started:
-        info['seconds'] = round(time.time() - started)
+    if (was := read_json(p / 'final.json', {}).get('seconds')) and not started:
+        info['seconds'] = was                                # put together again after a repair
     if read_json(p / 'request.json', {}).get('series'):
         info['sign'] = True                                  # "Part 1/3" is in the picture
     write_json(p / 'final.json', info); render.trim_cache(p, files); clips.tidy(p); series.finished(p.name)
@@ -323,15 +337,20 @@ def build_video(p: Path, only=None, started=None, check=True):
     if not info['ok']:
         log(f'the finished file failed its check: {info}', 'done', 'warn')
     if check and sb.get('engine') == 'scenes':
-        from . import doctor
         try:
-            doctor.check(p, 1); info = read_json(p / 'final.json')
+            doctor.check(p, 1, seen=seen); info = read_json(p / 'final.json')
         except voice_gemini.Later:                           # a sentence has to be recorded again: the film goes on when the voice is there
             raise
         except Exception as e:                               # the film itself is finished
             log(f'the last check could not be done ({str(e)[:140]})', 'check', 'warn')
     if check:
-        opening.preview(p, read_json(p / 'storyboard.json'), style); insta.early(p); insta.tidy()
+        with ThreadPoolExecutor(2) as ex:
+            both = [ex.submit(opening.preview, p, read_json(p / 'storyboard.json'), style), ex.submit(insta.early, p)]
+            for j in both:
+                j.result()
+        insta.tidy()
+    if started:
+        info['seconds'] = round(time.time() - started); write_json(p / 'final.json', {**read_json(p / 'final.json', {}), 'seconds': info['seconds']})
     log(f'video ready: {info["duration"]}s, {info["width"]}x{info["height"]}, {info["lufs"]} LUFS, peak {info["true_peak"]} dBTP', 'done', 'info' if info['ok'] else 'warn', pct=100)
     return info
 
@@ -367,9 +386,6 @@ def build(p: Path, auto=None):
     return 'done'
 
 
-WEAK = 4.5                                # of 10: daily videos below are not posted
-
-
 def daily(count=3, language='en', length=60, style_ids=None, only=(), day=None, long=0, long_length=480, clips_=False, cuts=0):
     """N fresh videos from today's live trends: one format per video where possible, never a repeated idea. `long` of them are 16:9 films, `cuts` of the
     Shorts come out of that film, and a series that is switched on gets its next part. day: set by auto mode, so the studio knows which videos belong to it.
@@ -381,8 +397,8 @@ def daily(count=3, language='en', length=60, style_ids=None, only=(), day=None, 
         nonlocal later
         for attempt in (0, 1):
             try:
-                build(p, auto=True); score = read_json(p / 'check.json', {}).get('score')
-                if day and isinstance(score, (int, float)) and score < WEAK:      # finished, but nobody would watch it to the end: it stays in the Library and another topic takes its place
+                from . import doctor; build(p, auto=True); score = read_json(p / 'check.json', {}).get('score')
+                if day and isinstance(score, (int, float)) and score < doctor.least():      # finished, but nobody would watch it to the end: it stays in the Library and another topic takes its place
                     r = read_json(p / 'request.json'); r.pop('auto', None); r['weak'] = score; write_json(p / 'request.json', r); log(f'this video only got {score}/10 for its pictures, so it is not offered for posting; another one is made', 'daily', 'warn'); return 'failed'
                 made.append(p.name); return 'made'
             except voice_gemini.Later as e:                   # auto mode goes on with exactly this video when the voice is back

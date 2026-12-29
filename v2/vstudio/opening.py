@@ -4,7 +4,7 @@ quite different opening: the same narrator speaks it in the same recording, and 
 sb['opening'] = {'cuts', 'way'}; sb['alt'] = {'k': how many first shots it replaces, 'shots': [...] with ids x01.., 'see', 'way', 'lines'}."""
 import copy, re, shutil, subprocess
 from . import ends, looks, options, paths, script
-from .util import log, read_json, write_json
+from .util import log, read_json, swap as move, write_json
 
 WAYS = {'a': 'the worst moment, already happening', 'b': 'a sentence that contradicts itself', 'c': 'something from the viewer\'s own day', 'd': 'a small detail that cannot be explained', 'e': 'a decision nobody sane would make', 'f': 'something else'}
 FIRST = {'photo'}                               # what may be the very first picture
@@ -192,7 +192,7 @@ def renumber(p, ids):
                 if m.get('clip') and (p / m['clip']).exists():
                     film = p / m['clip']; tmp = film.with_name(f'move_{ids[a]}.mp4'); shutil.copy(film, tmp); moves.append((tmp, film.with_name(ids[a] + '.mp4'))); new[ids[a]]['clip'] = f'media/{ids[a]}.mp4'
         for tmp, dst in moves:
-            tmp.replace(dst)
+            move(tmp, dst)
         write_json(f, new)
     old = {a: (p / 'scene' / f'shot_{a}.js') for a in ids}; code = {ids[a]: g.read_text(encoding='utf-8') for a, g in old.items() if g.exists()}
     for g in (p / 'scene').glob('shot_*.js'):

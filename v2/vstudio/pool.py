@@ -2,7 +2,7 @@
 asks the best one that is free at this moment and goes on to the next one when it is used up, slow, too small for the request or gone.
 Only models that cost nothing are asked. What every service allows was read on its own pages in December 2026 (see NOTE).
 FILE holds keys and switches and is written by the studio only; STATE is what was learned while asking and is written by every video."""
-import base64, json, mimetypes, re, subprocess, threading, time, urllib.error, urllib.request, uuid
+import base64, json, mimetypes, queue, re, subprocess, threading, time, urllib.error, urllib.request, uuid
 from pathlib import Path
 from . import live, paths, vault
 from .util import log, read_json, write_json
@@ -156,7 +156,7 @@ def choice(tokens=0, sees=False, ears=False, light=False, only=None, anyway=Fals
     K, S, D, now = _keys(), settings(), _state(), time.time(); out = []; day = time.strftime('%Y-%m-%d', time.gmtime())
     for sid in SERVICES:
         s = D.get(sid, {})
-        if only and sid != only or not (K.get(sid) if anyway else _on(sid, K, S)) or s.get('refused') and not anyway or (s.get('until') or 0) > now:
+        if only and sid != only or not (K.get(sid) if anyway else _on(sid, K, S)) or s.get('refused') and not anyway or (s.get('until') or 0) > now or light and (s.get('slow') or 0) >= 2 and now - s.get('slow_at', 0) < 6 * 3600:
             continue
         for i, m in (s.get('models') or {}).items():
             room = min(m.get('ctx') or 10 ** 9, m.get('cap') or 10 ** 9, s.get('tpm') or BLOCK.get(sid) or 10 ** 9)
@@ -219,6 +219,11 @@ def _no(sid, mid, code, body, h, tokens, images):
 
 
 # ---------------------------------------------------------------- asking
+def _late(sid, mid):
+    """no answer in time. A service that is late again and again is not asked for small jobs for some hours."""
+    _put(sid, mid, until=time.time() + 3600, why='too slow just now', bad=1); s = _state().get(sid, {}); _put(sid, slow=(s.get('slow') or 0) + 1, slow_at=time.time())
+
+
 def _ask(sid, mid, prompt, images, timeout, job, key=None):
     """one request. Returns the text or raises RuntimeError with the reason; what the refusal means is remembered."""
     key = key or _keys().get(sid, ''); tokens = size(prompt, images)
@@ -233,36 +238,52 @@ def _ask(sid, mid, prompt, images, timeout, job, key=None):
             if not text or c.get('finish_reason') == 'length':
                 _put(sid, mid, bad=1); raise RuntimeError('the answer was empty or cut off')
             _put(sid, mid, used=1, until=0, why='', **({'sees': True} if images else {}))
+            if _state().get(sid, {}).get('slow'):
+                _put(sid, slow=0)
             if sid == 'openrouter' and (left := _state().get(sid, {}).get('left')) is not None:
                 _put(sid, left=max(0, left - 1))
             return text
         except urllib.error.HTTPError as e:
             _heads(sid, mid, e.headers); raise RuntimeError(_no(sid, mid, e.code, e.read().decode('utf-8', 'replace')[:3000], e.headers, tokens, images)) from None
         except TimeoutError:
-            _put(sid, mid, until=time.time() + 900, why='too slow just now'); raise RuntimeError('too slow just now') from None
+            _late(sid, mid); raise RuntimeError('too slow just now') from None
         except urllib.error.URLError as e:
             if 'timed out' in str(e):
-                _put(sid, mid, until=time.time() + 900, why='too slow just now')
+                _late(sid, mid)
             raise RuntimeError('no connection' if 'timed out' not in str(e) else 'too slow just now') from None
         except (OSError, KeyError, IndexError, TypeError, ValueError) as e:
             _put(sid, mid, until=time.time() + 300, why='a broken answer'); raise RuntimeError(f'a broken answer ({type(e).__name__})') from None
 
 
 def ask(prompt, images=(), timeout=300, job='llm'):
-    """the best free model that can do it now; when it fails, the next one."""
+    """the best free model that can do it now. No answer after a moment: a second one from another service is asked beside it, and the first good answer counts.
+    A small job waits a minute and a half at most: Antigravity does it in seconds."""
     from .llm import LLMError
-    images = list(images); tokens = size(prompt, images); tried = []; end = time.time() + max(timeout, 240); light = job in LIGHT and not images
-    while len(tried) < 8 and time.time() < end:
-        C = [c for c in choice(tokens, bool(images), light=light) if c not in tried]
-        if not C:
-            break
-        sid, mid = C[0]; tried.append(C[0])
+    images = list(images); tokens = size(prompt, images); tried = []; light = job in LIGHT and not images; each, calm = (min(timeout, 60), 12) if light else (min(timeout, 240), 60); end = time.time() + (90 if light else max(timeout, 240)); got = queue.Queue(); busy = set()
+
+    def one(c):                                                                 # a thread that does not hold up the program when its answer comes too late
         try:
-            out = _ask(sid, mid, prompt, images, min(timeout, 240), job); _me.last = C[0]; log(f'{SERVICES[sid][0]} answered: {mid}', job); return out
+            got.put((c, _ask(*c, prompt, images, each, job), None))
         except RuntimeError as e:
-            log(f'{SERVICES[sid][0]}, {mid}: {e}; the next free model is asked', job)
-            if str(e) == 'no connection' and len({s for s, _ in tried}) > 1:
-                break
+            got.put((c, None, str(e)))
+        except Exception as e:
+            got.put((c, None, type(e).__name__))
+    while time.time() < end:
+        C = [c for c in choice(tokens, bool(images), light=light) if c not in tried and c[0] not in {s for s, _ in busy}] if len(tried) < 8 and len(busy) < 2 else []
+        if C:
+            tried.append(C[0]); busy.add(C[0]); threading.Thread(target=one, args=(C[0],), daemon=True).start()
+        elif not busy:
+            break
+        try:
+            c, out, why = got.get(timeout=max(.1, min(end - time.time(), calm if len(busy) < 2 and C else 600)))
+        except queue.Empty:
+            continue
+        busy.discard(c)
+        if out is not None:
+            _me.last = c; log(f'{SERVICES[c[0]][0]} answered: {c[1]}', job); return out
+        log(f'{SERVICES[c[0]][0]}, {c[1]}: {why}; the next free model is asked', job)
+        if why == 'no connection' and len({s for s, _ in tried}) > 1:
+            break
     raise LLMError('your free AI services cannot answer now' if tried else 'no free AI service is ready')
 
 

@@ -5,7 +5,7 @@ import json, re, threading, unicodedata, urllib.request, wave
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from . import paths
-from .util import log
+from .util import log, swap
 
 MODEL = 'supertonic-3'
 DIR = paths.KIT.parent.parent / 'voices' / MODEL
@@ -62,7 +62,7 @@ def fetch(say=lambda share: None):
                 w.write(b); got[0] += len(b); say(min(1, got[0] / whole))
         if n and tmp.stat().st_size != n:
             tmp.unlink(missing_ok=True); raise OSError(f'{f} did not arrive whole')
-        tmp.replace(out)
+        swap(tmp, out)
     with ThreadPoolExecutor(3) as ex:
         list(ex.map(one, todo))
 

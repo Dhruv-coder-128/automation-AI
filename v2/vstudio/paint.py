@@ -4,7 +4,7 @@ returns in every picture. In a series the portraits come back in every part. The
 import base64, hashlib, json, re, shutil, socket, subprocess, threading, time, urllib.error, urllib.request, zipfile
 from pathlib import Path
 from . import paths, vox
-from .util import log, read_json, run, sha, write_json
+from .util import log, read_json, run, sha, swap, write_json
 
 DIR = paths.KIT.parent.parent / 'pictures'
 MODEL, LLM, VAE, EXE = DIR / 'model' / 'flux-2-klein-4b-Q4_0.gguf', DIR / 'model' / 'Qwen3-4B-Q4_0.gguf', DIR / 'model' / 'flux2-vae.safetensors', DIR / 'bin' / 'sd' / 'sd-server.exe'
@@ -68,7 +68,7 @@ def fetch(say=lambda share: None):
                 w.write(b); h.update(b); got += len(b); say(min(.99, got / whole))
         if tmp.stat().st_size != size or h.hexdigest() != want:
             tmp.unlink(missing_ok=True); raise OSError(f'{out.name} did not arrive whole')
-        tmp.replace(out)
+        swap(tmp, out)
     if not EXE.is_file():
         with zipfile.ZipFile(GET[3][1]) as z:
             z.extractall(EXE.parent)
@@ -156,7 +156,7 @@ def picture(prompt, out, size, refs=(), seed=1, steps=STEPS):
                 img = next((x.get('b64_json') for x in (r.get('result') or {}).get('media') or [] if x.get('b64_json')), None)
                 if not img:
                     raise RuntimeError(f'no picture ({r.get("status")}: {str(r.get("error"))[:140]})')
-                tmp = Path(out).with_suffix('.new'); tmp.write_bytes(base64.b64decode(img)); tmp.replace(out); return
+                tmp = Path(out).with_suffix('.new'); tmp.write_bytes(base64.b64decode(img)); swap(tmp, out); return
             except (OSError, ValueError, KeyError, RuntimeError) as e:
                 stop()
                 if turn:

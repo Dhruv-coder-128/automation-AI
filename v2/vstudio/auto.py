@@ -6,7 +6,7 @@ from . import backup, config, director, formats, hits, insta, jobs, learn, paths
 from .util import log, read_json, write_json
 
 SETTINGS, DAYS = paths.DATA / 'auto.json', paths.DATA / 'auto_days.json'
-DEFAULT = {'ahead': True, 'opts': {}, 'mode': 'off', 'count': 3, 'language': 'hinglish', 'length': 45, 'long': 1, 'long_length': 480, 'formats': [], 'start': '08:00', 'times': ['12:30', '17:30', '20:30'], 'youtube': True, 'instagram': True, 'privacy': 'public', 'keep': 0, 'open': True, 'logo': True, 'ask': True, 'ends': True, 'clips': False, 'cuts': 1, 'learn': True, 'comments': True, 'sequels': True, 'subtitles': True, 'titles': True, 'market': True, 'art_cover': True, 'ig_follow': True, 'narrator': 'google', 'drawn': 2}
+DEFAULT = {'least': 4.5, 'ahead': True, 'opts': {}, 'mode': 'off', 'count': 3, 'language': 'hinglish', 'length': 45, 'long': 1, 'long_length': 480, 'formats': [], 'start': '08:00', 'times': ['12:30', '17:30', '20:30'], 'youtube': True, 'instagram': True, 'privacy': 'public', 'keep': 0, 'open': True, 'logo': True, 'ask': True, 'ends': True, 'clips': False, 'cuts': 1, 'learn': True, 'comments': True, 'sequels': True, 'subtitles': True, 'titles': True, 'market': True, 'art_cover': True, 'ig_follow': True, 'narrator': 'google', 'drawn': 2}
 GAP = 30 * 60                                                 # full auto never posts two videos closer together than this
 _lock = threading.RLock()
 page_seen = 0.0                                               # last time an open page asked for something
@@ -64,6 +64,8 @@ def save(d):
             s['opts'] = options.clean(d['opts'])
         if isinstance(d.get('drawn'), int) and not isinstance(d['drawn'], bool):       # how many of the daily videos are drawn 3D films
             s['drawn'] = min(5, max(0, d['drawn']))
+        if d.get('least') in (0, 4.5, 5, 6) and not isinstance(d['least'], bool):         # of 10: a daily video below this is not offered for posting
+            s['least'] = d['least']
         if d.get('narrator') in ('google', 'both', 'home'):         # Google and wait, Google and then this PC, always this PC
             s['narrator'] = d['narrator']
         if d.get('privacy') in ('public', 'unlisted', 'private'):
@@ -375,11 +377,21 @@ def card(p, c=None, when=None):
             'insta': insta.FILE if insta.ready(p) else '', 'format': r.get('format'), 'auto': r.get('auto', ''), 'mtime': st.stat().st_mtime if st.exists() else 0, 'can': [k for k in vault.connected() if k in publish.fits(p)], 'checks': [{'hard': h, 'text': x} for h, x in publish.checks(p)]}
 
 
+def scores(n=8):
+    """the last finished videos: what the check thought of their pictures, how much it repaired, how long they took."""
+    out = []
+    for p in sorted(paths.OUTPUT.glob('*/check.json'), key=lambda f: f.stat().st_mtime, reverse=True)[:n]:
+        c, p = read_json(p, {}), p.parent; f = read_json(p / 'final.json', {})
+        if f and not c.get('open'):
+            sb = read_json(p / 'storyboard.json', {}); out.append({'id': p.name, 'title': sb.get('yt_title') or sb.get('title') or p.name, 'score': c.get('score'), 'fixed': max(0, len(c.get('found') or []) - len(c.get('left') or [])), 'open': len(c.get('left') or []), 'secs': f.get('seconds')})
+    return out
+
+
 def overview():
     now = datetime.datetime.now(); day = now.date().isoformat(); s = settings(); st = day_state(day); q = queue(); wait = [p for p in items() if choice(p).get('state') == 'waiting']
     slot = [(p, c) for p, c in q if c.get('how') == 'slot' and not any(v.get('tries') for v in publish.posted(p).values())]; when = dict(zip([p.name for p, _ in slot], plan_times(s, now, [c for _, c in slot])))
     run = next((j for j in jobs.recent(20) if j['status'] == 'running' and j['kind'] in ('daily', 'build') and j['id'] in st['jobs']), None); made = len([p for p in mine(day) if finished(p)])
-    return {'settings': s, 'learn': learn.card(), 'viewers': viewers.card(), 'hits': hits.card(), 'titles': titles.card(), 'series': next(({'name': x['name'], 'part': (series.upcoming(x) or 0) + 1, 'of': len(x['parts'])} for x in [series.active()] if x), None), 'accounts': vault.info(), 'waiting': [card(p) for p in wait], 'no_cover': [f.parent.name for f in paths.OUTPUT.glob('*/posted.json') if (y := read_json(f, {}).get('youtube', {})).get('state') == 'live' and y.get('cover') != 'set'], 'queue': [card(p, c, when.get(p.name)) for p, c in q], 'history': publish.history()[-60:][::-1], 'also': also(), 'error': last_error, 'with_windows': with_windows(), 'can_start': _startup() is not None,
+    return {'settings': s, 'scores': scores(), 'learn': learn.card(), 'viewers': viewers.card(), 'hits': hits.card(), 'titles': titles.card(), 'series': next(({'name': x['name'], 'part': (series.upcoming(x) or 0) + 1, 'of': len(x['parts'])} for x in [series.active()] if x), None), 'accounts': vault.info(), 'waiting': [card(p) for p in wait], 'no_cover': [f.parent.name for f in paths.OUTPUT.glob('*/posted.json') if (y := read_json(f, {}).get('youtube', {})).get('state') == 'live' and y.get('cover') != 'set'], 'queue': [card(p, c, when.get(p.name)) for p, c in q], 'history': publish.history()[-60:][::-1], 'also': also(), 'error': last_error, 'with_windows': with_windows(), 'can_start': _startup() is not None,
             'today': {'disk': disk_full(), 'charger': power.rest() and made < s['count'] and not run, 'voice': voice_wait(s) if made < s['count'] and not run else 0, 'made': made, 'runs': st['runs'], 'stopped': st['stopped'], 'job': {'id': run['id'], 'pct': run['pct'], 'stage': run['stage'], 'project': run['project']} if run else None,
                       'next': st['next'] if st['runs'] and made < s['count'] and st['runs'] < 5 else 0, 'gave_up': st['runs'] >= 5 and made < s['count'] and not run, 'shelf': made < s['count'] and shelf_full(s)}}
 

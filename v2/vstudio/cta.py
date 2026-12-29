@@ -1,7 +1,7 @@
 """The channel inside its own films: a small logo in the corner and one short, drawn moment that asks for a like and a subscription.
 Everything is laid over the finished picture while the film is put together, so no scene is rendered again. Every film gets another
 design (looks.AXES['cta']), other words and its own colours; the moment is placed where the picture has the least writing."""
-import base64, json, random, subprocess, tempfile
+import base64, contextlib, json, os, random, shutil, subprocess, tempfile, threading, time
 from pathlib import Path
 from . import looks, options, paths
 from .health import chrome_path
@@ -146,26 +146,55 @@ span{{display:flex;align-items:center;padding:0 24px;white-space:nowrap;font-wei
     return out
 
 
-def layers(sb, tl, files, folder: Path):
-    """(more ffmpeg inputs, filter graph from [base] to [v]) for the final assembly, or ([], ''). Never stops a film: without the drawing it is finished plain."""
-    w, h = (1920, 1080) if sb.get('wide') else (1080, 1920); want = wanted(); name, logo = channel(); at = moments(sb, tl) if want['ask'] else []; mark = logo if want['logo'] and sb.get('platform') != 'instagram' else None         # Instagram shows reels with a watermark to fewer people
+_lock = threading.Lock()
+
+
+def _drawn(sb, tl):
+    """draws the button, the logo and the sign of a series once -> (its moments, logo?, sign?, the folder of pictures). The same drawing is used again when the film is put together again."""
+    want = wanted(); name, logo = channel(); at = moments(sb, tl) if want['ask'] else []; mark = logo if want['logo'] and sb.get('platform') != 'instagram' else None         # Instagram shows reels with a watermark to fewer people
     sign = sb.get('series') if (sb.get('series') or {}).get('part') else None
     if not at and not mark and not sign:
-        return [], ''
+        return at, mark, sign, None
+    F = Path('.'); pages = _pages(sb, len(at), F, name, logo) if at else []
+    if mark:
+        z = 84; src = base64.b64encode(mark.read_bytes()).decode()
+        pages.append({'html': f'<style>*{{margin:0}}html,body{{background:transparent}}img{{display:block;width:{z - 8}px;height:{z - 8}px;margin:4px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.5),0 1px 5px rgba(0,0,0,.45)}}</style><img src="data:image/png;base64,{src}"><script>window.ready=()=>document.images[0].decode()</script>', 'w': z, 'h': z, 'clear': True, 'out': str(F / 'mark.png')})
+    if sign:
+        pages += _signs(sb, F)
+    home = paths.CACHE / 'cta'; d = home / sha(pages, (paths.ENGINE / 'still.mjs').read_bytes())[:20]
+    with _lock:
+        if not (d / 'ok').exists():
+            home.mkdir(parents=True, exist_ok=True)
+            for x in sorted(home.glob('*/'), key=lambda x: x.stat().st_mtime)[:-7]:
+                if time.time() - x.stat().st_mtime > 3600:                    # another film may be using it
+                    shutil.rmtree(x, ignore_errors=True)
+            shutil.rmtree(d, ignore_errors=True); d.mkdir(); job = d / 'cta.json'
+            job.write_text(json.dumps({'kit': str(paths.KIT), 'chrome': chrome_path(), 'pages': [{**x, 'out': str(d / Path(x['out']).name)} for x in pages]}), encoding='utf-8')
+            for again in (1, 0):                                  # on a very busy PC the browser may fail to start once
+                try:
+                    run(['node', str(paths.ENGINE / 'still.mjs'), str(job)], timeout=240); break
+                except RuntimeError:
+                    if not again:
+                        raise
+            job.unlink(missing_ok=True); (d / 'ok').touch()
+        else:
+            os.utime(d)
+    return at, mark, sign, d
+
+
+def prepare(sb, tl):
+    """ahead of time, while the scenes render. A trouble is told by layers()."""
+    with contextlib.suppress(Exception):
+        _drawn(sb, tl)
+
+
+def layers(sb, tl, files, folder: Path):
+    """(more ffmpeg inputs, filter graph from [base] to [v]) for the final assembly, or ([], ''). Never stops a film: without the drawing it is finished plain."""
+    w, h = (1920, 1080) if sb.get('wide') else (1080, 1920)
     try:
-        pages = _pages(sb, len(at), folder, name, logo) if at else []
-        if mark:
-            z = 84; src = base64.b64encode(mark.read_bytes()).decode()
-            pages.append({'html': f'<style>*{{margin:0}}html,body{{background:transparent}}img{{display:block;width:{z - 8}px;height:{z - 8}px;margin:4px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.5),0 1px 5px rgba(0,0,0,.45)}}</style><img src="data:image/png;base64,{src}"><script>window.ready=()=>document.images[0].decode()</script>', 'w': z, 'h': z, 'clear': True, 'out': str(folder / 'mark.png')})
-        if sign:
-            pages += _signs(sb, folder)
-        job = folder / 'cta.json'; job.write_text(json.dumps({'kit': str(paths.KIT), 'chrome': chrome_path(), 'pages': pages}), encoding='utf-8')
-        for again in (1, 0):                                  # on a very busy PC the browser may fail to start once
-            try:
-                run(['node', str(paths.ENGINE / 'still.mjs'), str(job)], timeout=240); break
-            except RuntimeError:
-                if not again:
-                    raise
+        at, mark, sign, folder = _drawn(sb, tl)
+        if not folder:
+            return [], ''
         rgb = 'format=rgba,scale=out_color_matrix=bt709:out_range=tv,format=yuva420p'; ins, graph, last, k = [], [], 'base', 2
         if mark:                                              # Shorts: right of the area that holds writing, above the buttons of the app; films: the upper right corner
             x, y = (w - 84 - 30, 30) if sb.get('wide') else (w - 84 - 6, 236)

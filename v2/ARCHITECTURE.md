@@ -226,6 +226,16 @@ One at a time; the old ones stay. After it `python -m unittest tests.test_studio
 - **A change between scenes:** the transition list in `engine/runtime.js` and `TRANSITIONS` in `vstudio/schema.py`.
 - Rules: no rings, no toy models, no pink, blue or purple themes; readable on a phone; upright and wide; nothing over the subtitles; the same frame must look the same every time (no `Math.random`, use `K.seed`).
 
+## Where the time of a film goes
+Measured on 29 Dec 2026 with a Short of 61 seconds: joining the film 64 s -> 9 s, and scenes drawn again after a repair 10 -> 3.
+- `build_video`: scenes, sound mix and subscribe button side by side; then `doctor.early` looks at the files of the scenes BEFORE they are joined while the cover is painted. What has to be repaired is drawn and joined once. `doctor.check(seen=True)` afterwards only listens and measures. If the first score was below `least`, the repaired film is looked at once more, so that no good video is thrown away.
+- `render.codecs`: the graphics card writes the finished file (NVENC p3, VMAF 98.4 against 97.4 of x264 veryfast); a PC without one uses the processor.
+- `render.shot_key` counts only the photos of the film. The painted cover in the same folder used to make every photo scene be drawn again.
+- `cta._drawn` keeps the drawn subscribe button in `cache/cta`.
+- `pool.ask`: small jobs wait 90 s at most, a second service is asked after 12 s, and one that was late twice is left out of small jobs for six hours. Before, four silent services cost 16 minutes a day.
+- `util.swap`: moves that Windows refuses for a moment (virus scanner, Drive sync) are tried again instead of ending the film.
+- `variants_flat.js bed`: the photo behind words and diagrams is plainly visible, its brightness set from the photo itself. "Only words on a dark ground" was the most frequent complaint of the check.
+
 ## What drawn 3D films may cost
 A drawn film needs several times as much of the free Antigravity amount as one with photos (the code of every machine, staging, a look at every scene). On 28 Dec 2026 three of them used more than half of a day's tokens and none was finished, because the built-in furniture of a place (the bench of the court, the counter of the bank) stood in front of the machine and no repair by the AI could change that.
 - `film.js clearRoom` takes away furniture that stands inside a machine, in front of it or around a standing person, with everything that lay on it. No AI involved. `sb.film.clear = false` switches it off.

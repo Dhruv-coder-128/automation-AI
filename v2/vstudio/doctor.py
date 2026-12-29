@@ -66,11 +66,15 @@ def listen(p, sb, tl, key):
     return out, sure
 
 
-def frames(p, tl, d):
-    """one picture of every scene, taken out of the finished film."""
-    film = paths.film(p)
+def _at(p, t, k, files=None):
+    """where the picture of a scene is found: in the finished film, or in its own file before the film is put together."""
+    return ['-ss', f'{t["dur"] * k:.2f}', '-i', files[t['id']]] if files else ['-ss', f'{t["start"] + t["dur"] * k:.2f}', '-i', paths.film(p)]
+
+
+def frames(p, tl, d, files=None):
+    """one picture of every scene."""
     def one(t):
-        f = Path(d) / f'{t["id"]}.jpg'; run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{t["start"] + t["dur"] * .7:.2f}', '-i', film, '-frames:v', '1', '-vf', 'scale=540:-2', '-q:v', '3', f]); return t['id'], f
+        f = Path(d) / f'{t["id"]}.jpg'; run(['ffmpeg', '-v', 'error', '-y', *_at(p, t, .7, files), '-frames:v', '1', '-vf', 'scale=540:-2', '-q:v', '3', f]); return t['id'], f
     with ThreadPoolExecutor(4) as ex:
         return {i: f for i, f in ex.map(one, tl['shots']) if f.exists()}
 
@@ -87,12 +91,12 @@ def _listed(r):
     return r
 
 
-def certain(p, rows, d):
+def certain(p, rows, d, files=None):
     """a second look at suspicious scenes, in large pictures: small ones on a sheet are easily misread. rows: [(shot, its time, claim)] -> [is the claim right]"""
     pics, text = [], []
     for s, t, why in rows:
         for n, k in enumerate((.5, .86)):
-            f = Path(d) / f'{s["id"]}_{n}.jpg'; run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{t["start"] + t["dur"] * k:.2f}', '-i', paths.film(p), '-frames:v', '1', '-vf', 'scale=900:-2', '-q:v', '3', f]); pics.append(f)
+            f = Path(d) / f'{s["id"]}_{n}.jpg'; run(['ffmpeg', '-v', 'error', '-y', *_at(p, t, k, files), '-frames:v', '1', '-vf', 'scale=900:-2', '-q:v', '3', f]); pics.append(f)
         text.append(f'{s["id"]} (pictures {len(pics) - 1} and {len(pics)}). The narrator says: "{s["line"]}" Claim: "{why}"')
     def ok(r):
         if not all(isinstance((r.get('right') or {}).get(s['id']), bool) for s, _, _ in rows):
@@ -113,12 +117,12 @@ def prints(p, sb):
     return out
 
 
-def look(p, sb, tl, fresh=False):
+def look(p, sb, tl, fresh=False, files=None):
     """[(kind, shot, text)] for the pictures: empty ones, and those that plainly do not belong to their sentence. What was judged before and is
     still the same picture is not looked at again (looked.json); fresh: everything anew, asked for with the button."""
     out = []; shots = {s['id']: s for s in sb['shots']}
     with tempfile.TemporaryDirectory(prefix='vs_doctor_') as d:
-        got = frames(p, tl, d); out += [('blank', i, '') for i, f in got.items() if blank(f)]
+        got = frames(p, tl, d, files) if files else frames(p, tl, d); out += [('blank', i, '') for i, f in got.items() if blank(f)]
         if llm.provider_name() == 'offline':
             return out
         ids = [i for i in got if i not in {x[1] for x in out} and not quiz.is_quiz(shots[i]) and (shots[i].get('scene') or {}).get('type') != 'toon']; size, own = 12, bool(sb.get('own'))
@@ -146,7 +150,7 @@ Return JSON {{"wrong": [{{"shot": "s01", "why": "at most 15 words"}}], "weak": [
                 except Exception as e:
                     log(f'nobody could look at some of the pictures ({str(e)[:90]})', 'check', 'warn')
             when = {t['id']: t for t in tl['shots']}; doubt = [i for i in todo if ((mem.get(i) or {}).get('say') or [''])[0] == 'picture']; packs = [doubt[n:n + 4] for n in range(0, len(doubt), 4)]
-            for pack, job in [(x, ex.submit(certain, p, [(shots[i], when[i], mem[i]['say'][1]) for i in x], d)) for x in packs]:
+            for pack, job in [(x, ex.submit(certain, p, [(shots[i], when[i], mem[i]['say'][1]) for i in x], d, *([files] if files else []))) for x in packs]:
                 try:
                     right = job.result()
                 except Exception:
@@ -210,6 +214,15 @@ def repair(p, found):
     return did
 
 
+def early(p, sb, tl, files):
+    """the look at the pictures before the film is put together, from the files of the scenes: what has to be changed is then drawn and joined once, not twice. True: something was repaired."""
+    SCORE.pop(p.name, None); log('looking at every picture before the film is put together', 'check', pct=88); found = subtitles(p, sb, tl) + look(p, sb, tl, False, files) + [('repeat', sb['shots'][i]['id'], '') for i in looks.again(sb)]; q = SCORE.pop(p.name, None); say = texts(found)
+    write_json(p / NAME, {'open': True, 'found': say, **({'score': round(sum(q) / len(q), 1)} if q else {})})
+    if not found:
+        return False
+    log('found: ' + '; '.join(say[:6]) + (f' and {len(say) - 6} more' if len(say) > 6 else ''), 'check', 'warn'); return repair(p, found)
+
+
 def text(x, sb=None):
     k, i, t = x; n = int(i[1:]) if re.fullmatch(r's\d+', i or '') else 0; return (f'Scene {n}: ' if n else '') + SAY[k] + (f' ("{t[:90]}")' if t else '')
 
@@ -220,22 +233,34 @@ def texts(found):
     return out + ([text(again[0])] if len(again) == 1 else [f'{len(again)} scenes use an animation that was already shown'] if again else [])
 
 
-def check(p, rounds=2, eyes=True, full=False):
-    """watch, repair, watch again. full: asked for with the button. -> what check.json holds"""
+def least():
+    """the score of 10 a daily video needs to be offered for posting, chosen by the user (0: any)."""
+    from . import auto
+    return auto.settings()['least']
+
+
+def check(p, rounds=2, eyes=True, full=False, seen=False):
+    """watch, repair, watch again. full: asked for with the button. seen: early() has looked at the pictures. -> what check.json holds"""
     from . import pipeline
-    SCORE.pop(p.name, None); old = read_json(p / NAME, {}); first = old.get('found') if old.get('open') else None; stop = False; sure = None
+    SCORE.pop(p.name, None); old = read_json(p / NAME, {}); first = old.get('found') if old.get('open') else None; score = old.get('score') if old.get('open') else None; stop = False; sure = None
     for n in range(rounds + 1):
-        log('watching and listening to the finished video' if not n else 'looking at the repaired video once more', 'check', pct=94 if not full else 12 + 60 * min(n, 1))
-        found, sure2 = find(p, eyes and not stop, not stop, full and not n); sure = sure2 or sure; first = texts(found) if first is None else first
+        log(('listening to the finished video' if seen else 'watching and listening to the finished video') if not n else 'looking at the repaired video once more', 'check', pct=94 if not full else 12 + 60 * min(n, 1))
+        found, sure2 = find(p, eyes and not stop and not seen, not stop, full and not n); sure = sure2 or sure; first = texts(found) if first is None else first + [x for x in texts(found) if x not in first] if seen and not n else first
         if not found or n == rounds:
             break
         say = texts(found); log('found: ' + '; '.join(say[:6]) + (f' and {len(say) - 6} more' if len(say) > 6 else ''), 'check', 'warn')
-        write_json(p / NAME, {'open': True, 'found': first})
+        write_json(p / NAME, {'open': True, 'found': first, **({'score': score} if score is not None else {})})
         if not repair(p, found):
             break
         pipeline.build_video(p, check=False)
         stop = not any(x[0] in (*SOUND, 'blank') for x in found) and not full          # after a small repair only what can be measured is measured again; a changed picture is looked at again when somebody asked for it
-    left = texts(found); res = {'when': time.time(), 'final': paths.final(p).stat().st_mtime, 'found': first or [], 'left': left, 'heard': round(100 * sure) if sure else None, **({'score': round(sum(q) / len(q), 1)} if (q := SCORE.pop(p.name, None)) else {}), 'scenes': len(read_json(p / 'timeline.json')['shots'])}
+    if seen and first and score is not None and score < least():                   # the score was given before the repairs: a second look costs little, a video thrown away costs everything
+        SCORE.pop(p.name, None); log('looking once more, now that the weak scenes are new', 'check')
+        try:
+            look(p, read_json(p / 'storyboard.json'), read_json(p / 'timeline.json'), True)
+        except Exception as e:
+            log(f'nobody could look again ({str(e)[:90]})', 'check', 'warn')
+    left = texts(found); res = {'when': time.time(), 'final': paths.final(p).stat().st_mtime, 'found': first or [], 'left': left, 'heard': round(100 * sure) if sure else None, **({'score': round(sum(q) / len(q), 1)} if (q := SCORE.pop(p.name, None)) else {'score': score} if score is not None else {}), 'scenes': len(read_json(p / 'timeline.json')['shots'])}
     write_json(p / NAME, res); log('checked: everything is in its place' if not left else 'checked, still open: ' + '; '.join(left[:4]), 'check', 'warn' if left else 'info', pct=100); return res
 
 
