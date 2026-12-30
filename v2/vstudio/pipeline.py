@@ -390,7 +390,7 @@ def daily(count=3, language='en', length=60, style_ids=None, only=(), day=None, 
     """N fresh videos from today's live trends: one format per video where possible, never a repeated idea. `long` of them are 16:9 films, `cuts` of the
     Shorts come out of that film, and a series that is switched on gets its next part. day: set by auto mode, so the studio knows which videos belong to it.
     A video that fails is replaced by another topic."""
-    made = []; tried = []; n = drawn = 0; kinds = ['long'] * min(long, count) + ['short'] * (count - min(long, count)); trouble = later = 0; part = show.today(day) or series.active() or hits.today(day)      # the long one first, while the free voice of the day is still fresh
+    made = []; tried = []; n = drawn = liked = 0; kinds = ['long'] * min(long, count) + ['short'] * (count - min(long, count)); trouble = later = 0; part = show.today(day) or series.active() or hits.today(day)      # the long one first, while the free voice of the day is still fresh
 
     def work(p):
         """-> made, later (it waits for the voice) or failed."""
@@ -444,7 +444,7 @@ def daily(count=3, language='en', length=60, style_ids=None, only=(), day=None, 
             continue
         if own and not only:
             n += 1; continue
-        from . import auto as day_; picks = trending.take(len(kinds), tried, only, max(0, day_.settings()['drawn'] - drawn) if not agy.low() else 0)      # a drawn film needs several times as much of the free amount, and a failed one counts too
+        from . import auto as day_; picks = trending.take(len(kinds), tried, only, max(0, day_.settings()['drawn'] - drawn) if not agy.low() else 0, day_.settings()['alike'] - liked)      # a drawn film needs several times as much of the free amount, and a failed one counts too
         if kinds[0] == 'long' and len(kinds) > 1:                 # a film of eight minutes lives from real pictures; the drawn world is for the Shorts
             picks.sort(key=lambda x: x['format'] in world.KINDS)
         if not picks:
@@ -454,7 +454,7 @@ def daily(count=3, language='en', length=60, style_ids=None, only=(), day=None, 
                 if 'short' not in kinds and len(picks) > 1 and pick is not picks[-1]:
                     continue
                 kinds.sort(reverse=True); kinds[0] = 'short'
-            wide = kinds[0] == 'long'; tried.append(pick['idea']); style = style_ids[n % len(style_ids)] if style_ids and not wide else pick['style']; n += 1; drawn += pick['format'] in world.KINDS
+            wide = kinds[0] == 'long'; tried.append(pick['idea']); style = style_ids[n % len(style_ids)] if style_ids and not wide else pick['style']; n += 1; drawn += pick['format'] in world.KINDS; liked += bool(pick.get('like'))
             p = new({'idea': pick['idea'], 'style': style, 'format': pick['format'], 'language': language, 'length': long_length if wide else length, 'mode': 'auto', 'wide': wide, 'clips': clips_}, auto=day)
             log(f'video {len(made) + 1}/{count}{" (long film)" if wide else ""}: [{formats.FORMATS[pick["format"]]["label"]}] {pick["idea"]} ({style})', 'daily', project=p.name)
             got = work(p)

@@ -1,7 +1,7 @@
 """Local web server (127.0.0.1 only). Run: python -m vstudio.server"""
 import json, mimetypes, os, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import agy, alerts, opening, show, backup, desk, drive, limits, chirp, home_voice, market, mascot, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox, front, paint, live, pool
+from . import agy, alerts, alike, opening, show, backup, desk, drive, limits, chirp, home_voice, market, mascot, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox, front, paint, live, pool
 from .util import read_json, write_json
 
 IDEAS, PARTS = threading.Lock(), threading.Lock()
@@ -189,6 +189,8 @@ class H(BaseHTTPRequestHandler):
                 st = [styles.load(s) for s in styles.ids()]
                 return self.send(200, {'styles': [{k: s[k] for k in ('id', 'name', 'tagline', 'dimension', 'thumb')} | {'palette': s['palette']} for s in st],
                                        'voices': voice.VOICES, 'home': home_voice.ready() or vox.ready(), 'drama': vox.ready(), 'languages': {k: v[0] for k, v in director.LANGS.items()}, 'formats': formats.listing(), 'looks': looks.listing(), 'moods': schema.MOODS, 'provider': llm.provider_name(), 'eta': pipeline.eta()})
+            if path == '/api/alike':
+                return self.send(200, alike.card())
             if path == '/api/ideas':
                 q = urllib.parse.parse_qs(self.path.partition('?')[2])
                 k = (q.get('format') or ['body'])[0]; return self.send(200, presets.ideas(k[3:]) if k.startswith('my:') else trending.ideas(k))
@@ -481,6 +483,13 @@ class H(BaseHTTPRequestHandler):
                 if d.get('language') in director.LANGS:
                     args += ['--language', d['language']]
                 return self.send(200, {'job': jobs.add('daily', args)})
+            if path == '/api/alike':                                     # new topics like the videos that did well; with "not": the shown ones of this video are not wanted
+                with IDEAS:
+                    if d.get('not'):
+                        alike.more(str(d['not']))
+                    if not d.get('not') or alike.card()['low']:
+                        alike.fill()
+                    return self.send(200, alike.card())
             if path in ('/api/ideas/more', '/api/ideas/fill') and str(d.get('format')).startswith('my:'):
                 mine = d['format'][3:]
                 if path.endswith('more'):

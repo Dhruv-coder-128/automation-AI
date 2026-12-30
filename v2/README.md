@@ -96,6 +96,12 @@ After the upload, open the Short in YouTube Studio and choose the film under **R
 - The daily mode takes most of its topics from this list. Switch: **My channel** > Where ideas come from.
 Every day the page shows other videos, and **Show new ones** brings the next ones at once. What was shown before stays away for 150 days. New searches at YouTube are limited to three a day, because the free quota is also needed for uploads.
 
+## More like your best videos
+
+At the top of Home stand your Shorts that got the most views in the shortest time (at least 100 views, not older than 45 days). Under each are new topics that pull the same people for the same reason: after "Siliguri Corridor" for example other narrow places on which something huge depends. Tick one, press Create video. **Other topics** turns the shown ones down for good.
+The daily videos use this too: My channel > settings > **Of these, topics like my best videos** (None, 1, 2 or All; at first 1). The others stay mixed, so that you find out what else works.
+**Map Explainer** has 41 topics of its own and 17 new map animations: measuring a narrow place, the true size of two countries, a road that is cut, a flight from the world down to the spot, and more. A map never shows a measure that does not fit the real distance.
+
 ## Make a video from your own script
 Open the **My own script** tab and paste:
 - **Only the narration.** It is used word for word, in the language you wrote it; a matching scene is chosen for every sentence.
@@ -105,6 +111,8 @@ Open the **My own script** tab and paste:
 A script of more than about 620 words becomes a wide film (up to 15 minutes).
 
 The page shows the language it found, the number of words and the expected length before you start. If the button stays grey, the text next to it says why (for example fewer than 12 words).
+
+**Several videos at once:** the list *Being made* at the left shows every video that is being made or waits, each with its own bar. Click one to see its steps; the others go on.
 
 ## Every video looks different
 Before a video is made it gets its own "director". All of this is chosen anew, and nothing may be the same as in the two videos before it of that kind:

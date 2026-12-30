@@ -249,11 +249,12 @@ def load(auto_refresh=False):
     return d
 
 
-def take(count, used=None, only=(), drawn=0):
-    """unused ideas for the daily batch, one per format where possible. drawn: so many of them for the drawn 3D world, when the user chose no kinds. Asks for new ones when today's list has too few left."""
+def take(count, used=None, only=(), drawn=0, like=0):
+    """unused ideas for the daily batch, one per format where possible. like: so many of them share what made the channel's best videos work. drawn: so many of them for the drawn 3D world, when the user chose no kinds. Asks for new ones when today's list has too few left."""
     from . import viewers
+    from . import alike
     from .world import KINDS
-    used = [*(used or []), *_used()]; only = tuple(only); allow = only or tuple(k for k in formats.TRUE if k not in KINDS); asked = fresh([{**i, 'style': formats.FORMATS[i['format']]['style']} for i in viewers.ideas() if not only or i['format'] in only], used)[:1]      # one wish of a viewer a day
+    used = [*(used or []), *_used()]; best = alike.take(min(like, count), only, used); only = tuple(only); allow = only or tuple(k for k in formats.TRUE if k not in KINDS); asked = fresh([{**i, 'style': formats.FORMATS[i['format']]['style']} for i in viewers.ideas() if not only or i['format'] in only], used)[:1]      # one wish of a viewer a day
     pick = lambda d: fresh(sorted((i for i in (d or {}).get('ideas', []) if i['format'] in allow), key=lambda i: i.get('why') == 'evergreen'), used)
     pool = pick(load(auto_refresh=True)); from . import market as m; asked += fresh(m.take(only, max(1, count - 1)), [*used, *(i['idea'] for i in asked)])      # then what people watch now
     if len(pool) < count and llm.provider_name() != 'offline':
@@ -271,4 +272,4 @@ def take(count, used=None, only=(), drawn=0):
         for k in (rest + list(KINDS))[:max(0, min(drawn, count) - len(first))]:            # today's list has too few: from the bank of proven topics
             first += [{'idea': x, 'format': k, 'style': formats.FORMATS[k]['style'], 'why': 'evergreen'} for x in fresh([{'idea': x} for x in random.sample(formats.FORMATS[k]['ideas'], len(formats.FORMATS[k]['ideas']))], [*used, *(i['idea'] for i in picked + first)])[:1] for x in [x['idea']]]
         picked = first + [i for i in picked if i not in first and i['format'] not in KINDS]
-    return picked[:count]
+    return (best + [i for i in picked if not any(similar(i['idea'], b['idea']) for b in best)])[:count]

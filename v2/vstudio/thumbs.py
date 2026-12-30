@@ -6,10 +6,10 @@ from . import llm, looks, media, paths, render, schema, styles
 from .health import chrome_path
 from .util import log, read_json, run, sha, write_json
 
-STRONG = {'portrait': 10, 'organ': 9, 'photo': 8.5, 'organ_compare': 7, 'habit': 7, 'object': 7, 'diagram': 6.5, 'map_zone': 7, 'body_scan': 6.5, 'money': 6.5, 'depth': 1, 'scale': 6, 'travel': 6, 'globe': 6, 'place': 6.5, 'nature': 6.5, 'move': 6, 'crowd': 5.5, 'duel': 6.5, 'cells': 5, 'neurons': 5, 'blood': 5, 'map_route': 5, 'flow': 4, 'board': 3, 'split': 3, 'body_clock': 2}
+STRONG = {'portrait': 10, 'organ': 9, 'photo': 8.5, 'organ_compare': 7, 'habit': 7, 'object': 7, 'diagram': 6.5, 'map_zone': 7, 'body_scan': 6.5, 'money': 6.5, 'depth': 1, 'scale': 6, 'travel': 6, 'globe': 6, 'place': 6.5, 'nature': 6.5, 'move': 6, 'crowd': 5.5, 'duel': 6.5, 'cells': 5, 'neurons': 5, 'blood': 5, 'map_route': 5, 'map_gap': 5, 'map_size': 6, 'flow': 4, 'board': 3, 'split': 3, 'body_clock': 2}
 PLAIN = {'depth': 'plain', 'scale': 'plain', 'money': 'storm', 'map_zone': 'plain', 'globe': 'plain'}                    # stagings without writing in the picture
 WORDS = ('kicker', 'title', 'value', 'label', 'sub', 'years', 'unit', 'boom')
-OWN = {'body': ('organ', 'organ_compare', 'body_scan', 'habit', 'cells', 'neurons', 'blood'), 'money': ('money',), 'scale': ('depth', 'scale'), 'map': ('map_zone', 'map_route', 'globe'), 'versus': ('duel', 'versus', 'scale', 'bars'), 'how': ('diagram',)}      # drawings that show their own kind of topic
+OWN = {'body': ('organ', 'organ_compare', 'body_scan', 'habit', 'cells', 'neurons', 'blood'), 'money': ('money',), 'scale': ('depth', 'scale'), 'map': ('map_zone', 'map_route', 'map_gap', 'map_size', 'globe'), 'versus': ('duel', 'versus', 'scale', 'bars'), 'how': ('diagram',)}      # drawings that show their own kind of topic
 NEED = {'number': 'number', 'split': 'two', 'strip': 'two'}
 
 
@@ -79,7 +79,7 @@ def pictures(p, sb, tl, wide, out):
         who = str(f) if pic else str(sc.get('organ') or sc.get('object') or t); q = STRONG[t] + (2.5 if i == 0 else 1.2 if abs(i / n - .7) < .12 else 0) - (3 if who in seen else 0); seen.add(who)
         about = any(same(a, b) for a in topic for b in names(s.get('media_query'), sc.get('place'), sc.get('object'), sc.get('organ'))); score = m.get('cover') if pic else None
         clear = s['id'] in fits if fits is not None else score >= 6 if isinstance(score, (int, float)) else about or t in OWN.get(sb.get('format'), ())
-        q += (3.5 if clear else 0) + ((score - 6) * .6 if isinstance(score, (int, float)) else 0) - (3 if t in ('map_zone', 'map_route', 'globe') and sb.get('format') != 'map' else 0)          # what the video is about comes before what only looks good
+        q += (3.5 if clear else 0) + ((score - 6) * .6 if isinstance(score, (int, float)) else 0) - (3 if t in ('map_zone', 'map_route', 'map_gap', 'map_size', 'globe') and sb.get('format') != 'map' else 0)          # what the video is about comes before what only looks good
         if pic:
             w = _size(f); q += (0 if min(w) >= 700 else -2 if min(w) >= 450 else -5) - (9 if dull(f) else 0)
         rows.append((q, i, s, f if pic else None, m.get('focus') or [.5, .4], clear))

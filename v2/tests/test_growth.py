@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest import mock
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
 from test_channel import Base  # noqa: E402
-from vstudio import auto, cta, ends, formats, hits, insta, learn, looks, paths, pipeline, publish, quiz, schema, series, shorts, story, subs, titles, thumbs, trending, vault, viewers, voice
+from vstudio import alike, auto, cta, ends, formats, hits, insta, learn, looks, paths, pipeline, publish, quiz, schema, series, shorts, story, subs, titles, thumbs, trending, vault, viewers, voice
 from vstudio.util import read_json, write_json
 
 MORE = ' https://www.googleapis.com/auth/youtube.force-ssl https://www.googleapis.com/auth/yt-analytics.readonly'
@@ -20,6 +20,40 @@ class Growth(Base):
 
     def online(self, n, **kw):
         write_json(publish.HISTORY, [{'platform': 'youtube', 'id': f'v{i}', 'title': f'Video {i}', 'format': 'history' if i % 2 else 'map', 'project': f'p{i}', 'at': time.time() - 9 * 86400, 'views': 0, **kw} for i in range(n)])
+
+    # ---- more like the best
+    def test_new_topics_like_the_videos_that_did_best(self):
+        m = mock.patch.object(alike, 'FILE', self.d / 'data' / 'alike.json'); m.start(); self.addCleanup(m.stop); now = time.time()
+        self.assertEqual(alike.card(), {'stars': [], 'low': False}); self.assertEqual(alike.take(2), [])
+        write_json(publish.HISTORY, [{'platform': 'youtube', 'id': i, 'title': t, 'idea': t, 'format': k, 'project': i, 'at': now - d * 86400, 'views': v} for i, t, k, d, v in
+                                     (('sili', 'Siliguri Corridor holds the Northeast', 'map', 1, 850), ('old', 'Coffee on an empty stomach', 'body', 9, 1200), ('weak', 'Petrol is never cheap', 'money', 3, 13), ('gone', 'Edison and his 110 volts', 'history', 80, 9000))])
+        self.assertEqual([e['id'] for e in alike.stars()], ['sili', 'old'])                    # quick views count more, few views or long ago do not count
+        asked = []
+
+        def ai(prompt, ok, **kw):
+            asked.append((prompt, kw)); n = len(asked); r = {'ideas': [{'n': k, 'idea': f'{w} hides a secret', 'subject': w} for k, W in enumerate(((('Suwalki Gap', 'Wakhan finger', 'Caprivi arm'), ('Green tea', 'Cold shower', 'Skipped breakfast')) if n == 1 else (('Darien jungle', 'Kaliningrad exclave', 'Lesotho kingdom'),))) for w in W]}
+            with self.assertRaises(ValueError):
+                ok({'ideas': [{'n': 7, 'idea': 'x'}]})
+            return ok(r)
+        with mock.patch.object(alike.llm, 'complete_json', ai):
+            got = alike.take(2); self.assertEqual([(i['format'], i['like']) for i in got], [('map', 'sili'), ('body', 'old')]); self.assertIn('Siliguri', asked[0][0]); self.assertEqual(asked[0][1]['stage'], 'alike')
+            self.assertEqual([i['format'] for i in alike.take(2, ('map',))], ['map', 'map']); self.assertEqual(len(asked), 1)          # enough are waiting: nobody is asked again
+            shown = [i['idea'] for i in alike.card()['stars'][0]['ideas']]; alike.more('sili'); c = alike.card(); self.assertEqual((c['stars'][0]['ideas'], c['low']), ([], True))
+            alike.fill(); again = [i['idea'] for i in alike.card()['stars'][0]['ideas']]; self.assertTrue(again and not set(again) & set(shown)); self.assertNotIn('Coffee', asked[1][0].split('FIRST')[0])
+            with mock.patch.object(trending, 'load', lambda **k: {'ideas': [{'idea': 'A clock that runs backwards', 'format': 'history', 'why': ''}, {'idea': 'The bank with no doors', 'format': 'money', 'why': ''}, {'idea': 'A lake that exploded', 'format': 'case', 'why': ''}]}), mock.patch('vstudio.market.take', lambda *a: []):
+                day = trending.take(3, like=1); self.assertEqual((len(day), day[0]['like'], sum('like' in i for i in day)), (3, 'sili', 1)); self.assertFalse(any('like' in i for i in trending.take(2)))
+        self.assertEqual((auto.settings()['alike'], auto.save({'alike': 2})['alike'], auto.save({'alike': 9})['alike'], auto.save({'alike': True})['alike']), (1, 2, 2, 2))
+
+    def test_a_map_never_measures_what_is_not_true(self):
+        a, b = {'name': 'Nepal', 'lat': 26.55, 'lon': 88.1}, {'name': 'Bangladesh', 'lat': 26.6, 'lon': 88.42}; go = lambda **k: story.clean_scene({'type': 'map_gap', 'points': [a, b], **k}, 'map')
+        self.assertEqual((go(value='22', unit='km')[0]['type'], go(value='22', unit='km')[1]), ('map_gap', [])); self.assertEqual(go()[0]['type'], 'map_gap'); self.assertEqual(go(value='4.5', unit='crore')[0]['type'], 'map_gap')
+        sc = go(value='130', unit='km')[0]; self.assertEqual((sc['type'], len(sc['points']), sc['value']), ('globe', 1, '130'))          # 33 km on the map is not 130
+        self.assertEqual(go(points=[a, {'name': 'London', 'lat': 51.5, 'lon': 0}])[0]['type'], 'map_route'); self.assertTrue(go(points=[a])[1])
+        self.assertTrue(story.clean_scene({'type': 'map_size', 'countries': ['India']}, 'map')[1]); self.assertEqual(story.clean_scene({'type': 'map_size', 'countries': ['India', 'France']}, 'map')[1], [])
+        cut = story.clean_scene({'type': 'map_route', 'blocked': 'true', 'points': [a, {'name': 'Kolkata', 'lat': 22.6, 'lon': 88.4}]}, 'map')[0]; self.assertEqual(looks.options(cut), ['severed']); self.assertNotIn('severed', looks.options({**cut, 'blocked': False}))
+        for t, n in (('map_zone', 6), ('map_route', 8), ('globe', 6), ('map_gap', 3), ('map_size', 2)):
+            self.assertGreaterEqual(looks.capacity(t), n, t); self.assertIn(t, story.catalogue())
+        self.assertGreaterEqual(len(formats.FORMATS['map']['ideas']), 40); self.assertEqual(len(set(formats.FORMATS['map']['ideas'])), len(formats.FORMATS['map']['ideas']))
 
     # ---- learning
     def test_what_viewers_did_reaches_the_writer(self):
@@ -99,7 +133,7 @@ class Growth(Base):
         self.google(); self.views(440, 300, 90, 10); asked, ai = self.plans('Why the jeweller recut the diamond', 'Who paid for the wreck expedition'); order = []; n = iter(range(99))
         with ai:
             hits.refresh(True)
-        with mock.patch.object(trending, 'take', lambda c, tried, only, drawn=0: [{'idea': f'topic {next(n)}', 'format': 'history', 'style': 'history-doc'} for _ in range(c)]), mock.patch.object(pipeline, 'build', lambda p, auto: order.append('part' if read_json(p / 'request.json').get('series') else 'topic')):
+        with mock.patch.object(trending, 'take', lambda c, tried, only, drawn=0, like=0: [{'idea': f'topic {next(n)}', 'format': 'history', 'style': 'history-doc'} for _ in range(c)]), mock.patch.object(pipeline, 'build', lambda p, auto: order.append('part' if read_json(p / 'request.json').get('series') else 'topic')):
             pipeline.daily(2, 'hi', 60, day='2026-12-24'); pipeline.daily(1, 'hi', 60, day='2026-12-24'); pipeline.daily(1, 'hi', 60, day='2026-12-25'); pipeline.daily(1, 'hi', 60)
         self.assertEqual(order, ['part', 'topic', 'topic', 'part', 'topic'])
 
@@ -221,10 +255,10 @@ class Growth(Base):
             r = read_json(p / 'request.json'); order.append('film' if r.get('wide') else 'part' if r.get('series') else 'cut' if r.get('from') else 'topic')
         def cut(p, k, auto=None):
             q = paths.OUTPUT / 'cut1'; q.mkdir(); write_json(q / 'request.json', {'from': {'project': p.name}, 'auto': auto}); return [q]
-        with mock.patch.object(trending, 'take', lambda c, tried, only, drawn=0: [{'idea': f'topic {next(n)}', 'format': 'history', 'style': 'history-doc'} for _ in range(c)]), mock.patch.object(pipeline, 'build', build), mock.patch.object(shorts, 'cut', cut):
+        with mock.patch.object(trending, 'take', lambda c, tried, only, drawn=0, like=0: [{'idea': f'topic {next(n)}', 'format': 'history', 'style': 'history-doc'} for _ in range(c)]), mock.patch.object(pipeline, 'build', build), mock.patch.object(shorts, 'cut', cut):
             self.assertEqual(len(pipeline.daily(4, 'hi', 60, day='2026-12-24', long=1, cuts=1)), 4); self.assertEqual(sorted(order), ['cut', 'film', 'part', 'topic']); self.assertEqual(order[:2], ['film', 'cut'])
             order.clear(); self.assertEqual(len(pipeline.daily(2, 'hi', 60, day='2026-12-25', long=1, cuts=2)), 2) if not (__import__('shutil').rmtree(paths.OUTPUT / 'cut1')) else None; self.assertEqual(order, ['film', 'cut'])
-        with mock.patch.object(trending, 'take', lambda c, tried, only, drawn=0: [{'idea': f'topic {next(n)}', 'format': 'history', 'style': 'history-doc'} for _ in range(c)]), mock.patch.object(pipeline, 'build', build), mock.patch.object(shorts, 'cut', side_effect=ValueError('x')):
+        with mock.patch.object(trending, 'take', lambda c, tried, only, drawn=0, like=0: [{'idea': f'topic {next(n)}', 'format': 'history', 'style': 'history-doc'} for _ in range(c)]), mock.patch.object(pipeline, 'build', build), mock.patch.object(shorts, 'cut', side_effect=ValueError('x')):
             order.clear(); series.change(s['id'], on=False); self.assertEqual(len(pipeline.daily(2, 'hi', 60, day='2026-12-26', long=1, cuts=1)), 2); self.assertEqual(order, ['film', 'topic'])
 
     # ---- Shorts from a film

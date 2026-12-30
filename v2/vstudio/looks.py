@@ -36,7 +36,7 @@ FIRST = {'medium': 'film', 'layout': 'full', 'caption': 'pop', 'motion': 'glide'
 OWN = {'photo': ('table', 'archive'), 'intro': (), 'outro': (), 'clip': (), 'quiz': (), 'decide': ()}                   # stagings built into the plain scene; every other scene has one plain staging
 RETIRED = {              # never chosen again: toy models and stock pictures that looked the same in every film (peg people, coins, domino, iceberg, speedometer, orbit rings). Old films keep them.
     'object': '*', 'split': '*', 'crowd': '*', 'nature': '*', 'place': '*', 'move': '*', 'hidden': 'plain torn roots', 'meter': 'plain thermo leds', 'cause': 'plain gears fuse', 'flow': 'plain belt carousel ring stairs', 'choice': 'plain signpost coinflip', 'money': 'plain storm ingots',
-    'ratio': 'plain person ring', 'list': 'plain pillars tower', 'scale': 'rings', 'map_zone': 'marker', 'year': 'leader', 'body_scan': 'ring', 'organ': 'hologram dive jar pedestal', 'habit': 'hero', 'depth': 'plain tunnel', 'outro': 'rings', 'quiz': 'ring', 'versus': 'plain tug balance towers', 'duel': 'tug balance lanes', 'bars': 'dials', 'diagram': 'plain'}
+    'ratio': 'plain person ring', 'list': 'plain pillars tower', 'scale': 'rings', 'map_zone': 'marker', 'map_gap': 'plain', 'map_size': 'plain', 'year': 'leader', 'body_scan': 'ring', 'organ': 'hologram dive jar pedestal', 'habit': 'hero', 'depth': 'plain tunnel', 'outro': 'rings', 'quiz': 'ring', 'versus': 'plain tug balance towers', 'duel': 'tug balance lanes', 'bars': 'dials', 'diagram': 'plain'}
 FREE = ('custom', 'toon', 'film')                                 # pictures that are made for their sentence: no stagings to choose from, never a repetition
 GONE = tuple(t for t, v in RETIRED.items() if v == '*')                 # whole scene types the art director is no longer offered; real photos show these things now
 WORLDS = ('place', 'nature', 'crowd', 'move')            # scenes whose param "what" is the staging itself: a fort can only be shown as a fort
@@ -81,6 +81,8 @@ def options(sc):
         return [sc['what'] if sc.get('what') in variants()[t] else next(iter(variants()[t]))]
     if t == 'chat' and sc.get('shape') in ('search', 'alert'):
         return [sc['shape']]
+    if t == 'map_route' and sc.get('blocked'):            # a way that is cut has one staging of its own
+        return ['severed']
     if t == 'diagram':                                    # its shape says what it is: a chain, something that starts again, or layers
         return {'loop': ['loop'], 'layers': ['layers', 'core']}.get(sc.get('shape'), ['pipe', 'track', 'plan'])
     for name, m in variants().get(t, {}).items():
@@ -89,6 +91,8 @@ def options(sc):
             continue
         if need == 'year' and not re.search(r'\d{3,4}', str(sc.get('year') or sc.get('value') or '')) or need in ('organ', 'title', 'object') and not sc.get(need) \
                 or need == 'digits' and not re.search(r'\d', str(sc.get('value') or '')) or need == 'organs2' and not (sc.get('from') and sc.get('to')) or m.get('organs') and sc.get('organ') not in m['organs'].split(','):
+            continue
+        if t == 'map_route' and name == 'severed':
             continue
         if t == 'money' and name == 'screen' and not re.search(r'\b(shares?|stocks?|market|bazaa?r|sensex|nifty|invest\w*|valuation|ipo)\b', str([sc.get(k) for k in ('title', 'label', 'sub', 'kicker')]), re.I):
             continue                                     # a stock chart only when it is about the stock market
@@ -265,8 +269,8 @@ def surplus(sb):
         sc = s.get('scene') or {}; k = sc.get('type')
         if not k or k in FREE or s['id'] in out:
             continue
-        kinds[k] += 1; things[sc.get('object') if k == 'object' else sc.get('shape') if k == 'chat' and sc.get('shape') in ('alert', 'search') else None] += 1
-        if kinds[k] > quota(k, n, bool(sb.get('wide')), real(sb)) or k == 'object' and things[sc.get('object')] > (3 if sb.get('wide') else 2) or k == 'chat' and sc.get('shape') in ('alert', 'search') and things[sc['shape']] > 1:
+        kinds[k] += 1; things[sc.get('object') if k == 'object' else sc.get('shape') if k == 'chat' and sc.get('shape') in ('alert', 'search') else 'cut' if sc.get('blocked') else None] += 1
+        if kinds[k] > quota(k, n, bool(sb.get('wide')), real(sb)) or k == 'object' and things[sc.get('object')] > (3 if sb.get('wide') else 2) or k == 'chat' and sc.get('shape') in ('alert', 'search') and things[sc['shape']] > 1 or sc.get('blocked') and things['cut'] > 1:
             out.add(s['id'])
     return [s['id'] for s in sb['shots'] if s['id'] in out and s.get('visual') in (None, '', s.get('line'))]             # what the creator asked for stays (without a wish "visual" is just the line)
 

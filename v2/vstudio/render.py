@@ -321,7 +321,7 @@ def extras(project: Path, sb, tl, media):
     types = {(s.get('scene') or {}).get('type') for s in sb['shots']} if sb.get('engine') == 'scenes' else set()
     if types & {'body_scan', 'organ', 'travel', 'body_graph', 'body_clock', 'organ_compare', 'habit'}:
         credits += f'- {read_json(paths.ASSETS / "anatomy" / "body.json", {}).get("credit", "")}\n'
-    if types & {'map_route', 'map_zone', 'globe'}:
+    if types & {'map_route', 'map_zone', 'map_gap', 'map_size', 'globe'}:
         credits += '- Map data: Natural Earth (public domain); Earth imagery: NASA (public domain)\n'
     from .publish import hashtags
     tags = ' '.join(hashtags(sb, '' if wide else 'shorts'))

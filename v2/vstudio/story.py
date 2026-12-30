@@ -1,7 +1,7 @@
 """Pro mode. First the whole story is written as one text and checked (complete, true, long enough); then it is cut into shots and each shot
 picks a scene from the hand-built library in engine/kit/scenes_*.js. No code is generated: fast, few tokens. looks.py gives every video another look.
 A script pasted by the user skips the first half and is used word for word."""
-import json, random, re
+import json, math, random, re
 from collections import Counter
 from functools import lru_cache
 from . import decide, ends, mascot, options, talk, llm, paths, quiz, schema, formats, styles, looks, script, voice
@@ -12,7 +12,7 @@ from .util import log, read_json
 SCENES = {
     'body': ['habit', 'body_scan', 'organ', 'travel', 'blood', 'neurons', 'cells', 'body_graph', 'body_clock', 'organ_compare'],
     'history': ['photo', 'portrait', 'board', 'document', 'year', 'map_route', 'map_zone', 'quote', 'versus', 'chart', 'money', 'globe'],
-    'map': ['globe', 'map_zone', 'map_route', 'bars', 'chart', 'photo', 'document', 'versus', 'year', 'money', 'flow', 'split', 'object'],
+    'map': ['globe', 'map_zone', 'map_route', 'map_gap', 'map_size', 'bars', 'chart', 'photo', 'document', 'versus', 'year', 'money', 'flow', 'split', 'object'],
     'money': ['object', 'flow', 'money', 'split', 'bars', 'chart', 'versus', 'photo', 'portrait', 'year', 'map_zone', 'globe'],
     'case': ['photo', 'object', 'board', 'document', 'map_route', 'globe', 'year', 'portrait', 'versus', 'quote'],
     'scale': ['depth', 'scale', 'object', 'globe', 'bars', 'photo', 'chart', 'year', 'versus', 'map_zone', 'duel'],
@@ -23,6 +23,10 @@ SCENES = {
     'life': ['photo', 'portrait', 'board', 'document', 'year', 'map_route', 'map_zone', 'quote', 'versus', 'chart', 'money', 'globe'],
     'nature': ['photo', 'map_zone', 'map_route', 'globe', 'diagram', 'depth', 'scale', 'duel', 'bars', 'chart', 'portrait', 'year', 'versus'],
 }
+for _k in ('history', 'case', 'life', 'nature', 'scale', 'versus', 'how', 'imagine', 'money'):
+    SCENES[_k].append('map_gap')
+for _k in ('scale', 'versus', 'nature'):
+    SCENES[_k].append('map_size')
 SCENES['scale'].append('diagram'); SCENES['map'].append('duel'); SCENES['money'].append('duel')
 ANY = ['words', 'ratio', 'list', 'cause', 'choice', 'hidden', 'meter', 'chat', 'news', 'place', 'nature', 'crowd', 'move']         # engine/kit/scenes_show.js: these fit every kind of story
 for _k, _v in SCENES.items():
@@ -67,7 +71,7 @@ REAL = {         # how much of a video is real footage: the user's choice
 PICTURES = {     # what it is shown with
     'body': 'Follow the story through the real organs: they and the other body scenes carry about half of the shots; real photos show the everyday side (the food, the sleeper, the runner, the doctor who found it out). Every time marker goes in "kicker".',
     'history': 'Real photos and paintings carry it: "photo" and "portrait" on about 40 percent of the shots; between them maps, documents, years and causes.',
-    'map': 'Zoom from the globe to the map, lift the countries, show the route or border; every number gets its own picture.',
+    'map': 'At least half of the shots are maps (globe, map_zone, map_route, map_gap, map_size), each doing something else: fall from the world to the place, colour the countries, run along the way, measure the narrow place; real photos of the place between them. Every number gets its own picture. Points are exact to 0.05 degrees.',
     'money': 'Real photos of the people, places, goods and companies behind the money carry it; "flow" when it changes hands, "cause" when one thing leads to the next, "ratio" for shares, "money" for the one big sum.',
     'case': 'Photos of the real place, people and clues carry it; the map where it happened, the document that proves it.',
     'scale': 'For depth or height, "depth" (submarine, rocket or drill with a live counter) carries the film: use it 2 times, each time going further.',
@@ -153,7 +157,7 @@ def is_pro(fmt):
 def catalogue():
     """scene name -> (use, params), read from the engine so the prompt can never drift from the code."""
     out = {}
-    for f in ('scenes_body.js', 'scenes_doc.js', 'scenes_money.js', 'scenes_show.js', 'variants_quiz.js', 'variants_decide.js', 'variants_flat.js'):
+    for f in ('scenes_body.js', 'scenes_doc.js', 'scenes_money.js', 'scenes_show.js', 'variants_quiz.js', 'variants_decide.js', 'variants_flat.js', 'variants_map.js'):
         for m in re.finditer(r"KIT\.scene\('(\w+)', \{[^\n]*?use: (['\"])(.*?)\2, params: (['\"])(.*?)\4", (paths.ENGINE / 'kit' / f).read_text(encoding='utf-8')):
             out[m[1]] = (m[3], m[5])
     return out
@@ -179,6 +183,17 @@ def far(sc: dict):
     a, b = max(((x, y) for i, x in enumerate(L) for y in L[i + 1:]), key=lambda d: abs(d[0][1][0] - d[1][1][0]))
     sc.update(type='map_route', points=[{'name': c[:20], 'lat': round(q[1], 2), 'lon': round(q[0], 2)} for c, q in (a, b)]); sc.pop('countries', None); sc.pop('v', None)
     return True
+
+
+def gap(sc):
+    """the picture measures between two points: when they lie much closer or farther apart than the number that is spoken, the measure would be a lie. Then the map only shows the place."""
+    a, b = sc['points']; r = math.radians; d = 12742 * math.asin(min(1, math.sqrt(math.sin(r(b['lat'] - a['lat']) / 2) ** 2 + math.cos(r(a['lat'])) * math.cos(r(b['lat'])) * math.sin(r(b['lon'] - a['lon']) / 2) ** 2)))
+    n = re.search(r'\d[\d,]*(?:\.\d+)?', str(sc.get('value') or '')); u = str(sc.get('unit') or sc.get('value') or '').lower(); km = float(n[0].replace(',', '')) * (1.609 if 'mi' in u else .001 if re.search(r'\bm(et|\b)', u) else 1) if n and re.search(r'k\.?m|kilo|mi|\bm(et|\b)|कि|કિ', u) else None
+    if d > 1500:
+        return {**sc, 'type': 'map_route'}
+    if d < 4 or km and not .5 <= d / km <= 2:
+        return {**sc, 'type': 'globe', 'points': sc['points'][:1]}
+    return sc
 
 
 ALIAS = {'usa': 'united states', 'us': 'united states', 'america': 'united states', 'united states of america': 'united states', 'uk': 'united kingdom', 'britain': 'united kingdom', 'great britain': 'united kingdom', 'england': 'united kingdom', 'uae': 'united arab emirates',
@@ -337,6 +352,10 @@ def clean_scene(sc, fmt, media_query='', own=False):
             bad.append(f'country not on the map: {[c for c, g in zip(sc["countries"], got) if not g]} (use modern country names)')
         elif far(out):
             t = out['type']
+    if t == 'map_route' and str(sc.get('blocked')).lower() in ('true', 'yes', '1'):
+        out['blocked'] = True
+    if t == 'map_gap' and len(out.get('points') or []) == 2:
+        out = gap(out); t = out['type']
     for k in ('organ', 'from', 'to'):
         if out.get(k) and out[k] not in ORGANS:
             alt = {'gut': 'intestines', 'intestine': 'intestines', 'small intestine': 'intestines', 'large intestine': 'colon', 'kidney': 'kidneys', 'lung': 'lungs', 'blood': 'arteries', 'vessels': 'arteries', 'throat': 'airway', 'bone': 'bones', 'spine': 'bones', 'eyes': 'brain', 'muscles': 'arteries', 'muscle': 'arteries'}.get(out[k])
@@ -347,7 +366,7 @@ def clean_scene(sc, fmt, media_query='', own=False):
     for k in ('state', 'top_state', 'bottom_state'):
         if out.get(k) and out[k] not in STATES:
             out[k] = 'active'
-    need = {'organ': ('organ',), 'travel': ('from', 'to'), 'organ_compare': ('organ',), 'map_zone': ('countries',), 'globe': ('points',), 'bars': ('items',), 'scale': ('items',), 'depth': ('items',), 'flow': ('items',), 'split': ('items',), 'map_route': ('points',), 'board': ('names',), 'document': ('title',), 'quote': ('title',), 'portrait': ('title',), 'body_clock': ('title',),
+    need = {'organ': ('organ',), 'travel': ('from', 'to'), 'organ_compare': ('organ',), 'map_zone': ('countries',), 'map_size': ('countries',), 'map_gap': ('points',), 'globe': ('points',), 'bars': ('items',), 'scale': ('items',), 'depth': ('items',), 'flow': ('items',), 'split': ('items',), 'map_route': ('points',), 'board': ('names',), 'document': ('title',), 'quote': ('title',), 'portrait': ('title',), 'body_clock': ('title',),
             'words': ('title',), 'chat': ('title',), 'news': ('title',), 'list': ('items',), 'cause': ('items',), 'diagram': ('items',), 'choice': ('top_label', 'bottom_label'), 'duel': ('top_label', 'bottom_label'), 'hidden': ('top_label', 'bottom_label')}.get(t, ())
     bad += [f'scene {t} needs "{k}"' for k in need if not out.get(k)]
     if t == 'duel':
@@ -356,7 +375,7 @@ def clean_scene(sc, fmt, media_query='', own=False):
             out.pop('top_value', None); out.pop('bottom_value', None)
     if t == 'chart' and len(set(out.get('values') or [])) < 2:
         bad.append('chart needs 4 or more values that really change; for one fixed number use money, object or bars')
-    if t in ('bars', 'scale', 'depth', 'flow', 'split', 'list', 'cause', 'diagram') and len(out.get('items') or []) < 2 or t == 'map_route' and len(out.get('points') or []) < 2:
+    if t in ('bars', 'scale', 'depth', 'flow', 'split', 'list', 'cause', 'diagram') and len(out.get('items') or []) < 2 or t in ('map_route', 'map_gap') and len(out.get('points') or []) < 2 or t == 'map_size' and len(out.get('countries') or []) != 2:
         bad.append(f'scene {t} needs at least 2 entries')
     if t in ('depth', 'scale') and len({i['value'] for i in out.get('items') or [] if i['value'] > 0 or t == 'depth'}) < 2:
         bad.append(f'scene {t} needs at least 2 entries with different numbers')
@@ -1098,8 +1117,8 @@ def shares(kinds, n, groups, wide, real=.6):
     return {k: max(1, -(-looks.quota(k, n, wide, real) // groups)) for k in kinds}
 
 
-SLOW = {'year', 'quote', 'document', 'title', 'words', 'news', 'chat', 'list', 'globe', 'map_zone', 'map_route', 'chart', 'bars', 'ratio', 'board', 'cause', 'body_graph'}      # to read or to understand: not for the first eight seconds
-slow = lambda fmt: SLOW - ({'map_zone', 'map_route', 'globe'} if fmt == 'map' else {'bars'} if fmt == 'versus' else set())
+SLOW = {'year', 'quote', 'document', 'title', 'words', 'news', 'chat', 'list', 'globe', 'map_zone', 'map_route', 'map_gap', 'map_size', 'chart', 'bars', 'ratio', 'board', 'cause', 'body_graph'}      # to read or to understand: not for the first eight seconds
+slow = lambda fmt: SLOW - ({'map_zone', 'map_route', 'map_gap', 'map_size', 'globe'} if fmt == 'map' else {'bars'} if fmt == 'versus' else set())
 
 
 def scene_prompt(rows, every, meta, lang, fmt, own, notes, mem=None, groups=1):

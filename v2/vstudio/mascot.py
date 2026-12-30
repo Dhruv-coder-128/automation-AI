@@ -26,7 +26,7 @@ MOODS = {        # mood -> (what he does, what he may say)
 }
 FEEL = [('sad', r'\b(died|dead|death|killed|maut|mar gay\w*|maare gaye|jaan chali|kho diya|shaheed|akel[ae])\b|मौत|मर ग|मारे ग|शहीद|મોત|મૃત્યુ|મરી ગ'), ('scared', r'\b(danger|fire|attack|explo\w+|khatr\w+|hamla|aag|dhamak\w+|darr?|toof\w+|bomb|missile)\b|ख़?तर|हमला|आग|धमाक|डर|ખતર|હુમલ|આગ|ધડાક|ડર'),
         ('think', r'\?|\b(why|how|secret|mystery|kyun|kaise|raaz|rahasya)\b|क्यों|कैसे|राज़|रहस्य|કેમ|કેવી|રહસ્ય'), ('proud', r'\b(won|saved|first time|record|jeet\w*|bacha li\w+|pehli baar|kamaal)\b|जीत|बचा लि|पहली बार|જીત|બચાવી|પહેલી વાર'), ('shock', r'!|\d')]
-BUSY = ('document', 'list', 'chart', 'bars', 'duel', 'versus', 'chat', 'news', 'quote', 'diagram', 'ratio', 'cause', 'split', 'board', 'custom', 'toon', 'words', 'body_graph', 'body_clock', 'organ_compare', 'map_route')      # full of writing: he would stand in front of it
+BUSY = ('document', 'list', 'chart', 'bars', 'duel', 'versus', 'chat', 'news', 'quote', 'diagram', 'ratio', 'cause', 'split', 'board', 'custom', 'toon', 'words', 'body_graph', 'body_clock', 'organ_compare', 'map_route', 'map_gap', 'map_size')      # full of writing: he would stand in front of it
 ENTER = ('side', 'hop', 'drop', 'lean', 'spin', 'grow')
 
 

@@ -6,7 +6,7 @@ from . import backup, config, director, formats, hits, insta, jobs, learn, paths
 from .util import log, read_json, write_json
 
 SETTINGS, DAYS = paths.DATA / 'auto.json', paths.DATA / 'auto_days.json'
-DEFAULT = {'least': 4.5, 'ahead': True, 'opts': {}, 'mode': 'off', 'count': 3, 'language': 'hinglish', 'length': 45, 'long': 1, 'long_length': 480, 'formats': [], 'start': '08:00', 'times': ['12:30', '17:30', '20:30'], 'youtube': True, 'instagram': True, 'privacy': 'public', 'keep': 0, 'open': True, 'logo': True, 'ask': True, 'ends': True, 'clips': False, 'cuts': 1, 'learn': True, 'comments': True, 'sequels': True, 'subtitles': True, 'titles': True, 'market': True, 'art_cover': True, 'ig_follow': True, 'narrator': 'google', 'drawn': 2}
+DEFAULT = {'alike': 1, 'least': 4.5, 'ahead': True, 'opts': {}, 'mode': 'off', 'count': 3, 'language': 'hinglish', 'length': 45, 'long': 1, 'long_length': 480, 'formats': [], 'start': '08:00', 'times': ['12:30', '17:30', '20:30'], 'youtube': True, 'instagram': True, 'privacy': 'public', 'keep': 0, 'open': True, 'logo': True, 'ask': True, 'ends': True, 'clips': False, 'cuts': 1, 'learn': True, 'comments': True, 'sequels': True, 'subtitles': True, 'titles': True, 'market': True, 'art_cover': True, 'ig_follow': True, 'narrator': 'google', 'drawn': 2}
 GAP = 30 * 60                                                 # full auto never posts two videos closer together than this
 _lock = threading.RLock()
 page_seen = 0.0                                               # last time an open page asked for something
@@ -64,6 +64,8 @@ def save(d):
             s['opts'] = options.clean(d['opts'])
         if isinstance(d.get('drawn'), int) and not isinstance(d['drawn'], bool):       # how many of the daily videos are drawn 3D films
             s['drawn'] = min(5, max(0, d['drawn']))
+        if d.get('alike') in (0, 1, 2, 5) and not isinstance(d['alike'], bool):          # how many of the daily videos take a topic like the ones that did best
+            s['alike'] = d['alike']
         if d.get('least') in (0, 4.5, 5, 6) and not isinstance(d['least'], bool):         # of 10: a daily video below this is not offered for posting
             s['least'] = d['least']
         if d.get('narrator') in ('google', 'both', 'home'):         # Google and wait, Google and then this PC, always this PC

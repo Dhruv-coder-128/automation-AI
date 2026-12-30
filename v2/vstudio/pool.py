@@ -27,7 +27,7 @@ BLOCK = {'groq': 8000}                                       # tokens a minute o
 NOT = r'embed|guard|rerank|clip|parse|tts|whisper|orpheus|detect|pii|calibrat|translat|toolcall|coder|-code|starcoder|decision|decider|reward|ocr|topic|riva|cosmos|moderat|voxtral|transcri|audio'
 BEST = [(r'glm-5\.[34](?!-flash)', 97), (r'glm-latest', 0), (r'kimi-k3', 96), (r'deepseek-v[4-9][\w.]*-pro', 95), (r'mistral-large', 90), (r'kimi', 88), (r'nemotron-3-ultra', 87), (r'minimax-m3(?!.*flash)', 86), (r'mimo.*pro', 85), (r'glm-5(?!.*flash)', 85),
         (r'step-5', 84), (r'deepseek', 83), (r'glm', 81), (r'qwen[4-9]', 80), (r'hy4|intellect', 79), (r'gpt-oss.120b', 78), (r'gemma-?4.*(31|27)b', 77), (r'nemotron.*super', 76), (r'qwen', 75), (r'mistral-medium', 80), (r'gemma-?3', 50), (r'gemma', 70), (r'minimax|mimo|muse', 72), (r'gpt-oss', 62), (r'nano|tiny|mini|small|lightning|-[1-9](\.\d)?b', 45)]
-LIGHT = {'channel', 'ideas', 'trending', 'viewers'}         # small jobs around the videos; the story itself is not one of them
+LIGHT = {'alike', 'channel', 'ideas', 'trending', 'viewers'}         # small jobs around the videos; the story itself is not one of them
 _lock = threading.RLock(); _me = threading.local(); _test = {'on': '', 'done': 0, 'of': 0}
 
 
