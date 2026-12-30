@@ -35,8 +35,10 @@ class Growth(Base):
             with self.assertRaises(ValueError):
                 ok({'ideas': [{'n': 7, 'idea': 'x'}]})
             return ok(r)
-        with mock.patch.object(alike.llm, 'complete_json', ai):
-            got = alike.take(2); self.assertEqual([(i['format'], i['like']) for i in got], [('map', 'sili'), ('body', 'old')]); self.assertIn('Siliguri', asked[0][0]); self.assertEqual(asked[0][1]['stage'], 'alike')
+        wiki = lambda host, titles, **k: {'pages': {t: {'title': t, **({'missing': ''} if t == 'Caprivi arm' else {})} for t in titles.split('|')}}
+        with mock.patch.object(alike.llm, 'complete_json', ai), mock.patch.object(alike.media, '_wiki', wiki):
+            got = alike.take(2); self.assertEqual([(i['format'], i['like']) for i in got], [('map', 'sili'), ('body', 'old')]); self.assertIn('Siliguri', asked[0][0]); self.assertEqual((asked[0][1]['stage'], asked[0][1]['fast']), ('alike', 'writer')); self.assertNotIn('Caprivi', str(alike.card()))          # no article, no topic
+            self.assertEqual(alike._real([{'idea': 'A desert strip joins Iran to the sea', 'subject': 'Durand Line'}]), [])
             self.assertEqual([i['format'] for i in alike.take(2, ('map',))], ['map', 'map']); self.assertEqual(len(asked), 1)          # enough are waiting: nobody is asked again
             shown = [i['idea'] for i in alike.card()['stars'][0]['ideas']]; alike.more('sili'); c = alike.card(); self.assertEqual((c['stars'][0]['ideas'], c['low']), ([], True))
             alike.fill(); again = [i['idea'] for i in alike.card()['stars'][0]['ideas']]; self.assertTrue(again and not set(again) & set(shown)); self.assertNotIn('Coffee', asked[1][0].split('FIRST')[0])

@@ -1,11 +1,11 @@
 """More like the videos that did well: new topics with the same pull as the best Shorts of this channel, as many as wanted and never the same story again.
-(hits.py makes the NEXT PART of such a video; this finds its brothers.) Asked once a day, from the small free services; the ideas wait in data/alike.json."""
-import datetime, threading, time
-from . import formats, llm, paths, schema, trending
+(hits.py makes the NEXT PART of such a video; this finds its brothers.) Asked rarely (a dozen topics wait at a time) but from the best storyteller: small models wrote textbook lines and wrong facts here. Every topic needs its Wikipedia article. The ideas wait in data/alike.json."""
+import datetime, re, threading, time
+from . import formats, llm, media, paths, schema, trending
 from .util import log, read_json, write_json
 
 FILE = paths.DATA / 'alike.json'; _lock = threading.RLock()
-LEAST, STARS, EACH, DAYS, KEEP, ASKS = 100, 3, 6, 45, 14, 6             # views a model video has at least; how many models; topics for each; how old a model may be; days a topic waits; questions a day
+LEAST, STARS, EACH, DAYS, KEEP, ASKS = 100, 3, 6, 45, 14, 4             # views a model video has at least; how many models; topics for each; how old a model may be; days a topic waits; questions a day
 
 
 def wanted():
@@ -35,7 +35,8 @@ RULES
 - Another place, person or thing every time: not the next part, not the same story from another side, no two topics about the same subject.
 - True and checkable, with an English Wikipedia article and enough known facts for a minute. Never build on a claim that is only half true. No rumours, no living politicians, no party politics, nobody private; borders and wars as history and geography, without taking sides.
 - Something can be SEEN in it, and there is one answer nobody guesses.
-- "idea": one specific, curious English sentence. "subject": exact English Wikipedia article title. "n": the number of the Short it belongs to.
+- "idea": a question that starts with Why, How or What, at most 16 words, with the name of the place, person or thing and the one odd detail that makes a stranger stop. Good: "Why the Suwalki Gap, 65 empty kilometres, worries all of Europe". Bad: "The Strait of Malacca is the only chokepoint between two oceans" (a lesson, and not even true). "only", "first", "biggest" stand there when it is certain, never otherwise. No school-book topics (how a dam, a cell or a solar panel works).
+- "subject": exact English Wikipedia article title about that very thing; its name also stands in the idea. "n": the number of the Short it belongs to.
 - Made already, do not repeat or resemble: {'; '.join(i[:70] for i in used[-90:]) or 'nothing'}
 Return ONLY JSON: {{"ideas": [{{"n": 0, "idea": "...", "subject": "..."}}]}}'''
 
@@ -44,6 +45,26 @@ def _open(d=None):
     """what still waits: young enough, not made, not turned down."""
     d = read_json(FILE, {}) if d is None else d; old = (datetime.date.today() - datetime.timedelta(days=KEEP)).isoformat(); used, T = trending._used(), trending.subjects()
     return [i for i in d.get('ideas', []) if i['day'] >= old and not i.get('no') and not trending.taken(i, used, T)]
+
+
+def _real(L):
+    """only topics whose article exists and is about the thing the idea names. Without a connection nothing is thrown away."""
+    words = lambda t: {w[:5] for w in re.findall(r'[a-z]{4,}', _plain(t))}
+    L = [i for i in L if i['subject'] and words(i['subject']) & words(i['idea'])]
+    try:
+        q = media._wiki('en.wikipedia.org', titles='|'.join(dict.fromkeys(i['subject'] for i in L[:40])), redirects=1, prop='info') if L else {}
+    except Exception:  # noqa: BLE001 - offline
+        return L
+    if not q.get('pages'):
+        return L
+    to = {x['from']: x['to'] for k in ('normalized', 'redirects') for x in q.get(k, [])}; good = {p['title'] for p in q['pages'].values() if 'missing' not in p}
+    end = lambda t: to.get(to.get(t, t), to.get(t, t))
+    return [i for i in L if end(i['subject']) in good]
+
+
+def _plain(t):
+    import unicodedata
+    return unicodedata.normalize('NFKD', t).encode('ascii', 'ignore').decode().lower()
 
 
 def fill(force=False):
@@ -63,10 +84,10 @@ def fill(force=False):
                 raise ValueError(f'"ideas" needs {EACH} entries with n, idea and subject for each of the {len(need)} Shorts')
             return out
         try:
-            got = llm.complete_json(prompt(need, used), ok, fast=True, stage='alike', repairs=1)
+            got = llm.complete_json(prompt(need, used), ok, fast='writer', stage='alike', repairs=1)
         except llm.LLMError as e:
             raise ValueError('No new topics right now. Try again in a few minutes.') from e
-        new = trending.fresh([{'idea': schema.clean(x['idea'], 200), 'subject': schema.clean(x.get('subject'), 90), 'format': need[x['n']]['format'], 'of': need[x['n']]['id'], 'day': today} for x in got], used)
+        new = _real(trending.fresh([{'idea': schema.clean(x['idea'], 200), 'subject': schema.clean(x.get('subject'), 90), 'format': need[x['n']]['format'], 'of': need[x['n']]['id'], 'day': today} for x in got], used))
         d = read_json(FILE, {}); d['ideas'] = [*d.get('ideas', []), *new][-300:]; write_json(FILE, d); log(f'{len(new)} topics like the best videos', 'alike'); return len(new)
 
 
