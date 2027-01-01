@@ -161,7 +161,96 @@ FORMATS['decide'] = {
               'Your ship is on fire next to a harbour full of people', 'The engineer says the rocket must not fly, everybody else wants to launch', 'Your climbing partner hangs on the rope and pulls you down', 'The cave is filling with water and twelve boys cannot dive']}
 
 
-PRO = ('machine', 'tale', 'decide', 'body', 'history', 'life', 'how', 'imagine', 'scale', 'nature', 'map', 'money', 'case', 'versus', 'quiz', 'cartoon')          # made from the built-in scene library (story.py): fast and always polished
+# Kinds that stand on the shoulders of another one: KIN says whose voice, colours and closing words they borrow where they have none of their own (kin() below fills the tables).
+KIN = {'any': 'history', 'city': 'history', 'rank': 'scale', 'myth': 'how', 'origin': 'history', 'rise': 'money', 'day': 'life', 'secret': 'case', 'ritual': 'history', 'future': 'imagine'}
+FORMATS.update({
+    'any': {
+        'label': 'Any Topic', 'emoji': '✨', 'style': 'graph',
+        'blurb': 'Type anything. The story finds its own form', 'topics': 'anything at all that people are curious about: a town, a food, a word, a job, a sport, a building, a festival, a machine, an event, a person, a feeling',
+        'hooks': ['{number} people walk past it every day. Nobody asks why it is there.', 'Everybody knows its name. Almost nobody knows this about it.', 'It should not exist. And yet it does.'],
+        'beats': 'First decide what this topic really is (a place, a thing, a person, an event, an idea) and what a curious viewer wants to know about it most. Open with the single most surprising true thing. Then the story in the order that keeps one question open, with people, numbers and pictures one can see. Turn: what nobody expects. Payoff: the answer, and what it means today.',
+        'ideas': ['The story of Junagadh, the state that joined two countries', 'Why the dabbawalas of Mumbai almost never lose a lunch box', 'The village in Maharashtra where houses have no doors', 'Why the Rann of Kutch turns white every winter', 'How one song became the most sung song on Earth',
+                  'Why railway stations in India are written on yellow boards', 'The bridge in Meghalaya that is not built but grown', 'Why a cricket ball swings', 'The island where thousands of snakes live and nobody else', 'How the QWERTY keyboard got its strange order',
+                  'Why the Gir forest is the last home of a whole kind of lion', 'The clock that has warned of the end of the world since 1947', 'The brick dock of Lothal and the traders of 4,500 years ago', 'The library book that came back after more than a hundred years']},
+    'city': {
+        'label': 'City & Place', 'emoji': '🏙️', 'style': 'graph',
+        'blurb': 'Walk through one place, gate by gate', 'topics': 'towns, forts, streets, markets, stations, temples, ports, villages and their secrets, above all in India and Gujarat',
+        'hooks': ['This gate was closed once, and the city behind it was never the same.', 'Under this market lies another city.', 'Stand here and turn around once. You see five hundred years.'],
+        'beats': 'The viewer walks through the place. Every stop is a real spot one can visit (a gate, a stairwell, a wall, a shop) and gives one story that leads to the next stop. Say where we are and where we go. Turn: the spot everybody overlooks. Payoff: what the place still does today and what to look at when one stands there.',
+        'ideas': ['A walk through Junagadh: the fort Uparkot and the stepwell cut out of one rock', 'The walled city of Ahmedabad and its hidden doors', 'Jaisalmer, the fort in which people still live', 'Fatehpur Sikri, the capital that was left empty', 'Hampi, the market street where traders sold jewels',
+                  'Dholavira, the city that knew how to store water', 'Varanasi and the steps that are never empty', 'Dhanushkodi, the town the sea took in one night', 'Rani ki Vav, the stairwell that lay under mud for centuries', 'Champaner, the capital in the jungle', 'Cherrapunji, where it rains for weeks', 'Bhangarh, the fort nobody may enter at night']},
+    'rank': {
+        'label': 'Top 5', 'emoji': '🏆', 'style': 'graph',
+        'blurb': 'A countdown nobody leaves before number 1', 'topics': 'the largest, oldest, rarest, most dangerous, strangest, most expensive real things on Earth and in India',
+        'hooks': ['Number one on this list is smaller than your fingernail.', 'Four of these you will guess. Number one you will not.', 'Number three is in India, and nobody talks about it.'],
+        'beats': 'Say what is ranked and by which measurable thing. Then five, four, three, two, one: each place with its name, its one number and the one detail that makes it unforgettable, each stronger than the last. Before number one a short pause and a wrong guess. Payoff: number one and why nobody has it in mind. Every rank must be true and measured in the same way.',
+        'ideas': ['The 5 deadliest animals for people, counted in deaths', 'The 5 longest rivers of India', 'The 5 tallest statues in the world', 'The 5 highest motorable passes in Ladakh', 'The 5 hottest places ever measured', 'The 5 largest deserts, and the first one has no sand', 'The 5 fastest animals in air, land and water',
+                  'The 5 oldest living trees', 'The 5 deepest places people have been to', 'The 5 busiest railway stations of the world', 'The 5 most expensive things ever built', 'The 5 loudest sounds ever recorded']},
+    'myth': {
+        'label': 'True or False', 'emoji': '🤥', 'style': 'graph',
+        'blurb': 'Everybody believes it. Is it true?', 'topics': 'things everybody repeats: food, body, animals, space, history, electricity, school wisdom, household rules',
+        'hooks': ['Your mother told you this. So did mine. It is wrong.', 'You have believed this since school.', 'Half of this is true. The dangerous half is not.'],
+        'beats': 'State the belief exactly as people say it. Show why it sounds right. Then the test: who checked it, how, what came out. Say clearly whether it is true, false or half true. Turn: where the belief came from. Payoff: what is right instead, in one sentence one can repeat at dinner. Only beliefs that are really settled by evidence.',
+        'ideas': ['Do we really use only ten percent of the brain', 'Can you see the Great Wall of China from space', 'Does a coin dropped from a tower kill somebody', 'Are bulls angry at the colour red', 'Does lightning never strike the same place twice', 'Do goldfish forget after three seconds', 'Does reading in dim light ruin the eyes',
+                  'Does cold weather give you a cold', 'Did Napoleon really have tiny legs', 'Do bats see nothing', 'Does sugar make children wild', 'Does hair grow back thicker after shaving']},
+    'origin': {
+        'label': 'Where It Comes From', 'emoji': '🧬', 'style': 'graph',
+        'blurb': 'The unlikely birth of an everyday thing', 'topics': 'food, clothes, words, games, money, symbols, tools, customs that everybody uses without knowing where they began',
+        'hooks': ['It was an accident. Now it is in every kitchen.', 'The thing in your pocket was invented for a war.', 'Nobody wanted it for forty years.'],
+        'beats': 'Begin with the thing in the hand of the viewer. Jump to the moment it did not exist and what people did instead. Who stumbled on it, where, what went wrong. How it travelled and changed on the way. Turn: it was meant for something else. Payoff: the next time the viewer holds it they see it differently.',
+        'ideas': ['How the samosa came to India from far away', 'Who invented zero and how it travelled', 'Why chess was born in India and what it was called', 'How the potato conquered the Indian kitchen', 'Where the word shampoo comes from', 'How the safety pin was invented to pay a debt', 'Why jeans have tiny rivets', 'How chai became the drink of India',
+                  'Where the @ sign comes from', 'How the rupee got its symbol', 'How bubble wrap began as wallpaper', 'How the microwave oven was found because of a melted snack']},
+    'rise': {
+        'label': 'Rise & Fall', 'emoji': '📉', 'style': 'graph',
+        'blurb': 'From nothing to the top, and down again', 'topics': 'companies, brands, empires, cities, sports teams, technologies that ruled and then fell, or came back',
+        'hooks': ['Four of every ten phones on Earth were theirs. Then one thing changed.', 'They invented the thing that killed them.', 'It had more money than some countries. Then it was gone in a weekend.'],
+        'beats': 'Show the height first, with one number. Back to the small beginning and the one clever idea. The climb in steps, each with a figure. Then the warning sign somebody saw and nobody heard. The fall, faster than the climb. Turn: who profited. Payoff: the one mistake in one sentence, and what is left today.',
+        'ideas': ['How Nokia lost the phone war', 'Kodak invented the digital camera and hid it', 'The rise and fall of Kingfisher Airlines', 'How Blockbuster laughed at Netflix', 'How Jio changed the price of data in India', 'The Vijayanagara empire, rich beyond belief and gone', 'How Ambassador ruled the roads of India', 'How Lego nearly died and came back',
+                  'How BlackBerry lost the world it had made', 'How HMT stopped being the time of India', 'The fall of the East India Company', 'How Orkut vanished from India']},
+    'day': {
+        'label': 'One Day In…', 'emoji': '⏰', 'style': 'graph',
+        'blurb': 'Morning to night in another life', 'topics': 'the day of people in other times and extreme jobs: soldiers, sailors, astronauts, miners, pilots, kings, workers, children long ago',
+        'hooks': ['It is four in the morning, and somebody is already counting the dead rats.', 'You wake up. Sixteen sunsets are waiting for you today.', 'Breakfast is at five. After that nobody will speak for nine hours.'],
+        'beats': 'The viewer wakes up as this person. The clock leads: every stop has its time, one thing to see, one to smell or hear, one rule one must not break. Small hardships become one big danger in the afternoon. Turn: what this person is never told. Payoff: the night, and one true fact about how many lived like this. Only documented habits; no invented names.',
+        'ideas': ['One day on the International Space Station', 'One day as a worker building the Great Pyramid', 'One day on the Siachen glacier', 'One day as a sailor on a ship 300 years ago', 'One day in Mohenjo-daro', 'One day as a lighthouse keeper', 'One day in a submarine under the sea', 'One day as a Roman gladiator', 'One day as a loco pilot of the Indian Railways',
+                  'One day at the south pole in winter', 'One day as a Mughal cook', 'One day as a Mumbai dabbawala']},
+    'secret': {
+        'label': 'Hidden In Plain Sight', 'emoji': '🔍', 'style': 'graph',
+        'blurb': 'You see it every day and never noticed', 'topics': 'small details on notes, coins, bottles, phones, signs, buildings, roads, trains, clothes and packages that have a real reason',
+        'hooks': ['Look at your keyboard. Two keys have a bump. Here is why.', 'You have had this in your hand a thousand times.', 'That tiny hole is not a mistake.'],
+        'beats': 'Name the everyday thing and the small detail. Let the viewer look. The reason everybody guesses, and why it is wrong. Then the real reason with the accident, the cheat or the engineer behind it. Turn: without this detail something bad happened. Payoff: where else the viewer will find the same trick today.',
+        'ideas': ['Why a plane window has a tiny hole', 'Why an Indian railway coach has lines at the end', 'Why a pen cap has a hole', 'Why there are bumps on the F and J keys', 'What the lines on the side of a 500 rupee note are for', 'Why manhole covers are round', 'Why the last coach of a train carries an X', 'Why stones lie under railway tracks',
+                  'Why coins have ridges on the edge', 'Why milk packets and chips packets are filled the way they are', 'Why there is a small pocket inside the jeans pocket', 'Why aeroplane lights are dimmed before landing']},
+    'ritual': {
+        'label': 'Why We Do It', 'emoji': '🪔', 'style': 'graph',
+        'blurb': 'The reason behind customs and festivals', 'topics': 'festivals, customs, greetings, wedding habits, food rules and gestures of India and the world, told with respect',
+        'hooks': ['Millions do this every morning. Ask one of them why.', 'This festival began with a debt.', 'In one village they do the opposite, and they have a reason.'],
+        'beats': 'Show the custom as one sees it. The answer people usually give. Then what sources really say: where it is first mentioned, how it changed, how another region does it differently. Turn: an unexpected meeting with another custom. Payoff: what it does for people who do it together. Respectful to every faith; say "it is believed" for belief and "it is known" for history; no claim that one is better.',
+        'ideas': ['Why kites fill the sky of Gujarat on one day in January', 'Why Garba is danced around a lamp', 'Why we break a coconut at the start of something new', 'Why Diwali is celebrated for different reasons across India', 'Why people shake hands', 'Why a bride wears red in India and white elsewhere', 'Why candles are blown out on a birthday cake',
+                  'Why Holi is played with colours', 'Why Onam lays flowers on the ground', 'Why the lamp is lit in the evening', 'Why Bihu is celebrated three times a year', 'Why Japan says something before every meal']},
+    'future': {
+        'label': 'The Near Future', 'emoji': '🚀', 'style': 'graph',
+        'blurb': 'What is really being built right now', 'topics': 'projects that are announced or under construction: space stations, high speed trains, fusion, robots, medicine, cities, energy, farming',
+        'hooks': ['It is not science fiction. The concrete is already dry.', 'By the time a child of today can vote, this should be running.', 'They are building a sun in the south of France.'],
+        'beats': 'Begin with something one can see today (a building site, a test, a machine). What it should do one day, in plain words. How it works. What is still unsolved, honestly. Who doubts it. Turn: the problem nobody thinks of. Payoff: what would change in the day of the viewer, and when at the earliest. Say "planned" and "expected" wherever it is not done yet; no invented dates.',
+        'ideas': ['The fusion reactor ITER and why it is so hard', 'How the Mumbai Ahmedabad bullet train will cross the sea', 'Why India wants its own space station', 'Can we really grow meat without animals', 'How a mission brings back stones from the Moon', 'The seed vault that is waiting for the worst day', 'Will batteries without lithium change the price of cars',
+                  'How robots learn to fold clothes', 'Green hydrogen and the desert of Kutch', 'The telescope that looks at the first stars', 'How one day a paralysed person walks with a chip', 'The tunnel that is being dug between Denmark and Germany']},
+})
+
+
+def kin(table):
+    """gives every borrowed kind the entry of its relative where the table has none of its own."""
+    for k, b in KIN.items():
+        if b in table:
+            table.setdefault(k, table[b])
+    return table
+
+
+def base(fmt):
+    return KIN.get(fmt, fmt)
+
+
+PRO = ('any', 'machine', 'tale', 'decide', 'body', 'history', 'life', 'how', 'imagine', 'scale', 'nature', 'map', 'money', 'case', 'versus', 'city', 'rank', 'myth', 'origin', 'secret', 'rise', 'day', 'ritual', 'future', 'quiz', 'cartoon')          # made from the built-in scene library (story.py): fast and always polished
 
 
 TRUE = tuple(k for k in PRO if k != 'cartoon')                      # what the daily mode makes when no kind is chosen: a channel of true stories gets a cartoon only when its owner wants one

@@ -8,12 +8,13 @@ import copy, random, re
 import json
 from collections import Counter
 from functools import lru_cache
-from . import paths
+from . import formats, paths
 from .schema import MOODS
 from .util import read_json
 
-COVER = ('wipe', 'iris', 'blinds', 'tear', 'dots', 'blocks', 'doors', 'stripes', 'ink')             # these close over the old shot and open on the new one
-TRANS = ('whip', 'zoom', 'flash', 'fade', 'glitch', 'spin', *COVER)
+COVER = ('wipe', 'blinds', 'tear', 'blocks', 'doors', 'stripes', 'ink', 'slats', 'shutter', 'clock', 'page', 'brush', 'curtain', 'teeth', 'planks', 'checker', 'corner')             # these close over the old shot and open on the new one
+MOVES = ('whip', 'zoom', 'spin', 'push', 'fall', 'stretch', 'pixel', 'burn', 'shake', 'fold', 'split2')             # the new picture itself moves
+TRANS = (*MOVES, 'flash', 'fade', 'glitch', *COVER)
 MUDDY = {'radar': ('halftone',), 'noir': ('halftone',), 'candy': ('riso', 'duotone')}                                      # pairs that were hard to read when looked at
 FLAT = ('duotone', 'riso', 'led', 'engrave')                                                                 # techniques that leave one or two colours: never for a whole video of a minute and a half or more
 LIGHT_OK = ('film',)                                            # techniques that stay readable on a light look
@@ -33,6 +34,7 @@ NARRATORS = {   # Gemini voices that suit each kind of video
     'versus': ('Fenrir', 'Puck', 'Orus', 'Kore', 'Charon'), 'quiz': ('Puck', 'Kore', 'Fenrir', 'Sulafat', 'Leda'),
     'decide': ('Algenib', 'Charon', 'Orus', 'Fenrir'), 'how': ('Orus', 'Charon', 'Kore', 'Puck', 'Algieba'), 'imagine': ('Fenrir', 'Charon', 'Aoede', 'Algenib', 'Puck'), 'life': ('Algenib', 'Sulafat', 'Charon', 'Algieba', 'Orus'), 'nature': ('Charon', 'Aoede', 'Algieba', 'Sulafat', 'Fenrir'), 'cartoon': ('Algieba', 'Puck', 'Sulafat', 'Algenib', 'Aoede'), 'machine': ('Charon', 'Algenib', 'Orus', 'Fenrir', 'Algieba'), 'tale': ('Algenib', 'Charon', 'Algieba', 'Sulafat', 'Orus')}
 FIRST = {'medium': 'film', 'layout': 'full', 'caption': 'pop', 'motion': 'glide', 'narrator': {'body': 'Charon', 'history': 'Algenib', 'map': 'Orus', 'case': 'Algenib', 'money': 'Algieba', 'scale': 'Charon', 'versus': 'Fenrir', 'quiz': 'Puck', 'decide': 'Algenib', 'how': 'Orus', 'imagine': 'Fenrir', 'life': 'Algenib', 'nature': 'Charon', 'cartoon': 'Algieba', 'machine': 'Charon', 'tale': 'Algenib'}}      # what every video had before directors existed
+formats.kin(NARRATORS); formats.kin(FIRST['narrator']); NARRATORS['any'] = ('Algenib', 'Charon', 'Orus', 'Algieba', 'Kore')
 OWN = {'photo': ('table', 'archive'), 'intro': (), 'outro': (), 'clip': (), 'quiz': (), 'decide': ()}                   # stagings built into the plain scene; every other scene has one plain staging
 RETIRED = {              # never chosen again: toy models and stock pictures that looked the same in every film (peg people, coins, domino, iceberg, speedometer, orbit rings). Old films keep them.
     'object': '*', 'split': '*', 'crowd': '*', 'nature': '*', 'place': '*', 'move': '*', 'hidden': 'plain torn roots', 'meter': 'plain thermo leds', 'cause': 'plain gears fuse', 'flow': 'plain belt carousel ring stairs', 'choice': 'plain signpost coinflip', 'money': 'plain storm ingots',
@@ -41,6 +43,7 @@ FREE = ('custom', 'toon', 'film')                                 # pictures tha
 GONE = tuple(t for t, v in RETIRED.items() if v == '*')                 # whole scene types the art director is no longer offered; real photos show these things now
 WORLDS = ('place', 'nature', 'crowd', 'move')            # scenes whose param "what" is the staging itself: a fort can only be shown as a fort
 SMALL = ('card', 'page', 'rail')                         # layouts that leave a part of the screen empty: never for more than one section
+REST = 20                                                # videos until an animation begins to fade from memory
 FAR = 40                                                 # shots before a long film may bring an animation back
 
 
@@ -65,13 +68,54 @@ def variants():
     return out
 
 
+@lru_cache(1)
+def parts():
+    """the factory (engine/kit/variants_mix.js): family -> {axis: its values}. A recipe "mix:a.b.c" takes one value of every axis."""
+    m = re.search(r'^.*?const MIX = (\{.*\});', (paths.ENGINE / 'kit' / 'variants_mix.js').read_text(encoding='utf-8'), re.M); return json.loads(m[1])
+
+
+def family(t):
+    return next((f for f, x in parts().items() if t in x['types']), None)
+
+
+def known(t, v):
+    """is this a staging of the scene type: a fixed one, or a recipe of the factory."""
+    v = str(v or '')
+    if v.startswith('mix:'):
+        f = family(t); L = [x for k, x in parts()[f].items() if k != 'types'] if f else []; p = v[4:].split('.'); return bool(L) and len(p) == len(L) and all(a in x for a, x in zip(p, L))
+    return v != 'mix' and v in (*variants().get(t, {}), *OWN.get(t, ('plain',)))
+
+
+def recipe(t, seen, here, rng, wide=False):
+    """a new animation for a scene of this type: never one that was made before, from the parts that have been away the longest. What one sees first, the
+    shape and the way it comes in, counts most, and that pair does not come back before every other pair had its turn.
+    seen: {(type, staging): 0..1, how fresh}; here: the stagings of this video."""
+    f = family(t); ax = [(k, x) for k, x in parts()[f].items() if k != 'types']; kin = parts()[f]['types']; worn, pair, made = Counter(), Counter(), set()
+    for (tt, v), w in [*seen.items(), *(((tt, v), 1.5) for (tt, v), L in here.items() for _ in L)]:
+        if tt in kin and str(v).startswith('mix:'):
+            p = v[4:].split('.'); made.add(v); pair[p[0], p[1]] += .2 + w
+            for i, x in enumerate(p):
+                worn[i, x] += w * (.3 if x == 'whole' else 1)         # a real photo over the whole screen is always right
+    best = None
+    for _ in range(140):
+        p = [rng.choice(x) for _, x in ax]; v = 'mix:' + '.'.join(p)
+        if v in made:
+            continue
+        cost = 12 * pair[p[0], p[1]] + sum(worn[i, x] * (3, 2.5, 1.5)[min(i, 2)] for i, x in enumerate(p)) + rng.random()
+        if best is None or cost < best[0]:
+            best = (cost, v)
+    return best[1]
+
+
 def alive(t):
     """the stagings of a scene type that new videos may use."""
     off = RETIRED.get(t, '').split(); return [v for v in [*OWN.get(t, () if t in WORLDS else ('plain',)), *variants().get(t, {})] if v not in off or off == ['*']]
 
 
 def for_format(fmt):
-    return [k for k, v in looks().items() if ('case' if fmt == 'decide' else fmt) in v['formats']] or [k for k, v in looks().items() if not v.get('mine')]
+    if fmt == 'any':                                      # a topic of any kind may wear any look
+        return [k for k, v in looks().items() if not v.get('mine')]
+    return [k for k, v in looks().items() if ('case' if fmt == 'decide' else formats.base(fmt)) in v['formats'] or fmt in v['formats']] or [k for k, v in looks().items() if not v.get('mine')]
 
 
 def options(sc):
@@ -97,7 +141,7 @@ def options(sc):
         if t == 'money' and name == 'screen' and not re.search(r'\b(shares?|stocks?|market|bazaa?r|sensex|nifty|invest\w*|valuation|ipo)\b', str([sc.get(k) for k in ('title', 'label', 'sub', 'kicker')]), re.I):
             continue                                     # a stock chart only when it is about the stock market
         out.append(name)
-    fine = alive(t); return [v for v in out if v in fine] or out
+    fine = alive(t); return [v for v in out if v in fine] or out          # "mix" among them: the factory can make one
 
 
 def row(sb):
@@ -107,7 +151,7 @@ def row(sb):
             'trans': tuple(art.get('trans') or ()), 'opening': shots[0]['scene'].get('type') if shots else None, 'types': Counter(s['scene'].get('type') for s in shots), 'v': {(s['scene'].get('type'), s['scene'].get('v')) for s in shots}}
 
 
-def history(exclude=None, n=24):
+def history(exclude=None, n=150):
     """what the last videos looked like, newest first."""
     rows = []
     for f in sorted(paths.OUTPUT.glob('*/storyboard.json'), key=lambda f: f.stat().st_mtime, reverse=True):
@@ -159,7 +203,7 @@ def direct(sb, rows, rng, keep=None):
         art[k] = keep[k] if keep and k in ('narrator', 'tone') and keep.get(k) else fresh(pool, k, rows, fmt, rng)
     if 'film' not in [r.get('medium') for r in rows if r['format'] == fmt][:2] + [r.get('medium') for r in rows[:1]] and rng.random() < .6:
         art['medium'] = 'film'                            # the clean 3D picture stays the most common one
-    late = [t for r in rows[:2] for t in r.get('trans') or ()]; kinds = [t for t in TRANS if t not in late]; rng.shuffle(kinds); art['trans'] = kinds[:3]
+    late = [t for r in rows[:8] for t in r.get('trans') or ()]; kinds = [t for t in TRANS if t not in late]; rng.shuffle(kinds); art['trans'] = kinds[:3]
     art['panel'] = rng.choice(['accent', 'pal']); art['seed'] = rng.randrange(1, 10 ** 6)
     lay = [x for x in pools['layout'] if x != art['layout'] and not (x == 'low' and art['caption'] == 'stack')]; mo = [x for x in pools['motion'] if x not in (art['motion'], 'stop')]; rng.shuffle(lay); rng.shuffle(mo)
     late_looks = [r.get('look') for r in rows[:2]]; other = [k for k in for_format(fmt) if k not in (sb['look'], *late_looks) and bool(looks()[k].get('light')) == bool(L.get('light')) and art['medium'] not in MUDDY.get(k, ())]; rng.shuffle(other)
@@ -206,7 +250,7 @@ def cut(sb, rng):
 
 def capacity(t):
     """how many different animations a scene type has."""
-    return len(alive(t))
+    return len(alive(t)) + (99 if 'mix' in alive(t) else 0)
 
 
 def real(sb):
@@ -228,14 +272,18 @@ def quota(t, n, wide=False, real=.6):
 def cast(sb, seen=None, rng=None, redo=False):
     """gives every scene without a staging one that this video has not shown yet; what the last videos showed comes last (seen).
     -> the ids of the shots for which none was left. They get the one that is furthest away."""
-    seen, rng, wide = seen or {}, rng or random.Random(0), bool(sb.get('wide')); at, todo, again = {}, {}, []           # at: (type, staging) -> shots that show it
+    seen, rng, wide = seen or {}, rng or random.Random(0), bool(sb.get('wide')); at, todo, again, fresh_ = {}, {}, [], []           # at: (type, staging) -> shots that show it
     for i, s in enumerate(sb['shots']):
         sc = s.get('scene') or {}; t = sc.get('type')
         if not t or t in FREE:
             continue
-        opts = options(sc)
-        if sc.get('v') in opts and not redo:
+        opts = options(sc); new = 'mix' in opts; opts = [v for v in opts if v != 'mix']
+        if (sc.get('v') in opts or new and known(t, sc.get('v'))) and not redo:
             at.setdefault((t, sc['v']), []).append(i); continue
+        if new:                                           # a fixed one only if no video has shown it yet; the factory makes the others
+            rested = [v for v in opts if seen.get((t, v), 0) <= 0 and v != sc.get('v') and (t, v) not in at]; opts = rested if rested and rng.random() < .4 else []
+            if not opts:
+                fresh_.append((i, sc)); continue
         pool = [v for v in opts if v != sc.get('v') or t in WORLDS] or opts; todo.setdefault(t, []).append((i, sc, sorted(pool, key=lambda v: (round(seen.get((t, v), 0), 3), rng.random()))))
     for t, L in todo.items():
         got = {}                                          # staging -> its shot: every shot gets one of its own as long as that is possible at all
@@ -255,10 +303,14 @@ def cast(sb, seen=None, rng=None, redo=False):
         for k, (i, sc, pool) in enumerate(L):
             if k in mine:
                 sc['v'] = mine[k]; continue
+            if family(sc['type']) and 'mix' in options(sc):
+                fresh_.append((i, sc)); continue
             gap = lambda v: min([abs(i - j) for j in at.get((t, v), [])] or [999]); sc['v'] = max(pool, key=lambda v: (gap(v) >= FAR, -len(at.get((t, v), [])), gap(v)))
             if not wide or gap(sc['v']) < FAR or len(at.get((t, sc['v']), [])) > 1:
                 again.append(sb['shots'][i]['id'])
             at.setdefault((t, sc['v']), []).append(i)
+    for i, sc in sorted(fresh_, key=lambda x: x[0]):
+        sc['v'] = recipe(sc['type'], seen, at, rng, wide); at.setdefault((sc['type'], sc['v']), []).append(i)
     return again
 
 
@@ -304,11 +356,14 @@ def room(sb, skip=()):
 
 
 def shown(rows, fmt):
-    """(type, staging) -> how fresh it is in the viewer's mind: 1.0 = in the video made just before."""
+    """(type, staging) -> how fresh it is in the viewer's mind: 1.0 = in the video made just before, whatever kind it was; 0 = long enough ago. Types
+    the factory can draw never leave the list: there the very same animation is never shown twice, not even a fixed one."""
     seen = {}
-    for i, r in enumerate(rows[:8]):
+    for i, r in enumerate(rows):
         for tv in r['v']:
-            seen[tv] = max(seen.get(tv, 0), (1 - i / 8) * (1 if r['format'] == fmt else .5))
+            w = max(0, 1 - i / REST) * (1 if r['format'] == fmt else .9)
+            if w or family(tv[0]) or i < 2 * REST:
+                seen[tv] = max(seen.get(tv, 0), w or .01 * (1 - i / 200))
     return seen
 
 
@@ -335,6 +390,8 @@ def memory(fmt, rows):
 def restage(sb, shot_id, seed=None):
     """one shot, same scene, another animation. Returns its name."""
     s = next(x for x in sb['shots'] if x['id'] == shot_id); sc = s['scene']; opts = [v for v in options(sc) if v != sc.get('v')]       # animations the video has not shown yet come first
+    if 'mix' in opts:
+        here = {(x['scene']['type'], x['scene'].get('v')): [0] for x in sb['shots'] if x.get('scene')}; sc['v'] = recipe(sc['type'], shown(history(), sb.get('format')), here, random.Random(seed), bool(sb.get('wide'))); return sc['v']
     if not opts:
         raise ValueError('this scene has only one animation; use Other scene')
     others = Counter(x['scene'].get('v') for x in sb['shots'] if x is not s and x['scene']['type'] == sc['type']); rng = random.Random(seed)

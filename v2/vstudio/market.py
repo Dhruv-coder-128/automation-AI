@@ -59,7 +59,7 @@ def questions(en, wide, turn, day=None):
         if k in ('quiz', 'cartoon') or wide and k in ('versus', 'nature', 'map', 'scale'):
             continue
         for t in rng.sample(L := [x.strip() for x in formats.FORMATS[k]['topics'].split(',') if 2 < len(x.strip()) < 34], min(2, len(L))):
-            new.append((k, f'{t} explained' if en else f'{t} {"kahani" if k in ("history", "life", "case", "tale", "decide") else "facts"} hindi', 'US' if en else 'IN', 'en' if en else 'hi'))
+            new.append((k, f'{t} explained' if en else f'{t} {"kahani" if k in ("history", "life", "case", "tale", "decide", "city", "ritual", "rise", "day", "origin") else "facts"} hindi', 'US' if en else 'IN', 'en' if en else 'hi'))
     if wide:
         fixed = [j for j in fixed if j[0] in ('machine', 'tale', 'how', 'history', 'case', 'money', 'life', 'body', 'imagine')]
     rng.shuffle(new); rng.shuffle(fixed); n = most if turn == 0 and day is None and not read_json(FILE, {}).get('items') else most // 2; return [*fixed[:n], *new[:most - min(n, len(fixed))]]

@@ -3,7 +3,7 @@ whole script, directed by a style note per format. Every model has its own small
 The "live" models have the same voices too, but they are made for conversations: flat, and they skip or repeat words. They never read a video."""
 import base64, json, re, time, urllib.error, urllib.request, wave
 from pathlib import Path
-from . import limits, chirp, home_voice, paths, vox, live
+from . import formats, limits, chirp, home_voice, paths, vox, live
 from .util import log, read_json, sha, write_json
 
 MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts']
@@ -37,6 +37,13 @@ STYLE = {
     'engineering': 'A fascinated engineer explaining a marvel to a friend, clear and energetic.',
     'roblox': 'A playful storyteller with cheeky energy and quick comic timing.', 'stickman': 'A dry, funny storyteller with perfect comic timing.',
 }
+STYLE.update({
+    'any': 'A born storyteller who has just found out something astonishing and cannot keep it to themself: close, warm, low, quick where it is easy, slow on the turn.',
+    'city': 'A local who walks ahead and knows every stone: warm, unhurried, a little mysterious at every corner, proud at the end.',
+    'rank': 'A showman who counts down: crisp on every number, a breath before each rank, the longest silence before number one.',
+    'myth': 'A clever friend who enjoys catching everybody out: teasing at first, then exact, then generous.',
+    'day': 'Close and breathless, as if whispering to somebody who lives through it this minute; calm at dawn, tense in the afternoon, quiet at night.'})
+formats.kin(STYLE); formats.kin(AUTO); AUTO.update(any='Algenib', rank='Fenrir', rise='Algieba')
 LANG = {'en': 'Natural conversational American English.', 'hi': 'Natural spoken Hindi of a top Indian YouTuber, clean Indian pronunciation.',
         'hinglish': 'Natural urban Hinglish of a top Indian YouTuber; English words in an Indian accent.', 'gu': 'Natural spoken Gujarati of a native from Ahmedabad, pure Gujarati pronunciation.'}
 

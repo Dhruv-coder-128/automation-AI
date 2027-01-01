@@ -25,7 +25,7 @@ STORYBOARD = {
     },
 }
 SFX = ['whoosh', 'pop', 'impact', 'boom', 'riser', 'click', 'ding', 'footsteps', 'glitch', 'heartbeat', 'splash', 'swish']
-TRANSITIONS = ['cut', 'flash', 'fade', 'whip', 'zoom', 'spin', 'glitch', 'wipe', 'iris', 'blinds', 'tear', 'dots', 'blocks', 'doors', 'stripes', 'rings', 'ink']
+TRANSITIONS = ['cut', 'flash', 'fade', 'whip', 'zoom', 'spin', 'glitch', 'wipe', 'iris', 'blinds', 'tear', 'dots', 'blocks', 'doors', 'stripes', 'rings', 'ink', 'slats', 'shutter', 'clock', 'page', 'brush', 'curtain', 'teeth', 'planks', 'checker', 'corner', 'push', 'fall', 'stretch', 'pixel', 'burn', 'shake', 'fold', 'split2']
 MOODS = ['playful', 'tense', 'cinematic', 'news', 'lofi', 'mystery', 'epic']
 
 

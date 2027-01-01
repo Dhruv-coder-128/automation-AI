@@ -3,7 +3,7 @@ Everything is laid over the finished picture while the film is put together, so 
 design (looks.AXES['cta']), other words and its own colours; the moment is placed where the picture has the least writing."""
 import base64, contextlib, json, os, random, shutil, subprocess, tempfile, threading, time
 from pathlib import Path
-from . import looks, options, paths
+from . import formats, looks, options, paths
 from .health import chrome_path
 from .util import log, read_json, run, sha
 
@@ -27,7 +27,7 @@ WORDS = {       # what the channel offers, never a promise it cannot keep and ne
            'versus': ['આગળનો મુકાબલો કોનો?', 'આવા વધુ મુકાબલા', 'તમે કોની તરફ?'], 'quiz': ['આગળની ક્વિઝ જલ્દી', 'આગળની ક્વિઝ જીતશો?', 'બહુ સહેલું હતું?'],
            'how': ['વધુ વાતો, સરળ ભાષામાં', 'હવે તમને ખબર છે કેવી રીતે', 'વધુ જાણવું છે?'], 'imagine': ['વધુ અનોખા સવાલ', 'આગળનો સવાલ શું હોય?', 'વિચારતા રહો'], 'life': ['વધુ સાચાં જીવન', 'આવા લોકોને જાણો', 'આગળની વાત કોની?'], 'nature': ['જંગલનાં વધુ રહસ્યો', 'કુદરત સૌથી અનોખી છે', 'આગળના પ્રાણીને મળો']}}
 for _w in WORDS.values():
-    _w.update({'machine': _w['how'], 'tale': _w['history'], 'decide': _w['case']})
+    _w.update({'machine': _w['how'], 'tale': _w['history'], 'decide': _w['case']}); formats.kin(_w)
 
 
 def wanted():

@@ -27,6 +27,8 @@ for _k in ('history', 'case', 'life', 'nature', 'scale', 'versus', 'how', 'imagi
     SCENES[_k].append('map_gap')
 for _k in ('scale', 'versus', 'nature'):
     SCENES[_k].append('map_size')
+for _k, _v in {'any': ('history', 'how', 'map', 'money'), 'city': ('history', 'map'), 'rank': ('scale', 'nature'), 'myth': ('how', 'history'), 'origin': ('history', 'how'), 'rise': ('money', 'history'), 'day': ('life', 'how'), 'secret': ('how', 'case'), 'ritual': ('history',), 'future': ('imagine', 'map')}.items():          # kinds that stand on others (formats.KIN)
+    SCENES[_k] = list(dict.fromkeys(x for b in _v for x in SCENES[b]))
 SCENES['scale'].append('diagram'); SCENES['map'].append('duel'); SCENES['money'].append('duel')
 ANY = ['words', 'ratio', 'list', 'cause', 'choice', 'hidden', 'meter', 'chat', 'news', 'place', 'nature', 'crowd', 'move']         # engine/kit/scenes_show.js: these fit every kind of story
 for _k, _v in SCENES.items():
@@ -63,6 +65,17 @@ CRAFT = {        # what the story is made of
 TRUE = ('Use what is real: "photo" for every place, thing, animal, machine, group of people or event (a village, a night, scientists at work, the sleeping valley), "portrait" for a named person, a map scene for where it is or where something moves, '
         'an organ scene for the body, and a drawn scene (cause, depth, meter, bars, year) only for a process or a number. Nothing is built as a toy model. For a photo, media_query is the exact title of the English Wikipedia article whose pictures come closest: '
         'first the very subject of the story, then the real place or people around it, then the real natural thing (Fumarole, Fog, Research vessel), every time another one where possible. Never a stranger as a victim: show their place, their things or the landscape.')
+CRAFT.update({
+    'any': 'Whatever the topic is: first decide for yourself what it is (a place, a thing, a person, an event, a word, an idea) and which single question a curious person has about it. Tell exactly that, never an encyclopedia article and never a list of years. Somebody one can picture, something one can see, one hard number, one turn nobody expects. If the topic is a place, show it and let people live in it; if it is a thing, let it be made, used and broken; if it is a person, show a decision; if it is an idea, let it happen to somebody. The listener can tell it to a friend in two sentences afterwards.',
+    'city': 'A walk through one real place with somebody who knows its secrets. Every stop is a spot that exists today and can be found on a map; say its name, what one sees, and the one thing that happened there. The stops hang together: each answers a question of the last one and opens the next. Legends are called legends.',
+    'rank': 'Five real things, ranked by one measurable quality that is named in the first lines, from the fifth to the first. Say the rank aloud ("number four") every time. Each gets its name, its true number and one detail nobody forgets. Never mix units. If sources differ, say "about". The first place is a surprise and gets the most time.',
+    'myth': 'One belief that nearly everybody holds, quoted the way people really say it. Be fair: why it feels true. Then the evidence, told as a small story (who tried it, how, what they saw). A clear verdict: true, false or half true. Only topics on which science or history is settled; nothing about a living religion and no health advice beyond general knowledge.',
+    'origin': 'The birth of one everyday thing: the accident, the quarrel or the need behind it, the person, the place, and how it travelled until it reached the hand of the viewer. Say "probably" where historians are not sure, and which popular story about it is wrong.',
+    'rise': 'The climb and the fall of one real company, brand, empire or team. The one clever idea that made it great, and how just that idea blinded it. True figures at the height and at the end. People who decide, not "the company". End with the rule that holds for everybody.',
+    'day': 'The listener IS this person for one day, spoken to directly ("aap"). Everything that is said is documented for such people: hours, food, tools, rules, pay, dangers. Smells, sounds and small objects instead of explanations. No invented names, no invented dialogue.',
+    'secret': 'One small detail on a thing everybody owns or sees, and its real reason. Let the listener look and guess first. The reason is explained with something they can try at once. If there are several explanations, say which one is proven.',
+    'ritual': 'One custom, festival or gesture, told with warmth and respect by somebody who loves it. What one sees and hears, what people say, what is known about its beginning, how another region or country does it. Never "superstition", never better or worse, no politics; belief is called belief.',
+    'future': 'One thing that is really planned, tested or being built now. What exists today and can be seen, how it works in plain words, what is unsolved, who doubts it. Everything that has not happened yet is "planned" or "expected"; no date that is not official. No advertising for a company.'})
 REAL = {         # how much of a video is real footage: the user's choice
     'mixed': 'About half of the shots are "photo" (or "portrait", "organ", a map): the real thing, place, machine, animal or person of that very line, every time another one.',
     'real': 'The creator wants a film of REAL pictures: at least two of three shots are "photo" or "portrait" of the real thing, place, machine, animal or person of that very line, every time another one.',
@@ -84,6 +97,11 @@ PICTURES = {     # what it is shown with
     'life': 'Real photos carry it: "portrait" of the person, "photo" of the real places, things and people of that life on about half of the shots; between them years, documents, maps and causes.',
     'nature': 'Real photos of this very animal, plant or place carry more than half of the shots (media_query: its own Wikipedia article, then its relatives, its prey, its home); "diagram" for how the trick works, the map for where it lives or travels, "duel" or "scale" for size and speed.',
 }
+PICTURES.update({
+    'any': 'Choose the pictures by what the sentence says, as mixed as possible: real photos of the thing, the place and the people on about half of the shots; between them a map when a place is named, a number when one is spoken, a diagram when something works, two sides when something is compared. Never two neighbours of the same type.',
+    'city': 'Real photos of exactly these spots on more than half of the shots, each from another distance (from above, the gate, a detail); a map first to find the place, and again when the walk changes its direction; years and numbers between them.',
+    'rank': 'The thing of every rank as a real photo, its number as duel, bars, scale or meter right after it. Put the rank into "kicker" ("Number 4"). Maps where the places are far apart.',
+    'future': 'Real photos of what stands today (the site, the machine, the test); diagram for how it will work; map for where; numbers as bars, meter or ratio. Never show an artist\'s picture as if it were real.'})
 SHAPES = {       # how it is told: the shape used longest ago is taken, so two videos never have the same skeleton
     'any': {
         'cold open': 'Start inside the most dramatic second and stop there. Go back to how it began, then run forward until the viewer meets that second again and now understands it.',
@@ -287,11 +305,11 @@ def clean_scene(sc, fmt, media_query='', own=False):
     if t == decide.KIND:
         return decide.scene(sc, looks.variants()[t])
     if t == 'clip':                                      # real film, chosen by clips.py
-        return {'type': t, **{k: schema.clean(sc[k], 40) for k in ('title', 'tag') if sc.get(k)}, **({'v': sc['v']} if sc.get('v') in looks.variants()[t] else {})}, []
+        return {'type': t, **{k: schema.clean(sc[k], 40) for k in ('title', 'tag') if sc.get(k)}, **({'v': sc['v']} if looks.known(t, sc.get('v')) else {})}, []
     if t not in allowed:
         return {'type': 'body_scan' if fmt == 'body' else 'title', 'title': schema.clean(sc.get('title'), 60)}, [f'unknown scene type "{t}"']
     out = {'type': t}
-    if sc.get('v') in (*looks.variants().get(t, {}), *looks.OWN.get(t, ('plain',))):
+    if looks.known(t, sc.get('v')):
         out['v'] = sc['v']
     for k, n in TEXT.items():
         if sc.get(k) not in (None, '', []) and not isinstance(sc[k], (dict, list)):
@@ -826,6 +844,14 @@ Return ONLY JSON:
 "story": [{{"part": "hook", "text": "..."}}, {{"part": "setup", "text": "..."}}, {{"part": "stakes", "text": "..."}}, {{"part": "rise", "text": "..."}}, {{"part": "turn", "text": "..."}}, {{"part": "climax", "text": "..."}}, {{"part": "after", "text": "..."}}, {{"part": "payoff", "text": "..."}}]}}'''
 
 
+formats.kin(PICTURES)
+SHAPES.update({
+    'city': {'the walk': 'The viewer walks: every stop is a real spot, a few steps from the last one, and the story of each opens the door to the next.', 'layers': 'Dig down. Start on the street of today and go one age deeper with every part, until the first people who ever settled here.', 'one day, one gate': 'Everything is told from one single spot (a gate, a stairwell, a square): what this stone saw in one age after the other.', 'lost and found': 'Something here vanished or was forgotten. Search for it through the town until the last part shows where it is.'},
+    'rank': {'the countdown': 'Five, four, three, two, one. Every place beats the one before in the same measured thing, and the story of each is a small surprise of its own.', 'the wrong guess': 'Say at once what everybody would put first, and that it is not even close. Count down and let that favourite fall out early.', 'the duel at the top': 'Three places quickly, then the last two against each other, detail after detail, until one wins.'},
+    'myth': {'the trial': 'The belief stands in court: the strongest argument for it, then one piece of evidence after the other against it, then the verdict.', 'the experiment': 'Somebody really tested it. Follow the test step by step; the result is not what they hoped.', 'the source': 'Trace the sentence back from mouth to mouth to the one person, newspaper or advert that began it.', 'half true': 'Begin by proving it wrong, then find the small part that is right, and why just that part matters.'},
+    'day': {'the clock': 'From waking to sleeping. Every part has its time of day, and the hours grow more dangerous.', 'the one rule': 'There is one rule nobody may break. The whole day circles around it, and in the evening it nearly happens.', 'last day': 'It is the last day before everything changes, and nobody knows it yet.'},
+    'secret': {'look closer': 'The small thing first, then the wrong explanation everybody gives, then the real one, then where else it hides.', 'without it': 'Take the detail away in the mind and let the day run on: what goes wrong first, second, third. Then the day it really happened.', 'the inventor': 'Somebody was angry, bored or in debt. Follow this one person until the detail is born.'},
+})
 WAYS = {         # how one chapter of a long film is told: every chapter another way, so nobody can guess what the next minutes feel like
     'detective': 'Put one odd clue on the table, draw the conclusion everybody draws, then break it with the next clue.',
     'eyewitness': 'Only what one named person in that place could see, hear, smell and fear, minute by minute.',

@@ -262,5 +262,5 @@
     },
   });
   KIT.scene('diagram', { use: 'HOW IT WORKS: the real parts of a machine, a body of nature or a process, joined by what moves through them (heat, water, current, light, signals); every part lights up when it is spoken', params: 'items: [{label (1-3 words), icon: atom|flame|drop|steam|turbine|gear|sun|moon|earth|bolt|magnet|house|tower|battery|chip|signal|water|phone|leaf|rock|cloud|wind|eye|heart|factory|person|clock|heat|gauge|rocket|tree|fish|snow|car|plane|lens|down|up} x3-5] in the true order, shape: chain|loop|layers (loop = it starts again, layers = from outside to inside or top to bottom), kicker, title (at most 4 words)', dim: '2d' }, KIT.vars.diagram.pipe);
-  KIT.flat = { setup, say, head, shade, tag, card, seen, up, io, bk, mix, on, stagings };          // variants_map.js draws with the same pencil
+  KIT.flat = { setup, say, head, shade, tag, card, seen, up, io, bk, mix, on, stagings, crop, clip, full, glide, bed, val, count, labels, at, pics, canvas };          // variants_map.js draws with the same pencil
 })();

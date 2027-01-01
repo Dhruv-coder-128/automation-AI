@@ -41,6 +41,17 @@ An upright video always stays under three minutes, whichever voice reads it; a l
 
 **Long films** are planned as 5 to 8 chapters first, each chapter is written from several Wikipedia articles, and then the whole text is checked once more. Chapter times and sources go into the YouTube description. Long films go to YouTube only.
 
+## Any Topic: when no kind fits
+You have an idea ("history of Junagadh") and do not want the History look for it? Pick the card **Any Topic**. Type anything; the studio reads what the topic is about and mixes freely from everything it has: real photos and clips, maps, numbers, timelines, comparisons, lists, lettering. It may use every one of the 24 looks.
+Nine more kinds that stand on their own: **City & Place**, **Top 5**, **True or False**, **Where It Comes From**, **Rise & Fall**, **One Day In...**, **Hidden In Plain Sight**, **Why We Do It** and **The Near Future**. Each has its own way of telling, its own opening, voice, topics and hashtags. All ten work from 30 seconds to 10 minutes, in Series, in presets and in the daily videos.
+
+## The helper in the corner
+The round button at the bottom right answers questions about the app and about your videos, in the language you type: "limit pati jay to shu thay?", "how do I post this video?", "Junagadh par kevo video banavu?". It knows this guide and what the app is doing right now (videos being made, what waits for your yes, what is left of the limits, what needs attention).
+- It can put buttons under an answer: open the right page, or lay a topic ready with the fitting kind and length. **Nothing is made, uploaded, deleted or changed until you press the button yourself.**
+- The small free Gemini model answers first, then the other free ones, so questions hardly touch the Antigravity limit. When no AI answers, it shows the fitting part of this guide.
+- Never type a password or a key there. If it looks like one, it is not sent to any AI.
+- Switch it off: Settings > This app.
+
 ## Drawn 3D films: How Machines Work, and 3D Story
 The look of the big explainer channels: one drawn world, cut-open machines that really move, simple people with real feelings, and one camera that glides through it and arrives on the word that names what it shows.
 - **How Machines Work**: how a lift, a parachute, a lock, a fridge works. It starts with the impossible moment and then lets you build the thing.
@@ -123,7 +134,9 @@ Before a video is made it gets its own "director". All of this is chosen anew, a
 - the first picture, and the animation of every shot (the one used longest ago is taken)
 - the design of the **thumbnail**, of the opening, and of the like and subscribe moment (6 designs)
 
-**Inside one video no animation comes twice.** A Short uses only about half of the animations of each kind of scene, so the next video has the other half. In a Short (up to 3 minutes) every one is used once; in an 8 minute film one may come back no sooner than about two minutes later. When the story planner asks for the same kind of picture too often, those sentences get another scene before the video is made.
+**No animation comes back in a later video either** (since January 1, 2027). Photos, clips, portraits, big words, numbers, years, quotes, lists, comparisons and the main maps are put together anew for every shot, from a shape, an entrance, a movement, a ground, a colouring and details; there are thousands of mixtures of each, over 200,000 for photos. Each video keeps its list, and a mixture from the last 150 videos is never used again. The rarer scenes (bars, charts, scale, flow, document, body, diagram, the width and size maps) have a fixed number of animations: there the one used longest ago is taken. The outro is the sign of your channel and stays similar on purpose.
+**Changes between two scenes:** 18 more (slats, shutter, clock hand, page, brush, curtain, planks, burn, pixels, fold ...). One video uses a few of them, and the next ones take others.
+**Inside one video no animation comes twice.** In a Short (up to 3 minutes) every one is used once; in an 8 minute film one may come back no sooner than about two minutes later. When the story planner asks for the same kind of picture too often, those sentences get another scene before the video is made.
 **Real photos carry the film.** About half of the shots show the real thing, person or place, in 27 different ways (it slides in as layers, opens through shutters, is scanned, developed, torn into strips ...). The graphics in between are built from the photos of the same film.
 **Gone for good** since the update of December 24, 2026: peg people and other toy models, coins, dominoes, the iceberg, speedometers, conveyor belts, all orbit, pulse and target rings, and paper or paint effects over the picture. Older videos keep them until you rebuild them with **New look**.
 **The picture changes its face on the way.** A Short of a minute or more has 2 to 4 sections and a film has its chapters, each with another layout, camera and colours. A shot of more than about 5 seconds gets a second camera angle at a word.

@@ -233,7 +233,7 @@ def sfx_plan(sb, tl):
         if best:
             bonus = 3 if i == 0 else 2 if i >= n - 1 or abs(i - round(n * .7)) <= 1 else 0     # hook, twist, payoff
             cues.append((SFX_RANK[best['name']] + bonus, {'name': best['name'], 'at': t['start'] + min(best['at'], max(0, t['dur'] - .4)), 'gain': .8}))
-        elif i and s['transition'] in ('whip', 'zoom', 'spin', *looks.COVER):
+        elif i and s['transition'] in (*looks.MOVES, *looks.COVER):
             cues.append((1, {'name': 'whoosh', 'at': max(0, t['start'] - .2), 'gain': .45}))
     if not any(c['at'] < 1.5 for _, c in cues):
         cues.append((6, {'name': 'impact', 'at': 0.05, 'gain': .6}))
