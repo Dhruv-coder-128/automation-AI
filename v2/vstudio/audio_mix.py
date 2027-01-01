@@ -113,6 +113,7 @@ mood = spec.get('music', 'cinematic'); parts = spec.get('parts') or [0]         
 mus = music.film(mood, parts, N / SR, spec.get('tune', 1)) if len(parts) > 1 else music.play(mood, N / SR, spec.get('tune', 1))
 # the music steps back while somebody speaks and comes up between the sentences; it also leaves the band free in which words are understood
 BLOCK = SR * 10; mus = np.pad(mus[:N], (0, max(0, N - len(mus))));          # N / SR * SR can come out one sample short
+# spec['loop']: the end runs into the beginning, so the music does not say goodbye
 q = 10 ** (-3.5 / 40); w = 2 * np.pi * 2300 / SR; al = np.sin(w) / 1.3
 pocket = np.array([[1 + al * q, -2 * np.cos(w), 1 - al * q, 1 + al / q, -2 * np.cos(w), 1 - al / q]]); pocket /= pocket[0, 3]; zi = np.zeros((1, 2)); parts_ = []
 for i in range(0, N, BLOCK):
@@ -120,7 +121,7 @@ for i in range(0, N, BLOCK):
 mus = np.concatenate(parts_); del parts_; gain = master.bed(voice, mus, spec.get('music_gain', .16) / .16) if spec.get('music_gain', .16) else np.zeros(2); late = int(.011 * SR); before = None
 with sf.SoundFile(spec['out'], 'w', SR, 2, subtype='FLOAT') as out:
     for i in range(0, N, BLOCK):
-        n = np.arange(i, min(N, i + BLOCK)); fade = np.minimum(1, n / (SR * .6)) * np.minimum(1, (N - n) / (SR * 1.2)); m = mus[i:i + BLOCK] * np.interp(n / (SR * .01), np.arange(len(gain)) + .5, gain) * fade
+        n = np.arange(i, min(N, i + BLOCK)); fade = np.minimum(1, n / (SR * (.08 if spec.get('loop') else .6))) * np.minimum(1, (N - n) / (SR * (.12 if spec.get('loop') else 1.2))); m = mus[i:i + BLOCK] * np.interp(n / (SR * .01), np.arange(len(gain)) + .5, gain) * fade
         x = fx[i:i + BLOCK] * spec.get('sfx_gain', 1.0) * .32; vo = voice[i:i + BLOCK]
         r = np.concatenate([before if before is not None else np.zeros(late), m])[:len(m)]; before = m[-late:]         # the right side hears the music 11 ms later
         out.write(master.limit(np.stack([vo + m + x, vo + r * .96 + x], 1), .89).astype('f4'))

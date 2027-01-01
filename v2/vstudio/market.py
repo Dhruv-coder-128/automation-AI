@@ -99,7 +99,7 @@ For each one give
 - "twin": another true subject nobody has linked to it yet, which feeds exactly the same appetite (same danger, same everyday thing, same kind of "why"), also one sentence.
 - "subject" and "twin_subject": the exact English Wikipedia article title of each.
 - "why": why a stranger stops for it, at most 12 simple English words, about people, not about video technique.
-- "pull": 1 to 10, how many of a hundred bored strangers in India would want to know the answer. Be strict: a thing everybody has touched or fears is a 9, a company report is a 3. Leave out everything under 7.
+- "pull": 1 to 10, how many of a hundred bored strangers in India would want to know the answer. Be strict: a thing everybody in India has touched, eaten, paid for or fears is a 9; a foreign place, company or person whose name has to be explained first is a 4, a company report is a 3. Leave out everything under 7.
 Return ONLY JSON {{"picks": [{{"n": 0, "format": "...", "idea": "...", "subject": "...", "twin": "...", "twin_subject": "...", "why": "...", "pull": 9}}]}}'''
 
 

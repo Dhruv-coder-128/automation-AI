@@ -686,7 +686,7 @@ def timeline(storyboard: dict, words: dict, fps: int = 30) -> dict:
     for i, s in enumerate(storyboard['shots']):
         w = words[s['id']]
         lead = 0.12 if i == 0 else 0.0
-        dur = max(1.3, lead + w['dur'] + w.get('gap', GAP)) + (0.9 if i == n - 1 else 0)
+        dur = max(1.3, lead + w['dur'] + w.get('gap', GAP)) + ((0.1 if storyboard.get('loop') else 0.9) if i == n - 1 else 0)           # a loop: the last word runs into the first picture
         if (s.get('scene') or {}).get('type') == 'outro':                       # the last card stays: the button is seen, and a film has room for YouTube's end screen
             from . import ends; dur = max(dur, ends.HOLD[bool(storyboard.get('wide'))])
         if i + 1 < n and (storyboard['shots'][i + 1].get('scene') or {}).get('type') == 'outro':      # the last sentence of the story may sink in before the channel speaks

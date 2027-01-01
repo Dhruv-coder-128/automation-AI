@@ -57,10 +57,19 @@ def refresh(force=False):
                 V[e['id']] = {**old, 'title': e.get('title', ''), 'format': e.get('format') or old.get('format', ''), 'seconds': (read_json(p / 'final.json', {}) or {}).get('duration') or old.get('seconds') or 0, 'first': (sb.get('shots') or [{}])[0].get('line') or old.get('first', ''), 'way': (sb.get('opening') or {}).get('way') or old.get('way', ''), **{k: r.get(k, old.get(k, 0)) for k in NUMBERS}}
             for e in sorted(H, key=lambda e: -V[e['id']]['views'])[:12]:
                 v = V[e['id']]
-                if v['views'] >= VIEWS and (time.time() - v.get('curve_at', 0) > 3 * 86400 or v['views'] > 1.5 * v.get('curve_views', 0)):
+                if v['views'] >= VIEWS and (time.time() - v.get('curve_at', 0) > 3 * 86400 or v['views'] > 1.5 * v.get('curve_views', 0) or 'ten' not in v):
                     c = _ask(startDate=start, metrics='audienceWatchRatio', dimensions='elapsedVideoTimeRatio', filters='video==' + e['id']); v.update(curve_at=time.time(), curve_views=v['views'])
                     if len(c) > 20:
                         v.update(watched(sorted((r['elapsedVideoTimeRatio'], r['audienceWatchRatio']) for r in c), v['seconds'], *story_of(paths.OUTPUT / str(e.get('project') or '-'))))
+            for e in sorted((e for e in H if not e.get('wide') and time.time() - (e.get('at') or 0) > 4 * 86400), key=lambda e: -V[e['id']]['views'])[:8]:
+                v = V[e['id']]
+                if v['views'] >= VIEWS and 'day' not in v:                       # how much of it came on the first two days
+                    R = _ask(startDate=start, metrics='views', dimensions='day', filters='video==' + e['id'], sort='day'); n = sum(r['views'] for r in R); L = [r['views'] for r in R if r['views']]
+                    v.update(day=round(sum(L[:2]) / n, 3) if n else 0)
+            for e in H:                                                         # does a card of its own stand at the end?
+                p = paths.OUTPUT / str(e.get('project') or '-'); S = (read_json(p / 'storyboard.json', {}) or {}).get('shots') or []
+                if S:
+                    V[e['id']]['card'] = (S[-1].get('scene') or {}).get('type') == 'outro'
         d['videos'] = V; d['lessons'] = lessons(list(V.values()))
     except publish.PostError as e:
         d['enable'] = e.reason == 'accessNotConfigured'; d['problem'] = 'The statistics are not switched on in your Google project yet.' if d['enable'] else str(e)
@@ -79,7 +88,7 @@ def watched(curve, seconds, shots=()):
     """curve: [(part of the video, how many are watching)] -> how many stay past the third second, and the places where most people go."""
     if not seconds:
         return {}
-    at = lambda t: min(curve, key=lambda c: abs(c[0] * seconds - t))[1]; end = seconds * .9; out = {'hold': round(at(3), 3), 'half': round(at(seconds / 2), 3), 'drops': []}; step = max(3.0, seconds / 40); falls = []; t = 3.0
+    at = lambda t: min(curve, key=lambda c: abs(c[0] * seconds - t))[1]; end = seconds * .9; out = {'hold': round(at(3), 3), 'half': round(at(seconds / 2), 3), 'ten': round(at(10) / (at(3) or 1), 3), 'again': round(at(.5), 3), 'last': round(at(seconds - .6) / (at(seconds - 5.5) or 1), 3), 'drops': []}; step = max(3.0, seconds / 40); falls = []; t = 3.0
     while t + step <= end:
         falls.append((round(at(t) - at(t + step), 3), t)); t += step
     for fall, t in sorted(falls, reverse=True)[:2]:
@@ -120,6 +129,29 @@ def lessons(V):
     out.append({'kind': 'all', 'text': f'On average {whole:.0f}% of a video is watched ({len(V)} videos with {VIEWS} views or more).'}); return out
 
 
+def why():
+    """why Shorts stop: [(what was measured, what the app does about it)], the clearest first. Only from numbers of this channel."""
+    from . import hits
+    V = [v for v in read_json(FILE, {}).get('videos', {}).values() if v.get('views', 0) >= VIEWS and 0 < (v.get('seconds') or 999) <= 183]; out = []; mid = lambda L: sorted(L)[len(L) // 2]
+    if len(V) < VIDEOS:
+        return out
+    if len(L := [v['day'] for v in V if v.get('day')]) >= VIDEOS:
+        out.append([f'{mid(L) * 100:.0f}% of all views come in the first two days. YouTube shows a new Short to one group of strangers; it goes on to the next group only when enough of them stay.', 'So everything below is about making that first group stay.'])
+    if len(L := [stay(v) for v in V if stay(v)]) >= VIDEOS:
+        out.append([f'{100 - mid(L) * 100:.0f} of 100 people swipe the Short away at once.', 'Every story is written with a topic most people in India know already, and with a first picture and sentence that show something impossible.'])
+    if len(L := [v['ten'] for v in V if v.get('ten')]) >= VIDEOS:
+        out.append([f'Of those who stay, {100 - min(1, mid(L)) * 100:.0f} of 100 leave between second 3 and second 10.', 'Sentences 2 and 3 are short now and go on with the moment of the first one: no background, no year, no place first.'])
+    a, b = [v['last'] for v in V if v.get('last') and v.get('card')], [v['last'] for v in V if v.get('last') and v.get('card') is False]
+    if len(a) >= VIDEOS and len(b) >= 2 and mid(b) > mid(a) + .1:
+        r = [v['again'] for v in V if v.get('again') and v.get('card') is False]; s = [v['again'] for v in V if v.get('again') and v.get('card')]
+        out.append([f'When the outro card came, {100 - min(1, mid(a)) * 100:.0f} of 100 remaining viewers left; in Shorts without it only {100 - min(1, mid(b)) * 100:.0f}.' + (f' Those without it were also played again more often ({mid(r):.2f} against {mid(s):.2f} starts per viewer).' if r and s and mid(r) > mid(s) + .05 else ''), 'New Shorts sign on their last picture and run straight into their beginning again.'])
+    H = [e for e in sorted(hits._shorts(), key=lambda e: e.get('at') or 0) if time.time() - (e.get('at') or 0) > 86400 and (e.get('views') or 0) > 0]
+    if len(H) >= 9:
+        new, old = H[-4:], H[:-4]; n, o = (sum(e['views'] for e in L) / len(L) for L in (new, old))
+        out.append([f'The last {len(new)} Shorts (older than a day) have {n:,.0f} views on average, the {len(old)} before them {o:,.0f}.', 'Good, the changes work: keep going.' if n > 1.2 * o else 'Watch this line: it shows whether the changes work.'])
+    return out
+
+
 def brief(fmt=''):
     """for the story writer. '' while too little is known."""
     L = {x['kind']: x for x in read_json(FILE, {}).get('lessons') or []} if wanted() else {}; out = []
@@ -142,4 +174,4 @@ def card():
     """for the Channel page."""
     d = read_json(FILE, {}); V = d.get('videos', {}); n = sum(v.get('views', 0) >= VIEWS for v in V.values())
     return {'on': wanted(), 'at': d.get('at', 0), 'problem': d.get('problem', ''), 'enable': enable_link() if d.get('enable') else '', 'lessons': [x['text'] for x in d.get('lessons') or []], 'enough': n, 'need': VIDEOS, 'views': VIEWS,
-            'videos': [{**{k: v.get(k) for k in ('title', 'views', 'averageViewPercentage', 'subscribersGained', 'drops')}, 'stay': stay(v)} for v in sorted(V.values(), key=lambda v: -v.get('views', 0))[:8]]}
+            'why': why(), 'videos': [{**{k: v.get(k) for k in ('title', 'views', 'averageViewPercentage', 'subscribersGained', 'drops')}, 'stay': stay(v)} for v in sorted(V.values(), key=lambda v: -v.get('views', 0))[:8]]}

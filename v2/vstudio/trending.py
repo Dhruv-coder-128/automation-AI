@@ -133,6 +133,28 @@ def _fmt_table():
     return '\n'.join(f'- {k}: {v["label"]} ({v["blurb"]}); topics: {v["topics"]}; example: "{random.choice(v["ideas"])}"' for k, v in formats.FORMATS.items())
 
 
+NEAR = '''NEAR THE VIEWER (measured on this channel: 9 of 10 viewers live in India, most are men of 25 to 44. Its five most watched Shorts are about the Siliguri corridor, Amul, coffee on an empty stomach and cricket; stories about Nvidia, a Soviet officer, Edison and the inventor of the web got a third of that or less.)
+- The thing itself is known to nearly every Indian before the video begins: eaten, used, paid, worn, ridden, played, feared, seen at home, on the road or on a rupee note, or an Indian place, brand, building or person everybody has heard of. The story behind it is what nobody knows.
+- A foreign thing only when it reaches into the viewer's own day (petrol, the phone in his hand, a medicine, a neighbour of India). A border village in Europe, an African enclave, a foreign company or inventor whose name has to be explained first: no.
+- "near": 1 to 10, how many of ten people at an Indian tea stall know this thing without one word of explanation. Be honest; everything under 7 is thrown away.'''
+
+
+def near(i):
+    """is this topic close enough to the people who watch here?"""
+    try:
+        return float(i.get('near') or 0) >= 7
+    except (TypeError, ValueError):
+        return False
+
+
+HOME = re.compile(r'\b(India|Indian|Hindu|Hindi|Mughal|Maratha|Gujarat|Mumbai|Bombay|Delhi|Kolkata|Chennai|Kashmir|Ladakh|Himalaya|Ganga|Assam|Kerala|Punjab|Rajasthan|Bengal|Tata|Amul|Parle|Maggi|UPI|rupee|cricket|chai|tea|coffee|onion|salt|sugar|rice|milk|petrol|phone|train|railway|ATM|SIM|LPG|sleep|heart|brain|stomach|snake|monsoon|lightning|gold)s?\b', re.I)
+
+
+def close(L):
+    """drops what the writer itself called unknown to the viewer; topics from before this question was asked stay."""
+    return [i for i in L if 'near' not in i or near(i)]
+
+
 def _prompt(sig, n, only=()):
     def g(name):
         return '; '.join(f'{x["topic"]}' + (f' ({x["news"][0][:70]})' if x['news'] else '') for x in sig.get(name, [])[:18])
@@ -151,6 +173,7 @@ Propose {n} DIFFERENT video ideas for today. Rules:
 - {f"Use ONLY these formats, evenly: {', '.join(only)}." if only else f"Use at least 5 different formats."} Each idea is specific and curiosity-driven (a viewer must want to know the answer), not a vague topic.
 - Before you write one down, ask: would a bored man on a bus, who knows nothing about it, stop for this? He stops for things he has touched, eaten, feared or wondered about (a car sinking with its doors shut, a pipe that never freezes, a coffee on an empty stomach), for danger, for a fact that must be wrong, for a person in an impossible situation. He does not stop for company results, reports, statistics, anniversaries, technical terms or a name he does not know. Drop everything he would swipe away, however important it is.
 - Something must be SEEN happening in it, and there must be one answer nobody guesses.
+{NEAR}
 - Prefer an EVERGREEN EXPLAINER angle on something in the signals (a place, event, product, disease, structure, person from history, science topic) so the video still works next month. If a signal is a film, sport score, celebrity gossip, election, crime or tragedy, skip it or take the science/history/geography angle behind it.
 - Never target a living private person, never spread unverified claims, no medical cures, no advice on treatment, law or investing, no hate or sensitive political content.
 - At most 3 of the ideas may be pure evergreen (not tied to a signal).
@@ -158,7 +181,7 @@ Propose {n} DIFFERENT video ideas for today. Rules:
 - "subject" is the exact English Wikipedia article title of the one person, thing, place or event the idea is about; no two ideas share it.
 - "why" says which signal inspired it (or "evergreen"). "hook" is the exact first line the narrator says (max 14 words).
 Variation seed {random.randrange(10**9)}.
-Reply JSON only: {{"ideas": [{{"idea": "...", "subject": "...", "format": "{"|".join(only or formats.TRUE)}", "why": "...", "hook": "..."}}]}}'''
+Reply JSON only: {{"ideas": [{{"idea": "...", "subject": "...", "format": "{"|".join(only or formats.TRUE)}", "why": "...", "hook": "...", "near": 9}}]}}'''
 
 
 def shown_before():
@@ -194,7 +217,7 @@ def fill(fmt=None):
         raise ValueError('That is enough searching for today. More new topics come tomorrow; you can type your own any time.')
     d['asks'] = [today, asks + 1]; write_json(STOCK, d)
     def ok(r):
-        L = [i for i in r.get('ideas', []) if isinstance(i, dict) and i.get('idea') and i.get('format') in only]
+        L = close([i for i in r.get('ideas', []) if isinstance(i, dict) and i.get('idea') and i.get('format') in only])
         if len(L) < n // 3:
             raise ValueError(f'need {n} ideas')
         return L
@@ -217,7 +240,7 @@ def refresh(n=9, only=()):
     ideas, source = [], 'ai'
     if llm.provider_name() != 'offline':
         def validate(d):
-            items = [i for i in d.get('ideas', []) if isinstance(i, dict) and i.get('idea') and i.get('format') in formats.FORMATS]
+            items = close([i for i in d.get('ideas', []) if isinstance(i, dict) and i.get('idea') and i.get('format') in formats.FORMATS])
             if len(items) < min(4, n):
                 raise ValueError(f'need at least {min(4, n)} valid ideas')
             return items
@@ -260,7 +283,7 @@ def take(count, used=None, only=(), drawn=0, like=0):
     if len(pool) < count and llm.provider_name() != 'offline':
         pool = pick(refresh(count * 2 + 4, allow))
     if len(pool) < count:                                                          # the AI is not reachable: the idea bank, but never a repeat
-        bank = [{'idea': x, 'format': k, 'style': formats.FORMATS[k]['style'], 'why': 'evergreen'} for k in allow for x in formats.FORMATS[k]['ideas']]; random.shuffle(bank)
+        bank = [{'idea': x, 'format': k, 'style': formats.FORMATS[k]['style'], 'why': 'evergreen'} for k in allow for x in formats.FORMATS[k]['ideas']]; random.shuffle(bank); bank.sort(key=lambda i: not HOME.search(i['idea']))
         pool = fresh([*pool, *bank], used)
     pool = asked + [i for i in pool if not any(similar(i['idea'], a['idea']) for a in asked)]; seen, picked = set(), []
     for i in pool:

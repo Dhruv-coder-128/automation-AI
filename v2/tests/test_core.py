@@ -1588,7 +1588,7 @@ class BeginningAndEnd(unittest.TestCase):
     def add(self, sb, name='Katha Scope', **auto):
         from vstudio import cta, ends
         with mock.patch.object(cta, 'channel', return_value=(name, None)), mock.patch.object(cta, 'wanted', return_value={'logo': True, 'ask': True, 'ends': True, **auto}):
-            return ends.add(sb)
+            return ends.add(sb if sb.get('wide') else {**sb, 'opts': {'ending': 'card', **(sb.get('opts') or {})}})        # the card at the end of a Short is a choice; test_loop.py has the other way
 
     def test_a_film_gets_both_and_a_short_only_the_end(self):
         from vstudio import ends

@@ -43,23 +43,28 @@ def moments(sb, tl):
     """when to ask: never in the first seconds and never in the last ones, always at the start of a scene. A Short is asked once
     (twice from two minutes on), when the story is well under way; a long film three times."""
     d = tl['duration']; art = sb.get('art') or {}; full = {t['start'] + .3 for s, t in zip(sb['shots'], tl['shots']) if s.get('guest') or (s.get('scene') or {}).get('type') in ('diagram', 'list', 'cause', 'bars', 'chart', 'ratio', 'duel', 'versus', 'split', 'document')}
-    if d < 20 or sb.get('engine') != 'scenes' or not options.of(sb)['cta']:
+    if d < (60 if sb.get('loop') else 20) or sb.get('engine') != 'scenes' or not options.of(sb)['cta']:       # a short Short with a loop is asked once, at its end
         return []
     from . import ends
     cards = [(t['start'], t['start'] + t['dur']) for s, t in zip(sb['shots'], tl['shots']) if ends.is_card(s)]; d = next((t['start'] for s, t in zip(sb['shots'], tl['shots']) if s.get('scene', {}).get('type') == 'outro'), d)      # the last card asks by itself
     goals = [.3, .66] if d > 200 and cards else [.24, .56, .87] if d > 200 else [.42, .8] if d >= 115 else [.62]; out = []
     for g in goals:
-        ok = [t['start'] + .3 for t in tl['shots'] if max(9, .3 * d if len(goals) == 1 else .12 * d) <= t['start'] <= d - LEN - 2.2 and all(abs(t['start'] - o) > 20 for o in out) and not any(a - LEN - .4 < t['start'] < b for a, b in cards)]
+        ok = [t['start'] + .3 for t in tl['shots'] if (not sb.get('loop') or t['start'] < d - LEN - 14) and max(9, .3 * d if len(goals) == 1 else .12 * d) <= t['start'] <= d - LEN - 2.2 and all(abs(t['start'] - o) > 20 for o in out) and not any(a - LEN - .4 < t['start'] < b for a, b in cards)]
         if ok:
             out.append(round(min(ok, key=lambda x: abs(x - g * d) + (.12 * d if x in full else 0)), 3))
     return sorted(out)
+
+
+def asked(sb, tl):
+    """every moment that is drawn; the last one of a Short that loops lies on the picture of its last sentence and is the outro."""
+    return (moments(sb, tl) if wanted()['ask'] else []) + ([round(tl['duration'] - LEN - .05, 3)] if sb.get('loop') and tl['duration'] > LEN + 8 else [])
 
 
 def sounds(sb, tl):
     """two quiet clicks and a soft bell: the buttons of the moment."""
     from . import ends
     end = [c for s, t in zip(sb['shots'], tl['shots']) if s.get('scene', {}).get('type') == 'outro' for c in ({'name': 'click', 'at': t['start'] + ends.PRESS, 'gain': .5}, {'name': 'ding', 'at': t['start'] + ends.PRESS + .08, 'gain': .3})]
-    return end + [c for at in (moments(sb, tl) if wanted()['ask'] else []) for c in ({'name': 'pop', 'at': at + .1, 'gain': .3}, {'name': 'click', 'at': at + LIKE, 'gain': .5}, {'name': 'click', 'at': at + SUB, 'gain': .5}, {'name': 'ding', 'at': at + SUB + .08, 'gain': .28})]
+    return end + [c for at in asked(sb, tl) for c in ({'name': 'pop', 'at': at + .1, 'gain': .3}, {'name': 'click', 'at': at + LIKE, 'gain': .5}, {'name': 'click', 'at': at + SUB, 'gain': .5}, {'name': 'ding', 'at': at + SUB + .08, 'gain': .28})]
 
 
 def _quiet(files, tl, at, spots, size):
@@ -126,7 +131,7 @@ def _pages(sb, n, folder, name, logo):
     d = design(sb); font = d.pop('font'); asks = d.pop('asks'); src = 'data:image/png;base64,' + base64.b64encode(logo.read_bytes()).decode() if logo else ''; kinds = looks.AXES['cta']; pages = []
     d['btn'] = ['Follow', 'Following', 'check'] if sb.get('platform') == 'instagram' else ['Subscribe', 'Subscribed', 'bell']
     for i in range(n):                                       # a film that asks more than once does it in another way each time
-        data = {**d, 'kind': kinds[(kinds.index(d['kind']) + 2 * i) % len(kinds)], 'ask': asks[i % 3], 'name': name, 'logo': src}
+        data = {**d, 'kind': kinds[(kinds.index(d['kind']) + 2 * i) % len(kinds)], 'ask': (sb.get('loop') or {}).get('ask') if i == n - 1 and (sb.get('loop') or {}).get('ask') else asks[i % 3], 'name': name, 'logo': src}
         pages.append({'html': PAGE % {'W': W, 'H': H, 'font': font, 'data': json.dumps(data).replace('</', '<\\/'), 'icons': json.dumps(ICON), 'LIKE': LIKE, 'SUB': SUB, 'LEN': LEN}, 'w': W, 'h': H, 'frames': round(LEN * FPS), 'fps': FPS, 'out': str(folder / f'ask{i}_%04d.png')})
     return pages
 
@@ -151,7 +156,7 @@ _lock = threading.Lock()
 
 def _drawn(sb, tl):
     """draws the button, the logo and the sign of a series once -> (its moments, logo?, sign?, the folder of pictures). The same drawing is used again when the film is put together again."""
-    want = wanted(); name, logo = channel(); at = moments(sb, tl) if want['ask'] else []; mark = logo if want['logo'] and sb.get('platform') != 'instagram' else None         # Instagram shows reels with a watermark to fewer people
+    want = wanted(); name, logo = channel(); at = asked(sb, tl); mark = logo if want['logo'] and sb.get('platform') != 'instagram' else None         # Instagram shows reels with a watermark to fewer people
     sign = sb.get('series') if (sb.get('series') or {}).get('part') else None
     if not at and not mark and not sign:
         return at, mark, sign, None

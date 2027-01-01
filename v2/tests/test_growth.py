@@ -31,7 +31,7 @@ class Growth(Base):
         asked = []
 
         def ai(prompt, ok, **kw):
-            asked.append((prompt, kw)); n = len(asked); r = {'ideas': [{'n': k, 'idea': f'{w} hides a secret', 'subject': w} for k, W in enumerate(((('Suwalki Gap', 'Wakhan finger', 'Caprivi arm'), ('Green tea', 'Cold shower', 'Skipped breakfast')) if n == 1 else (('Darien jungle', 'Kaliningrad exclave', 'Lesotho kingdom'),))) for w in W]}
+            asked.append((prompt, kw)); n = len(asked); r = {'ideas': [{'n': k, 'idea': f'{w} hides a secret', 'subject': w, 'near': 8} for k, W in enumerate(((('Suwalki Gap', 'Wakhan finger', 'Caprivi arm'), ('Green tea', 'Cold shower', 'Skipped breakfast')) if n == 1 else (('Darien jungle', 'Kaliningrad exclave', 'Lesotho kingdom'),))) for w in W]}
             with self.assertRaises(ValueError):
                 ok({'ideas': [{'n': 7, 'idea': 'x'}]})
             return ok(r)
@@ -280,7 +280,7 @@ class Growth(Base):
             L = shorts.cut(p, 3, auto='2026-12-24')
         self.assertEqual(len(L), 1); q = L[0]; sb, W, M, r = (read_json(q / f) for f in ('storyboard.json', 'words.json', 'media/manifest.json', 'request.json')); body = [s for s in sb['shots'][1:] if not ends.is_card(s)]; old = read_json(p / 'storyboard.json')['shots'][r['from']['a']:r['from']['z'] + 1]
         self.assertEqual([(s['line'], s['speech']) for s in body], [(s['line'], s['speech']) for s in old]); self.assertFalse(sb.get('wide')); self.assertTrue(old[-1]['line'].endswith('.')); self.assertEqual(r['auto'], '2026-12-24')
-        self.assertTrue(all((q / 'audio' / W[s['id']]['wav']).exists() and (q / M[s['id']]['file']).exists() and M[s['id']]['query'] == s['media_query'] for s in body if s['scene']['type'] == 'photo')); self.assertNotIn('s01', W); self.assertEqual((sb['art']['narrator'], sb['art']['tone']), ('warm', 'calm')); self.assertTrue(ends.is_card(sb['shots'][-1]))
+        self.assertTrue(all((q / 'audio' / W[s['id']]['wav']).exists() and (q / M[s['id']]['file']).exists() and M[s['id']]['query'] == s['media_query'] for s in body if s['scene']['type'] == 'photo')); self.assertNotIn('s01', W); self.assertEqual((sb['art']['narrator'], sb['art']['tone']), ('warm', 'calm')); self.assertFalse(ends.is_card(sb['shots'][-1])); self.assertEqual(sb['loop'], {'ask': shorts.SHOWN['hinglish']})
         self.assertEqual(sum(shorts.usable(read_json(p / 'storyboard.json'), read_json(p / 'words.json'), [(a, z) for _, a, z in shorts.made(p)])[r['from']['a']:r['from']['z'] + 1]), 0)      # the same moment is not used twice
         write_json(paths.DATA / 'posted.json', [{'platform': 'youtube', 'project': p.name, 'url': 'https://youtu.be/film'}]); self.assertEqual(shorts.film_link(r), 'https://youtu.be/film'); self.assertIn('Poori film: https://youtu.be/film', publish.texts(q)['description'])
 

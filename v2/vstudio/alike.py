@@ -31,20 +31,21 @@ def prompt(L, used):
     return f'''These Shorts did best on a YouTube channel of true explainers and stories (mostly Indian audience). Find {EACH} NEW topics for EACH of them that pull the same people for the same reason.
 {chr(10).join(f'{i}. "{e.get("title", "")}" ({e.get("views", 0)} views, kind: {formats.FORMATS[e["format"]]["label"]}). About: {(e.get("idea") or "")[:200]}' for i, e in enumerate(L))}
 FIRST understand why strangers stopped (for example: a tiny place on which something huge depends; an everyday thing that turns out to be impossible; a man against a mountain). Then look for other true things in the world with exactly that pull.
+{trending.NEAR}
 RULES
-- Another place, person or thing every time: not the next part, not the same story from another side, no two topics about the same subject.
+- Another place, person or thing every time (for a map: another place in India or at its borders, or a foreign one on which something in every Indian home depends): not the next part, not the same story from another side, no two topics about the same subject.
 - True and checkable, with an English Wikipedia article and enough known facts for a minute. Never build on a claim that is only half true. No rumours, no living politicians, no party politics, nobody private; borders and wars as history and geography, without taking sides.
 - Something can be SEEN in it, and there is one answer nobody guesses.
-- "idea": a question that starts with Why, How or What, at most 16 words, with the name of the place, person or thing and the one odd detail that makes a stranger stop. Good: "Why the Suwalki Gap, 65 empty kilometres, worries all of Europe". Bad: "The Strait of Malacca is the only chokepoint between two oceans" (a lesson, and not even true). "only", "first", "biggest" stand there when it is certain, never otherwise. No school-book topics (how a dam, a cell or a solar panel works).
+- "idea": a question that starts with Why, How or What, at most 16 words, with the name of the place, person or thing and the one odd detail that makes a stranger stop. Good: "Why does a train to Kashmir have to cross a bridge higher than the Eiffel Tower". Bad: "The Strait of Malacca is the only chokepoint between two oceans" (a lesson, and not even true). "only", "first", "biggest" stand there when it is certain, never otherwise. No school-book topics (how a dam, a cell or a solar panel works).
 - "subject": exact English Wikipedia article title about that very thing; its name also stands in the idea. "n": the number of the Short it belongs to.
 - Made already, do not repeat or resemble: {'; '.join(i[:70] for i in used[-90:]) or 'nothing'}
-Return ONLY JSON: {{"ideas": [{{"n": 0, "idea": "...", "subject": "..."}}]}}'''
+Return ONLY JSON: {{"ideas": [{{"n": 0, "idea": "...", "subject": "...", "near": 9}}]}}'''
 
 
 def _open(d=None):
     """what still waits: young enough, not made, not turned down."""
     d = read_json(FILE, {}) if d is None else d; old = (datetime.date.today() - datetime.timedelta(days=KEEP)).isoformat(); used, T = trending._used(), trending.subjects()
-    return [i for i in d.get('ideas', []) if i['day'] >= old and not i.get('no') and not trending.taken(i, used, T)]
+    return [i for i in d.get('ideas', []) if i['day'] >= old and not i.get('no') and trending.near(i) and not trending.taken(i, used, T)]
 
 
 def _real(L):
@@ -80,14 +81,15 @@ def fill(force=False):
 
         def ok(r):
             out = [x for x in r.get('ideas') or [] if isinstance(x, dict) and x.get('n') in range(len(need)) and not isinstance(x['n'], bool) and schema.clean(x.get('idea'), 200)]
+            out = [x for x in out if trending.near(x)]
             if len(out) < min(4, 2 * len(need)):
-                raise ValueError(f'"ideas" needs {EACH} entries with n, idea and subject for each of the {len(need)} Shorts')
+                raise ValueError(f'"ideas" needs {EACH} entries with n, idea, subject and near (7 or more) for each of the {len(need)} Shorts')
             return out
         try:
             got = llm.complete_json(prompt(need, used), ok, fast='writer', stage='alike', repairs=1)
         except llm.LLMError as e:
             raise ValueError('No new topics right now. Try again in a few minutes.') from e
-        new = _real(trending.fresh([{'idea': schema.clean(x['idea'], 200), 'subject': schema.clean(x.get('subject'), 90), 'format': need[x['n']]['format'], 'of': need[x['n']]['id'], 'day': today} for x in got], used))
+        new = _real(trending.fresh([{'idea': schema.clean(x['idea'], 200), 'subject': schema.clean(x.get('subject'), 90), 'format': need[x['n']]['format'], 'of': need[x['n']]['id'], 'day': today, 'near': x['near']} for x in got], used))
         d = read_json(FILE, {}); d['ideas'] = [*d.get('ideas', []), *new][-300:]; write_json(FILE, d); log(f'{len(new)} topics like the best videos', 'alike'); return len(new)
 
 

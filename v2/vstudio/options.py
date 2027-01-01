@@ -1,7 +1,7 @@
 """What the user can choose for one video (the "Customize" panel) or for all daily videos (My channel). Kept as request['opts'] and sb['opts'];
 only what differs from the normal way is stored, so an older film without them behaves as before."""
 
-CHOICES = {'visuals': ('mixed', 'real', 'drawn'), 'pace': ('normal', 'calm', 'fast'), 'question': (True, False), 'captions': (True, False), 'cta': (True, False), 'ends': (True, False), 'mascot': (True, False), 'cuts': (True, False), 'two': (True, False), 'talk': (False, True)}
+CHOICES = {'visuals': ('mixed', 'real', 'drawn'), 'pace': ('normal', 'calm', 'fast'), 'question': (True, False), 'captions': (True, False), 'cta': (True, False), 'ends': (True, False), 'ending': ('loop', 'card'), 'mascot': (True, False), 'cuts': (True, False), 'two': (True, False), 'talk': (False, True)}
 SPEED = {'calm': .92, 'normal': 1.0, 'fast': 1.1}
 
 

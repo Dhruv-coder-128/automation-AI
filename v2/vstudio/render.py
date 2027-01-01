@@ -250,7 +250,7 @@ def mix_audio(project: Path, sb, tl, style, voice=None, out=None):
     sfx = sfx_plan(sb, tl) + cta.sounds(sb, tl) + quiz.sounds(sb, tl)
     wav = out or project / 'audio' / 'mix.wav'; art = sb.get('art') or {}; o = (sb.get('opts') or {}).get('music'); mood = o if o and o != 'off' else sb.get('music') or style['audio']['music']; seed = art.get('seed') or int(sha(sb['title'])[:6], 16)
     starts = [times[sb['shots'][c['shot']]['id']]['start'] for c in sb.get('chapters') or [] if c['shot'] < len(sb['shots'])]
-    spec = {'parts': [0, *[x for x in starts if x > 20]], 'kit': seed % 4, 'duration': tl['duration'], 'voice': voice, 'sfx': sfx, 'music': mood, 'tune': int(sha(sb['title'])[:6], 16), 'music_gain': 0 if o == 'off' else style['audio']['music_gain'],
+    spec = {'loop': bool(sb.get('loop')), 'parts': [0, *[x for x in starts if x > 20]], 'kit': seed % 4, 'duration': tl['duration'], 'voice': voice, 'sfx': sfx, 'music': mood, 'tune': int(sha(sb['title'])[:6], 16), 'music_gain': 0 if o == 'off' else style['audio']['music_gain'],
             'sfx_gain': style['audio']['sfx_gain'], 'seed': seed, 'out': str(wav.resolve())}
     run([paths.venv_python(), Path(__file__).with_name('audio_mix.py')], input=json.dumps(spec), timeout=600)
     return wav

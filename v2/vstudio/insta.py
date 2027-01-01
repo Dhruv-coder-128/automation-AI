@@ -29,7 +29,7 @@ def on():
 def needs(p):
     """does this video ask for subscribers? (Videos from before the channel had its card and buttons are posted as they are.)"""
     sb = read_json(p / 'storyboard.json', {}) or {}
-    return on() and not paths.is_wide(p) and sb.get('engine') == 'scenes' and (any((s.get('scene') or {}).get('type') == 'outro' for s in sb['shots']) or bool((sb.get('art') or {}).get('cta')))
+    return on() and not paths.is_wide(p) and sb.get('engine') == 'scenes' and (any((s.get('scene') or {}).get('type') == 'outro' for s in sb['shots']) or bool((sb.get('art') or {}).get('cta') or sb.get('loop')))
 
 
 def ready(p):
@@ -41,6 +41,8 @@ def board(p, sb):
     from . import publish
     sb = copy.deepcopy(sb); sb['platform'] = 'instagram'; at = next((i for i, s in enumerate(sb['shots']) if (s.get('scene') or {}).get('type') == 'outro'), None)
     if at is None:
+        if (sb.get('loop') or {}).get('ask'):                                                # the words beside the button at the end
+            lang = sb.get('language') if sb.get('language') in SHOWN else 'en'; sb['loop']['ask'] = SHOWN[lang] if (read_json(p / 'request.json', {}) or {}).get('from') else follow(sb['loop']['ask'])
         return sb, None
     s = sb['shots'][at]; c = s['scene']; c['follow'] = True; lang = sb.get('language') if sb.get('language') in ends.SHORT else 'en'; name = cta.channel()[0]; rng = random.Random(p.name); pair = None
     if (read_json(p / 'request.json', {}) or {}).get('from'):                                # cut from a long film, which Instagram does not have

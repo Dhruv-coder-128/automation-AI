@@ -1,7 +1,13 @@
 """The beginning and the end of a film: a long film gets a short title card after its opening (the first sentences stay in front, because they hold
 the viewer), and every film ends with the card of the channel. Both are ordinary shots with a spoken sentence, so voice, subtitles, timing,
 checks and the script page treat them like all others; the pictures are engine/kit/variants_brand.js. Only new storyboards get them:
-a video that was made without them is never changed."""
+a video that was made without them is never changed.
+
+A Short ends differently since January 2027. The channel's own numbers: with the card (4 seconds, one more sentence) half of those who were still watching left
+at once and hardly anybody saw the Short twice; Shorts without it kept them, and were played again. So the channel now signs on the picture of the last
+sentence (cta.py: logo, button, next part), and the last word runs into the first picture: sb['loop'] = {'ask': words or ''}. The card is still a choice
+(option "ending").
+"""
 import random, re, time
 from . import cta, looks, script, options
 from .util import log
@@ -35,6 +41,7 @@ ALSO = {        # a Short ends with the title of another video that is really on
     'hi': [('अब यह भी देखिए, और {n} को सब्सक्राइब करें।',)], 'gu': [('હવે આ પણ જુઓ, અને {n} ને સબ્સ્ક્રાઇબ કરો.',)]}
 OVER = {'en': 'Also on the channel', 'hinglish': 'Channel par yeh bhi hai', 'hi': 'चैनल पर यह भी है', 'gu': 'ચેનલ પર આ પણ છે'}
 NEXT = {'en': 'Watch this next', 'hinglish': 'Ab yeh dekhiye', 'hi': 'अब यह देखिए', 'gu': 'હવે આ જુઓ'}
+PART = {'en': 'Part {k} on the channel', 'hinglish': 'Part {k} channel par', 'hi': 'भाग {k} चैनल पर', 'gu': 'ભાગ {k} ચેનલ પર'}
 ASKS = re.compile(r'subscrib|सब्सक्राइब|સબ્સ્ક્રાઇબ|follow (us|me|for|the)|फ़?ॉलो|ફોલો', re.I)
 
 
@@ -50,7 +57,7 @@ def wanted():
 
 def seconds(req):
     """how much of the wanted length the cards will take."""
-    return (SECONDS[bool(req.get('wide'))] if wanted()[0] and options.of(req)['ends'] and not req.get('script') else 0) + (4.5 if (req.get('series') or {}).get('teaser') else 0)      # the question of the next part
+    return (SECONDS[bool(req.get('wide'))] if wanted()[0] and options.of(req)['ends'] and not req.get('script') and (req.get('wide') or options.of(req)['ending'] == 'card') else 0) + (4.5 if (req.get('series') or {}).get('teaser') else 0)      # the question of the next part
 
 
 def _shot(kind, pair, name, lang, params, rng):
@@ -73,7 +80,7 @@ def other(sb, rng):
 def add(sb, rng=None, req=None):
     """puts the cards into a new storyboard (before looks.assign, which chooses their stagings)."""
     on, name = wanted(); shots = sb['shots']
-    if not on or not options.of(sb)['ends'] or sb.get('engine') != 'scenes' or any((s.get('scene') or {}).get('type') in TYPES for s in shots):
+    if not on or not options.of(sb)['ends'] or sb.get('engine') != 'scenes' or sb.get('loop') or any((s.get('scene') or {}).get('type') in TYPES for s in shots):
         return sb
     lang = sb.get('language') if sb.get('language') in INTRO else 'en'; rng = rng or random.Random(); wide = bool(sb.get('wide')); text = ' '.join(s['line'] for s in shots)
     if wide and len(shots) > 30 and name.lower() not in text.lower():
@@ -94,12 +101,19 @@ def add(sb, rng=None, req=None):
         told = series.outro(req or {}, lang, rng); s = (req or {}).get('series'); also = None if told else other(sb, rng)
         if also:
             sb['also'] = also
+        if not wide and options.of(sb)['ending'] == 'loop':
+            n = (s['part'] + 1 if s.get('next') else 1) if told else 0; sb['loop'] = {'ask': PART[lang].format(k=n) if n else ''}
+            return number(sb)
         card = {'title': rng.choice(cta.WORDS[lang][fmt]), **({'next': NEXT[lang]} if wide else {})}
         if also and not wide:
             card = {'title': also['title'], 'over': OVER[lang]}
         if told:
             card = {'title': s['name'][:60], **({'part': s['part'], 'of': s['of']} if s.get('of') else {}), **({'next': NEXT[lang]} if wide else {})}
         shots.append(_shot('outro', told or rng.choice((LONG if wide else ALSO if also else SHORT)[lang]), name, lang, card, rng))
-    for i, s in enumerate(shots):
+    return number(sb)
+
+
+def number(sb):
+    for i, s in enumerate(sb['shots']):
         s['id'] = f's{i + 1:02d}'
     return sb

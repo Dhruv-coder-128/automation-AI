@@ -87,6 +87,8 @@ def attach(sb, req=None, rng=None):
             L = [w for w in (m['words'] or W[lang]) if w not in said] or list(m['words'] or W[lang]); w = rng.choice(L); said.append(w); S[i]['guest']['say'] = w
     if m['end'] and S and (S[-1].get('scene') or {}).get('type') == 'outro':
         S[-1]['guest'] = {'mood': 'happy', 'act': 'point', 'side': side, 'in': 'hop', 'end': True}
+    elif m['end'] and sb.get('loop') and len(S) > 3 and not S[-1].get('guest') and (S[-1].get('scene') or {}).get('type') not in BUSY:      # he points while the button is pressed
+        S[-1]['guest'] = {'mood': 'happy', 'act': 'point', 'side': side, 'in': 'hop'}
     sb['mascot'] = {'c': m['character'], 'size': SIZES[m['size']], 'edge': m['edge']}; return sb
 
 

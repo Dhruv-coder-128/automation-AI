@@ -2,7 +2,7 @@
 its sentences word for word, its recorded voice, its checked photos. Drawn again upright, with another look. So a Short needs three or four small AI requests
 and one short recording instead of a whole story. It ends by telling that the whole film is on the channel."""
 import datetime, random, re, shutil
-from . import cta, ends, llm, looks, paths, schema, script, story, voice
+from . import cta, ends, llm, looks, options, paths, schema, script, story, voice
 from .director import LANGS
 from .util import log, read_json, write_json
 
@@ -118,7 +118,9 @@ def _project(p, sb, words, x, n, auto):
     for k, m in man.items():                                                 # the cover photos were found and checked for the film already
         if k.startswith('front') and (p / m['file']).exists():
             shutil.copy(p / m['file'], q / 'media' / f'{k}{(p / m["file"]).suffix}'); made_[k] = {**m, 'file': f'media/{k}{(p / m["file"]).suffix}'}
-    if on:
+    if on and options.of(sb)['ending'] == 'loop':
+        out['loop'] = {'ask': SHOWN[lang]}
+    elif on:
         out['shots'].append(ends._shot('outro', rng.choice(FILM[lang]), name, lang, {'title': SHOWN[lang]}, rng)); out['shots'][-1]['id'] = f's{len(out["shots"]):02d}'
     rows = looks.history(q); looks.assign(out, rows); art = sb.get('art') or {}; out['art'].update({k: art[k] for k in ('narrator', 'tone') if art.get(k)})       # the voice of the film speaks the two new sentences too
     write_json(q / 'words.json', W); write_json(q / 'media' / 'manifest.json', made_); write_json(q / 'storyboard.json', out)

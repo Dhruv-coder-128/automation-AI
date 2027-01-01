@@ -774,7 +774,7 @@ def manners(req):
 HOOK = '''THE FIRST THREE SECONDS decide everything; most strangers leave there.
 - Sentence 1 has 5 to 9 words and is spoken in under three seconds. It drops the viewer into the one moment nobody can look away from: something concrete that should be impossible, is about to go wrong, or is shocking to hear somebody say. A picture, never a statement about the topic.
 - Sentence 2 (at most 10 words) makes it worse or stranger. It explains nothing and calms nobody. Neither begins with "he", "she" or "they" for somebody not named yet: say the name or who it is (a father, a pilot).
-- Sentence 3 is still that moment: somebody does something, or it gets worse. This is where this channel lost every sixth viewer, each time with a date, a village, a year or "this is the story of". Place and time come later, inside a sentence in which something happens.
+- Sentence 3 is still that moment: somebody does something, or it gets worse. This is where this channel lost every fourth viewer, each time with a date, a village, a year or "this is the story of". Place and time come later, inside a sentence in which something happens.
 - The question these two open is answered only in the last quarter.
 - Work it out: think of five different openings, throw away every one that would fit another video too, that needs knowledge the viewer does not have, or that could be answered with "so what?". Take the one that a bored person with no interest in the topic would stop for. It must be true to the story.
 - Weak, because it is only normal life: "Son, give me one rupee today." Strong, because it contradicts itself: "My father is rich. Every morning he begs me for one rupee." Never use this example.'''
@@ -826,7 +826,7 @@ THE PARTS (all eight, in this order; a listener must never notice them)
 5 turn: the thing nobody expected, at about two thirds.
 6 climax: the decisive moment itself, told in detail: what exactly happened.
 7 after: what became of it. The person's fate, the number of dead or saved, what your body looks like afterwards, who owns it today. Never leave the listener asking "and then?".
-8 payoff: the answer to the hook in one line people repeat to a friend; read again from the top, it leads back into the hook.
+8 payoff: the answer to the hook in one line people repeat to a friend. {'It is the last thing that is said, and the video starts again at once: its last words must make the first sentence sound new, as if it were the next one.' if not req.get('wide') else 'Read again from the top, it leads back into the hook.'}
 STYLE
 - Tell it, do not list it. Every sentence grows out of the one before; if two sentences could swap places, rewrite them. Full, natural sentences of mixed length (mostly 9 to 16 words). A chain of tiny chopped sentences is the most common mistake.
 - Somebody who knows nothing about the topic understands everything: explain each name or term in the same sentence, in passing.
@@ -958,9 +958,11 @@ def read_story(raw, lo, hi, strict=True):
         bad.append(f'the story has {n} words, it must have {lo} to {hi}')
     if parts and len(script.words(script.sentences(parts[0]['text'])[0])) > (13 if strict else 18):
         bad.append('the first sentence of the hook is too long: 5 to 9 words')
-    early = script.sentences(' '.join(p['text'] for p in parts[:2]))[:3]
+    early = script.sentences(' '.join(p['text'] for p in parts[:3]))[:4]
     if strict and (slow := next((x for x in early if dated(x)), None)):
         bad.append(f'"{slow[:60]}" begins with a date: viewers leave there. Begin with what somebody does and put the time later')
+    if strict and not any(len(script.words(x)) > 30 for x in early) and (slow := next((x for x in early[1:3] if len(script.words(x)) > 14), None)):
+        bad.append(f'"{slow[:60]}" is too long for the first ten seconds: sentences 2 and 3 have at most 12 words and go on with the moment of sentence 1, without background')
     if bad:
         raise ValueError('; '.join(bad))
     return parts
