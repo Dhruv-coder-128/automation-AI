@@ -1,7 +1,7 @@
 """Local web server (127.0.0.1 only). Run: python -m vstudio.server"""
 import json, mimetypes, os, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser, zlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import agy, alerts, alike, helper, opening, show, backup, desk, drive, limits, chirp, home_voice, market, mascot, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox, front, paint, live, pool
+from . import growth, agy, alerts, alike, helper, opening, show, backup, desk, drive, limits, chirp, home_voice, market, mascot, phone, power, workshop, insta, voice_gemini, doctor, dub, paths, pipeline, script, story, looks, styles, voice, health, config, llm, jobs, formats, trending, schema, director, auto, brand, publish, thumbs, vault, quiz, learn, viewers, hits, titles, series, shorts, presets, themes, toon, vox, front, paint, live, pool
 from .util import read_json, write_json
 
 IDEAS, PARTS = threading.Lock(), threading.Lock()
@@ -246,6 +246,8 @@ class H(BaseHTTPRequestHandler):
                 return self.events(m[1])
             if path == '/api/channel':
                 auto.page_seen = time.time(); return self.send(200, auto.overview())
+            if path == '/api/channel/feed':                                  # the phone test
+                return self.send(200, growth.feed())
             if path == '/api/channel/spare':
                 return self.send(200, auto.spare())
             if path == '/api/channel/kit':
@@ -520,7 +522,7 @@ class H(BaseHTTPRequestHandler):
                 jobs.go_now(m[1]); return self.send(200, {'ok': True})
             if m := re.fullmatch(r'/api/jobs/([0-9a-f]{10})/cancel', path):
                 return self.send(200, {'ok': jobs.cancel(m[1])})
-            if m := re.fullmatch(r'/api/projects/([^/]+)/(storyboard|run|line|shot|scene|look|thumb|dub|check|shorts|opening)', path):
+            if m := re.fullmatch(r'/api/projects/([^/]+)/(storyboard|run|line|shot|scene|look|thumb|dub|check|shorts|opening|swiped)', path):
                 p = pipeline.project_dir(m[1]); action = m[2]
                 if not p.is_dir():
                     return self.send(404, {'error': 'no such project'})
@@ -551,6 +553,8 @@ class H(BaseHTTPRequestHandler):
                     if not paths.final(p).exists() or not read_json(p / 'timeline.json') or (read_json(p / 'storyboard.json') or {}).get('engine') != 'scenes':
                         raise ValueError('make the video first')
                     return self.send(200, {'job': jobs.add('check', ['check', p.name], p.name)})
+                if action == 'swiped':                                   # how long somebody stayed in the phone test
+                    return self.send(200, growth.swiped(p, d.get('sec', -1)))
                 if action == 'opening':                                  # the other opening takes the place of the first one
                     if jobs.busy(p.name):
                         raise ValueError('this video is in work right now: wait until it is finished')

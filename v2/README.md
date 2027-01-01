@@ -298,6 +298,11 @@ Open **My channel** on the left (or **Settings**) and pick one:
 - One 8 minute film and two 45 s Shorts a day are about 0.5 GB, so about 16 GB a month. "Delete after 7 days" removes only automatic videos that are online or got a no. With less than 4 GB free on the disk no new automatic videos are started, and the page says so.
 - Google's good free voice has a daily limit that starts again at about 13:30 (India). When it is used up, automatic videos wait up to 6 hours for it instead of taking a plainer voice; the page says so.
 
+### Swipe test, and how your channel grows
+- **Swipe test** (My channel, beside "Waiting for your yes"): your newest Shorts one below the other, as on a phone, with the title and buttons lying over them. Swipe on as soon as you are bored. At the end you see where you left each one; who leaves within 3 seconds says that the beginning is weak, and **Put the second opening in** swaps it while the video is not online yet. Best on your phone, in the hands of somebody who has not seen the videos. The result stays beside the video, for everybody who tested it.
+- **How your channel grows:** days in a row with a video, Shorts over 1,000 views, views and subscribers of the last 7 days (after the app has kept numbers for a week), the next round number with the pace of this week, and your record. A number reached for the first time is celebrated once. Switch: My channel, settings, "Show how my channel grows". The pace is arithmetic, not a promise.
+- Both need no AI and use no limit.
+
 ### Why a Short stops
 My channel shows the reasons in plain words, measured on your own Shorts, each with what the app does about it: how much of the views come in the first two days, how many swipe away at once, how many leave between second 3 and 10 and at the end, and whether the newest four Shorts do better than the ones before. It appears after three Shorts with 100 views and updates itself. YouTube publishes no limit at 1,000 or 1,200 views; what it says is that a Short is shown to a first group while its audience is looked for.
 
