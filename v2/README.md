@@ -112,7 +112,7 @@ A script of more than about 620 words becomes a wide film (up to 15 minutes).
 
 The page shows the language it found, the number of words and the expected length before you start. If the button stays grey, the text next to it says why (for example fewer than 12 words).
 
-**Several videos at once:** the list *Being made* at the left shows every video that is being made or waits, each with its own bar. Click one to see its steps; the others go on.
+**Several videos at once:** the list *Being made* at the left shows every video that is being made or waits, each with its own bar. Click one to see its steps; the others go on. With more than three, the first two are shown and *+ 2 more* opens the rest, so that *Recents* below always keeps its place.
 
 ## Every video looks different
 Before a video is made it gets its own "director". All of this is chosen anew, and nothing may be the same as in the two videos before it of that kind:
